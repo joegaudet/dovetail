@@ -11,6 +11,9 @@
   "references": [
     {
       "path": "../crdt"
+    },
+    {
+      "path": "../crdt-yjs"
     }
   ]
 }
