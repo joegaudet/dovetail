@@ -33,14 +33,16 @@ and `inPageServer()` has one online switch for the whole page.
   count.
 - **The route makes the demo.** `routes/demo.ts` makes it in `model()` and stops it in
   `deactivate()`. A connection has tracked state, so a component must not make it in its render.
-- **The host gives `.sr-only`.** The avatar stack uses the class, and Joinery has no global
-  `.sr-only`. The demo CSS has it, as a Tailwind app has it.
+- **The components hide their screen reader text themselves.** The first version needed a
+  `.sr-only` class from the host. Now `AvatarStack` and `DeadLetters` use an inline style, so the
+  host needs no class. Only the demo route's own heading uses `.sr-only`, from
+  `test-app/app/styles/app.css`.
 - **`test-app/app/styles/app.css` exists.** `test-app/index.html` links
   `/@embroider/virtual/app.css`. Without the file, the demo build kept the link, and it gave a 404.
 
 ## Consequences
 
-- The demo tests drive the offline switch and the comment form through the model, because no
-  harness exists for them. Each assertion uses a harness of `@dovetail-ts/test-support`.
+- The demo tests use the UI through `DemoPaneHarness`: the offline switch and the comment form.
+  Each assertion uses a harness of `@dovetail-ts/test-support`.
 - The marketing page loads the demo in an iframe (`demo/#/demo`). The page gives its `.dark`
   class to the frame, which has the same origin.
