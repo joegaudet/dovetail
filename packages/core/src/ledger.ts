@@ -176,6 +176,21 @@ export class OptimisticLedger {
     return this.#ids
   }
 
+  /**
+   * The state of the records of `op` before a local change: the server state when the ledger
+   * tracks the record, or else the store state. The queue keeps it for a rollback after a reload.
+   */
+  baseOf(op: StoreOp): Record<string, Resource | null> {
+    const base: Record<string, Resource | null> = {}
+    for (const ref of refsOf(remapOp(op, this.#ids))) {
+      const key = keyOf(ref)
+      base[key] = this.#base.has(key)
+        ? (this.#base.get(key) ?? null)
+        : (this.#sink.peek?.(ref) ?? null)
+    }
+    return base
+  }
+
   /** Calls `listener` after each change of the pending writes or the errors. */
   onChange(listener: () => void): () => void {
     this.#listeners.add(listener)
@@ -198,12 +213,17 @@ export class OptimisticLedger {
     for (const key of tracked) this.#render(key)
   }
 
-  /** Applies the local change `op` of the write `id` at once, as pending. */
-  apply(id: string, op: StoreOp): void {
+  /**
+   * Applies the local change `op` of the write `id` at once, as pending. `base` is the state of
+   * the records before the change, by `type:id`. Without it, the ledger reads the store.
+   */
+  apply(id: string, op: StoreOp, base?: Readonly<Record<string, Resource | null>>): void {
     op = remapOp(op, this.#ids)
     for (const ref of refsOf(op)) {
       const key = keyOf(ref)
-      if (!this.#base.has(key)) this.#base.set(key, this.#sink.peek?.(ref) ?? null)
+      if (this.#base.has(key)) continue
+      const known = base?.[key]
+      this.#base.set(key, known !== undefined ? known : (this.#sink.peek?.(ref) ?? null))
     }
     this.#pending.push({ id, op })
     for (const ref of refsOf(op)) this.#render(keyOf(ref))

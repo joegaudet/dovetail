@@ -52,6 +52,14 @@ Milestones M1 and M2 build `@dovetail-ts/core` and `@dovetail-ts/warp-drive`. AD
   that waits for a dead letter.
 - A discard removes the dead letter and each write that depends on it, at any depth. Their
   changes roll back. Without this, those writes wait for ever.
+- Each queued write keeps the store state of its records before the write (`base`). After a
+  reload the store can be empty, so a rollback uses this state and does not remove a record
+  that is on the server.
+- The queue has no ack timeout. A write that gets no answer on an open connection stops the
+  drain until the connection closes. Add a timeout if a server or a transport can lose an
+  answer and keep the connection open.
+- `SyncClient.subscribe` counts the subscribers of each room. It leaves the room when the last
+  one stops.
 - The write queue, the dead letters and the doc updates (`IndexedDBDocStorage`) are in one
   IndexedDB database (`openDovetailDB`).
 - The sync client takes the Web Locks and the BroadcastChannel as options, so tests can run

@@ -1,6 +1,6 @@
 // The offline write queue (ADR 0005). It keeps the writes in IndexedDB, so they stay after a
 // reload. The sync client drains it in the leader tab.
-import type { JsonApiError, StoreOp } from '@dovetail-ts/protocol'
+import type { JsonApiError } from '@dovetail-ts/protocol'
 import type { DeadLetter, DovetailDB, QueuedWrite } from './db'
 import { keyOf, refsOf, referencesOf, remapOp } from './ledger'
 
@@ -16,7 +16,7 @@ export class WriteQueue {
    * Adds a write at the end. It depends on each earlier write (also a dead letter) that changes
    * a record that this write changes or points to, for example the create of a temporary id.
    */
-  async add(write: { id: string; room: string; op: StoreOp }): Promise<QueuedWrite> {
+  async add(write: Pick<QueuedWrite, 'id' | 'room' | 'op' | 'base'>): Promise<QueuedWrite> {
     const tx = this.#db.transaction(['writes', 'dead'], 'readwrite')
     const earlier = [
       ...(await tx.objectStore('writes').getAll()),

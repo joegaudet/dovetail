@@ -74,6 +74,8 @@ export class SyncClient {
   #draining: Promise<void> | undefined
   #again = false
   #wake: (() => void) | undefined
+  /** The subscribed rooms: the count of subscribers, and the function that stops the feed. */
+  #rooms = new Map<string, { count: number; stop: () => void }>()
 
   constructor(options: SyncClientOptions) {
     this.#options = options
@@ -108,7 +110,8 @@ export class SyncClient {
    * once, before the first write.
    */
   async start(): Promise<void> {
-    for (const write of await this.#queue.writes()) this.ledger.apply(write.id, write.op)
+    for (const write of await this.#queue.writes())
+      this.ledger.apply(write.id, write.op, write.base)
     this.#channel?.addEventListener('message', event =>
       this.#onTabMessage(event.data as TabMessage),
     )
@@ -152,21 +155,36 @@ export class SyncClient {
    */
   async write(room: string, op: StoreOp): Promise<string> {
     const id = globalThis.crypto.randomUUID()
+    const base = this.ledger.baseOf(op)
     this.ledger.apply(id, op)
-    await this.#queue.add({ id, room, op })
+    await this.#queue.add({ id, room, op, base })
     await this.#changed()
     return id
   }
 
-  /** Joins `room` and puts its store feed in the store. Returns a function that leaves it. */
+  /**
+   * Joins `room` and puts its store feed in the store. Returns a function that stops it. The
+   * client leaves the room when the last subscriber of the room stops.
+   */
   subscribe(room: string): () => void {
-    const stop = this.connection.onFeed(room, message => {
-      for (const op of message.ops) this.ledger.receive(op)
-    })
-    this.connection.join(room).catch(() => {})
+    const entry = this.#rooms.get(room) ?? {
+      count: 0,
+      stop: this.connection.onFeed(room, message => {
+        for (const op of message.ops) this.ledger.receive(op)
+      }),
+    }
+    if (entry.count++ === 0) {
+      this.#rooms.set(room, entry)
+      this.connection.join(room).catch(() => {})
+    }
+    let stopped = false
     return () => {
-      stop()
-      void this.connection.leave(room)
+      if (stopped) return
+      stopped = true
+      if (--entry.count > 0) return
+      entry.stop()
+      this.#rooms.delete(room)
+      this.connection.leave(room).catch(() => {})
     }
   }
 
@@ -175,7 +193,7 @@ export class SyncClient {
     const write = await this.#queue.retry(id)
     if (!write) return
     this.ledger.dismiss(id)
-    this.ledger.apply(id, write.op)
+    this.ledger.apply(id, write.op, write.base)
     await this.#changed()
   }
 

@@ -206,6 +206,39 @@ describe('SyncClient', () => {
     expect(second.client.state.queued).toBe(0)
   })
 
+  it('after a reload, a reject puts back the server state of the record', async () => {
+    const o = origin({ onWrite: () => ({ status: 422, errors: [] }) })
+    const first = await o.tab()
+    first.sink.apply(edit('1', 'Server'))
+    o.server.network.set('offline')
+    await settle(o.clock)
+    await first.client.write('note:1', edit('1', 'Local'))
+    first.client.stop()
+    const second = await o.tab()
+    open = [second.client]
+    await settle(o.clock)
+    expect(second.sink.title('1')).toBe('Local')
+    o.server.network.set('online')
+    await settle(o.clock)
+    expect(second.client.state.deadLetters).toHaveLength(1)
+    expect(second.sink.title('1')).toBe('Server')
+  })
+
+  it('leaves a room only when its last subscriber stops', async () => {
+    const { server, clock, client } = await setup()
+    const stopA = client.subscribe('note:1')
+    const stopB = client.subscribe('note:1')
+    await settle(clock)
+    stopA()
+    await settle(clock)
+    expect(server.sent('leave')).toEqual([])
+    server.push({ type: 'feed', room: 'note:1', cursor: 'c1', ops: [] })
+    stopB()
+    await settle(clock)
+    expect(server.sent('leave')).toHaveLength(1)
+    expect(server.sent('join')).toHaveLength(1)
+  })
+
   it('puts the feed of a subscribed room in the store, through the ledger', async () => {
     const { server, clock, client, sink } = await setup()
     client.subscribe('note:1')

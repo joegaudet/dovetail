@@ -2,7 +2,7 @@
 // that wait for the server (ADR 0005).
 import { openDB } from 'idb'
 import type { DBSchema, IDBPDatabase } from 'idb'
-import type { JsonApiError, StoreOp } from '@dovetail-ts/protocol'
+import type { JsonApiError, Resource, StoreOp } from '@dovetail-ts/protocol'
 
 /** A write in the queue. */
 export interface QueuedWrite {
@@ -16,6 +16,11 @@ export interface QueuedWrite {
   dependsOn: string[]
   /** The number of sends that failed with a network error. */
   attempts: number
+  /**
+   * The store state of each record of the write (by `type:id`) before the write, or null when
+   * the store did not have it. After a reload, a rollback goes back to it.
+   */
+  base?: Record<string, Resource | null>
 }
 
 /** A write that the server rejected with a 4xx status. The UI can retry or discard it. */
