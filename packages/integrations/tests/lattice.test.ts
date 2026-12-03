@@ -191,7 +191,10 @@ describe('the Lattice transport bridge', () => {
   it('tunnels the collab messages of each client in its own Dovetail room', async () => {
     const docs = fakeDocServer()
     const holder: { bridge?: ReturnType<typeof latticeServerBridge> } = {}
-    const w = (current = world({ handleWrite: write => holder.bridge!.handleWrite(write) }))
+    const w = (current = world({
+      handleWrite: write => holder.bridge!.handleWrite(write),
+      onSessionEnd: session => holder.bridge!.onSessionEnd(session),
+    }))
     holder.bridge = latticeServerBridge({ docServer: docs, server: w.server })
 
     const clients = ['c1', 'c2'].map(clientId => {
@@ -222,16 +225,53 @@ describe('the Lattice transport bridge', () => {
     expect(two.received[1]).toMatchObject({ type: 'ops', clientId: 'c1', opId: 'o1' })
 
     // Offline, the session closes. Back online, it joins the room and opens again.
+    // The end of each Dovetail session closes its Lattice connection.
     w.network.set('offline')
-    await until(() => one.calls.length === 2)
+    await until(() => one.calls.length === 2 && docs.closed === 2)
     expect(one.calls).toEqual(['open', 'close'])
     w.network.set('online')
-    await until(() => one.calls.length === 3 && one.received.length === 3)
+    // The room replays the fed copy of the submit, then the new Lattice connection sends a snapshot.
+    await until(() => one.calls.length === 3 && one.received.length === 4)
+    expect(one.received.map(m => m.type)).toEqual(['snapshot', 'ops', 'submit', 'snapshot'])
     expect(one.calls).toEqual(['open', 'close', 'open'])
 
     for (const client of clients) client.stop()
     holder.bridge.close(latticeRoom('sheet-1', 'c1'))
+    expect(docs.closed).toBe(3)
+  })
+
+  it('closes the Lattice connection of a session at its end, but not one that a newer session uses', async () => {
+    const docs = fakeDocServer()
+    const bridge = latticeServerBridge({ docServer: docs, server: { publish: () => '1' } })
+    const join = (clientId: string, session: string) =>
+      bridge.handleWrite({
+        session,
+        room: latticeRoom('sheet-1', clientId),
+        op: {
+          op: 'upsert' as const,
+          document: {
+            data: {
+              type: 'lattice-message',
+              id: 'm1',
+              attributes: {
+                message: { v: 1, type: 'join', docId: 'sheet-1', clientId, sinceSeq: null },
+              },
+            },
+          },
+        },
+      })
+    await join('c1', 's1')
+    await join('c2', 's2')
+    bridge.onSessionEnd({ id: 's1', rooms: [latticeRoom('sheet-1', 'c1')] })
     expect(docs.closed).toBe(1)
+    // A reconnect of c2 can write before the end of its old session arrives.
+    await join('c2', 's3')
+    bridge.onSessionEnd({ id: 's2', rooms: [latticeRoom('sheet-1', 'c2')] })
+    expect(docs.closed).toBe(1)
+    // The server calls the hook with no receiver.
+    const { onSessionEnd } = bridge
+    onSessionEnd({ id: 's3', rooms: [latticeRoom('sheet-1', 'c2'), 'notes'] })
+    expect(docs.closed).toBe(2)
   })
 
   it('refuses a message for another doc or another client than the room', async () => {
@@ -246,6 +286,7 @@ describe('the Lattice transport bridge', () => {
       server: { publish: () => '1' },
     })
     const write = (message: JsonObject) => ({
+      session: 's1',
       room: latticeRoom('sheet-1', 'c1'),
       op: {
         op: 'upsert' as const,

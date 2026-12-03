@@ -78,7 +78,7 @@ records the details.
 - The client bridge does not use the write queue. The session keeps its pending ops and sends
   them again on `open()`, so the queue would send them two times.
 - The server has no hook for the end of a session. The host calls `bridge.close(room)`, or the
-  Lattice presence timeout removes the client.
+  Lattice presence timeout removes the client. (ADR 0021 adds `onSessionEnd`.)
 - `liveRows` sends each transaction in a microtask, after the other feed listeners. Then
   `rowOf` reads the record that the store feed of the host put in the store.
 - `liveRows` remembers the ids of the rows that `getRows` gave. Lattice ignores an update of a
@@ -103,7 +103,7 @@ records the details.
 
 - A real WarpDrive store test needs a change of shared files: `server.deps.inline` for
   `@warp-drive/*` in the root Vitest config, or the WarpDrive build config in the Babel config of
-  the test app.
+  the test app. (ADR 0021 changes the root Vitest config.)
 - A server hook for the end of a session would let the Lattice bridge close the Lattice
   connection itself.
 - The server keeps up to `feedHistory` (1000) feed ops for each room. Each Lattice client room

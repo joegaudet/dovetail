@@ -44,8 +44,9 @@ function describeRefusal(refusal: Pick<LedgerError, 'op' | 'status' | 'errors'>)
   return `${describeOp(refusal.op)} (${refusal.status}): ${first?.detail ?? first?.title ?? 'refused'}`
 }
 
-const roomText = (room: string, cursor: string | undefined) =>
-  cursor === undefined ? room : `${room} @ ${cursor}`
+/** `note:1 @ 3 (2 holders)`, or `note:1 (1 holder)` with no cursor. */
+const roomText = (room: string, cursor: string | undefined, holders: number) =>
+  `${cursor === undefined ? room : `${room} @ ${cursor}`} (${holders} ${holders === 1 ? 'holder' : 'holders'})`
 
 const peerText = (room: string, peer: PresencePeer) => `${room}: ${peer.user.name} (${peer.status})`
 
@@ -107,7 +108,11 @@ export default class DovetailInspector extends Component<DovetailInspectorSignat
           <h3>Rooms</h3>
           <ul>
             {{#each this.view.rooms as |r|}}
-              <li data-test-dovetail-inspector-room>{{roomText r.room r.cursor}}</li>
+              <li data-test-dovetail-inspector-room data-holders={{r.holders}}>{{roomText
+                  r.room
+                  r.cursor
+                  r.holders
+                }}</li>
             {{else}}
               <li>None</li>
             {{/each}}

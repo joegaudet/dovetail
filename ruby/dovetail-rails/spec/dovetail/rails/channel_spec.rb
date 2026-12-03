@@ -2,6 +2,11 @@
 
 require "action_cable/channel/test_case"
 
+# A worker pool that runs each job at once, on the calling thread.
+module InlinePool
+  def self.async_invoke(receiver, method, *args, connection:) = receiver.public_send(method, *args)
+end
+
 RSpec.describe Dovetail::Channel do
   def subscribe
     connection = ActionCable::Channel::ConnectionStub.new
@@ -15,12 +20,41 @@ RSpec.describe Dovetail::Channel do
 
   before { Dovetail::Rails.reset! }
 
+  # A channel with real streams. `pubsub` keeps the success callback of each subscription, and
+  # calls it only when the spec says so.
+  def live_subscribe
+    subscriptions = []
+    allow(ActionCable.server.pubsub).to receive(:subscribe) { |*, on_success| subscriptions << on_success }
+    allow(ActionCable.server.pubsub).to receive(:unsubscribe)
+    connection = ActionCable::Channel::ConnectionStub.new
+    # The stub has no worker pool, so the work runs at once.
+    connection.define_singleton_method(:worker_pool) { InlinePool }
+    channel = described_class.new(connection, "{}", {})
+    channel.subscribe_to_channel
+    [channel, connection, subscriptions]
+  end
+
   it "speaks the protocol in the string field `frame`, and streams each joined room" do
-    channel, connection = subscribe
+    channel, connection, subscriptions = live_subscribe
     channel.receive({ "frame" => '{"type":"hello","versions":[1]}' })
     channel.receive({ "frame" => '{"type":"join","id":"j1","room":"note:1"}' })
+    subscriptions.each(&:call)
     expect(frames(connection).map { |f| f["type"] }).to eq(%w[welcome ack])
-    expect(channel.streams).to eq(["dovetail:note:1"])
+    expect(channel.__send__(:streams).keys).to eq(["dovetail:note:1"])
+  ensure
+    channel&.unsubscribe_from_channel
+  end
+
+  it "acks a join only when the stream of the room is live, so the member gets each broadcast" do
+    channel, connection, subscriptions = live_subscribe
+    channel.receive({ "frame" => '{"type":"hello","versions":[1]}' })
+    channel.receive({ "frame" => '{"type":"join","id":"j1","room":"note:1"}' })
+    expect(subscriptions.size).to eq(1)
+    expect(frames(connection).map { |f| f["type"] }).to eq(%w[welcome])
+    subscriptions.each(&:call)
+    expect(frames(connection).map { |f| f["type"] }).to eq(%w[welcome ack])
+  ensure
+    channel&.unsubscribe_from_channel
   end
 
   it "has `receive` as its only action, so a client cannot call the callbacks or the sink" do

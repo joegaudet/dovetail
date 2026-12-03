@@ -5,6 +5,7 @@ export type {
   RoomAction,
   ServerClock,
   ServerLimits,
+  SessionInfo,
   User,
   WriteContext,
   WriteResult,

@@ -206,6 +206,57 @@ describe('rooms and the store feed', () => {
   })
 })
 
+describe('the end of a session', () => {
+  it('calls onSessionEnd once with the session, its user and its rooms when a connection closes', async () => {
+    const ended: unknown[] = []
+    const { hub } = setup({ onSessionEnd: session => void ended.push(session) })
+    const c = await joined(hub, 'note:1', 'ana')
+    c.send({ type: 'join', id: 'j2', room: 'note:2' })
+    await c.next()
+    expect(ended).toEqual([])
+    c.transport.close()
+    await new Promise(r => setTimeout(r, 0))
+    expect(ended).toEqual([{ id: c.session, user: { id: 'ana' }, rooms: ['note:1', 'note:2'] }])
+  })
+
+  it('calls onSessionEnd after the frames of the session that are still in work', async () => {
+    const order: string[] = []
+    let allow: (ok: boolean) => void = () => {}
+    const { hub } = setup({
+      authorize: (_user, _room, action) =>
+        action === 'join' || new Promise<boolean>(resolve => (allow = resolve)),
+      handleWrite: () => {
+        order.push('write')
+        return { ok: true }
+      },
+      onSessionEnd: () => void order.push('end'),
+    })
+    const c = await joined(hub, 'note:1')
+    c.send({ type: 'write', id: 'w1', room: 'note:1', op: note('A') })
+    await new Promise(r => setTimeout(r, 0))
+    c.transport.close()
+    await new Promise(r => setTimeout(r, 0))
+    expect(order).toEqual([])
+    allow(true)
+    await new Promise(r => setTimeout(r, 0))
+    expect(order).toEqual(['write', 'end'])
+  })
+
+  it('sends an exception of onSessionEnd to onError', async () => {
+    const onError = vi.fn()
+    const { hub } = setup({
+      onSessionEnd: () => {
+        throw new Error('boom')
+      },
+      onError,
+    })
+    const c = await joined(hub, 'note:1')
+    c.transport.close()
+    await new Promise(r => setTimeout(r, 0))
+    expect(onError).toHaveBeenCalledWith(new Error('boom'))
+  })
+})
+
 describe('docs', () => {
   it('relays an update with the origin, and answers step 1 with the stored updates', async () => {
     const { hub } = setup()

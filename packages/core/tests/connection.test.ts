@@ -447,6 +447,26 @@ describe('Connection room holds', () => {
     expect(server.sent('leave')).toEqual([expect.objectContaining({ room: 'note:1' })])
   })
 
+  it('counts the holders of each room, and tells the listeners of each change', () => {
+    const { connection } = setup()
+    const changes: string[] = []
+    const stop = connection.onHoldersChange(room => changes.push(room))
+    expect(connection.holders('note:1')).toBe(0)
+    const releaseA = connection.retain('note:1')
+    const releaseB = connection.retain('note:1')
+    connection.retain('note:2')
+    expect(connection.holders('note:1')).toBe(2)
+    releaseA()
+    releaseA()
+    expect(connection.holders('note:1')).toBe(1)
+    releaseB()
+    expect(connection.holders('note:1')).toBe(0)
+    expect(changes).toEqual(['note:1', 'note:1', 'note:2', 'note:1', 'note:1'])
+    stop()
+    connection.retain('note:3')
+    expect(changes).toHaveLength(5)
+  })
+
   it('calls the join listeners of a room after each join ack, also after a reconnect', async () => {
     const { server, clock, connection } = setup()
     const joins: string[] = []

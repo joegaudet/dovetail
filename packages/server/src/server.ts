@@ -81,6 +81,15 @@ export interface DovetailServerOptions<U extends User = User> {
   clock?: ServerClock
   /** Gets each exception of a hook. The client gets only a safe `internal` error. */
   onError?(error: unknown): void
+  /** Called once when a connection closes, with the rooms that the session had joined. */
+  onSessionEnd?(session: SessionInfo<U>): void | Promise<void>
+}
+
+/** A session that ended: its id (as in the `welcome`), its user and the rooms it had joined. */
+export interface SessionInfo<U extends User = User> {
+  id: string
+  user: U | null
+  rooms: string[]
 }
 
 /** The fields of a new notification. The server sets the times. */
@@ -171,8 +180,15 @@ export class DovetailServer<U extends User = User> {
         .catch(error => this.#fail(session, message, error))
     })
     transport.onClose(() => {
-      this.#sessions.delete(session)
-      for (const room of [...session.rooms]) this.#leave(session, room)
+      if (!this.#sessions.delete(session)) return
+      const rooms = [...session.rooms]
+      for (const room of rooms) this.#leave(session, room)
+      if (!this.#options.onSessionEnd) return
+      const info = { id: session.id, user: session.user, rooms }
+      // After the frames of the session that are still in work.
+      session.queue = session.queue
+        .then(() => this.#options.onSessionEnd?.(info))
+        .catch(error => this.#options.onError?.(error))
     })
   }
 
