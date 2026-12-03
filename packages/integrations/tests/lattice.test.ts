@@ -1,0 +1,236 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import type { PresencePeer } from '@dovetail-ts/core'
+import type { JsonObject } from '@dovetail-ts/protocol'
+import {
+  cellPresence,
+  latticeBridge,
+  latticeRoom,
+  latticeServerBridge,
+  liveRows,
+  setCell,
+} from '../src/lattice.ts'
+import type { CollabSessionLike, LatticeTransaction, RowsRequestLike } from '../src/lattice.ts'
+import { until, world } from './world.ts'
+
+let current: ReturnType<typeof world> | undefined
+afterEach(() => current?.close())
+
+type Row = { id: string; title: string }
+
+/** A DataSource as `warpDriveDataSource` of `@ember-lattice/data-warp-drive` makes it. */
+function source(rows: Row[]) {
+  return {
+    capabilities: { sort: true, filter: true, count: true, transactions: false, push: false },
+    getRowId: (row: Row) => row.id,
+    async getRows(_request: RowsRequestLike, _signal: AbortSignal) {
+      return { rows, count: rows.length }
+    },
+  }
+}
+
+const request: RowsRequestLike = {}
+
+describe('live rows', () => {
+  it('gives the store feed of a room to the grid as transactions', async () => {
+    const w = (current = world())
+    const connection = w.connection()
+    connection.connect()
+    const rows = liveRows(source([{ id: '1', title: 'Plan' }]), {
+      connection,
+      room: 'notes',
+      type: 'note',
+      rowOf: resource => ({ id: resource.id, title: String(resource.attributes?.['title']) }),
+    })
+    expect(rows.capabilities.push).toBe(true)
+    expect(rows.capabilities.sort).toBe(true)
+    const { rows: loaded } = await rows.getRows(request, new AbortController().signal)
+    expect(loaded).toEqual([{ id: '1', title: 'Plan' }])
+
+    const txs: LatticeTransaction<Row>[] = []
+    const stop = rows.subscribe((tx: LatticeTransaction<Row>) => txs.push(tx))
+    await until(() => connection.isOpen)
+    await connection.ping()
+    const note = (id: string, title: string) => ({
+      data: { type: 'note', id, attributes: { title } },
+    })
+    w.server.publish('notes', note('1', 'Plan B'))
+    w.server.publish('notes', note('2', 'New'))
+    w.server.publish('notes', { data: { type: 'person', id: '9', attributes: {} } })
+    w.server.remove('notes', { type: 'note', id: '1' })
+    await until(() => txs.length === 3)
+    expect(txs).toEqual([
+      { v: 1, update: [{ id: '1', title: 'Plan B' }] },
+      { v: 1, add: [{ id: '2', title: 'New' }] },
+      { v: 1, remove: ['1'] },
+    ])
+    stop()
+    expect(connection.rooms).toEqual([])
+  })
+})
+
+describe('presence on cells', () => {
+  const peer = (id: string, extra: JsonObject): PresencePeer => ({
+    clientId: `s-${id}`,
+    user: { id, name: id, color: '#123456' },
+    status: 'online',
+    typing: false,
+    pointer: null,
+    extra,
+  })
+
+  it('groups the peers by the cell that they edit, and skips a cell that is not valid', () => {
+    const ana = peer('ana', { cell: { row: 'r1', col: 'title' } })
+    const ben = peer('ben', { cell: { row: 'r1', col: 'title' } })
+    const cy = peer('cy', { cell: { sheet: 's1', row: 'r2', col: 'b' } })
+    const bad = [
+      peer('d', { cell: { row: 1, col: 'title' } }),
+      peer('e', { cell: 'r1:title' }),
+      peer('f', { cell: null }),
+      peer('g', {}),
+    ]
+    const cells = cellPresence([ana, ben, cy, ...bad])
+    expect([...cells.keys()]).toEqual(['\u0000r1\u0000title', 's1\u0000r2\u0000b'])
+    expect(cells.get('\u0000r1\u0000title')).toEqual([ana, ben])
+  })
+
+  it('sets the cell of the local user', () => {
+    const sets: JsonObject[] = []
+    const presence = { set: (fields: JsonObject) => void sets.push(fields) }
+    setCell(presence, { row: 'r1', col: 'title' })
+    setCell(presence, null)
+    expect(sets).toEqual([{ cell: { row: 'r1', col: 'title' } }, { cell: null }])
+  })
+})
+
+/**
+ * A doc server as `createDocServer` of `@ember-lattice/server` acts on the wire: a join gets a
+ * snapshot, and a submit sends the ops to each client of the doc, the sender too.
+ */
+function fakeDocServer() {
+  const conns = new Set<(message: unknown) => void>()
+  let seq = 0
+  return {
+    closed: 0,
+    connect(send: (message: unknown) => void) {
+      conns.add(send)
+      return {
+        receive: async (input: unknown) => {
+          const m = input as { type: string; docId: string; clientId: string; opId: string }
+          if (m.type === 'join')
+            send({ v: 1, type: 'snapshot', docId: m.docId, seq, doc: { sheets: [] } })
+          if (m.type === 'submit') {
+            seq++
+            for (const to of conns)
+              to({
+                v: 1,
+                type: 'ops',
+                docId: m.docId,
+                seq,
+                clientId: m.clientId,
+                opId: m.opId,
+                ops: [],
+                changes: [],
+              })
+          }
+        },
+        close: () => {
+          conns.delete(send)
+          this.closed++
+        },
+      }
+    },
+  }
+}
+
+/** The part of a Lattice `CollabSession` that the bridge calls, as a record of the calls. */
+function fakeSession(transport: { send(message: unknown): void }, docId: string, clientId: string) {
+  const calls: string[] = []
+  const received: { type: string }[] = []
+  const session: CollabSessionLike = {
+    open() {
+      calls.push('open')
+      transport.send({ v: 1, type: 'join', docId, clientId, sinceSeq: null })
+    },
+    close: () => void calls.push('close'),
+    receive: message => void received.push(message as { type: string }),
+  }
+  return { session, calls, received }
+}
+
+describe('the Lattice transport bridge', () => {
+  it('tunnels the collab messages of each client in its own Dovetail room', async () => {
+    const docs = fakeDocServer()
+    const holder: { bridge?: ReturnType<typeof latticeServerBridge> } = {}
+    const w = (current = world({ handleWrite: write => holder.bridge!.handleWrite(write) }))
+    holder.bridge = latticeServerBridge({ docServer: docs, server: w.server })
+
+    const clients = ['c1', 'c2'].map(clientId => {
+      const connection = w.connection()
+      connection.connect()
+      const bridge = latticeBridge(connection, latticeRoom('sheet-1', clientId))
+      const fake = fakeSession(bridge, 'sheet-1', clientId)
+      const stop = bridge.attach(fake.session)
+      return { connection, bridge, stop, ...fake }
+    })
+    const [one, two] = clients as [(typeof clients)[0], (typeof clients)[0]]
+    await until(() => one.received.length === 1 && two.received.length === 1)
+    expect(one.calls).toEqual(['open'])
+    expect(one.received).toEqual([
+      { v: 1, type: 'snapshot', docId: 'sheet-1', seq: 0, doc: { sheets: [] } },
+    ])
+
+    one.bridge.send({
+      v: 1,
+      type: 'submit',
+      docId: 'sheet-1',
+      clientId: 'c1',
+      opId: 'o1',
+      baseSeq: 0,
+      ops: [],
+    })
+    await until(() => one.received.length === 2 && two.received.length === 2)
+    expect(two.received[1]).toMatchObject({ type: 'ops', clientId: 'c1', opId: 'o1' })
+
+    // Offline, the session closes. Back online, it joins the room and opens again.
+    w.network.set('offline')
+    await until(() => one.calls.length === 2)
+    expect(one.calls).toEqual(['open', 'close'])
+    w.network.set('online')
+    await until(() => one.calls.length === 3 && one.received.length === 3)
+    expect(one.calls).toEqual(['open', 'close', 'open'])
+
+    for (const client of clients) client.stop()
+    holder.bridge.close(latticeRoom('sheet-1', 'c1'))
+    expect(docs.closed).toBe(1)
+  })
+
+  it('gives the other writes to `next`, and refuses a Lattice message in another room', async () => {
+    const docs = fakeDocServer()
+    const seen: string[] = []
+    const bridge = latticeServerBridge({
+      docServer: docs,
+      server: { publish: () => '1' },
+      next: write => {
+        seen.push(write.room)
+        return { ok: true }
+      },
+    })
+    const message = (room: string) => ({
+      user: null,
+      session: 's1',
+      room,
+      op: {
+        op: 'upsert' as const,
+        document: { data: { type: 'lattice-message', id: 'm1', attributes: { message: {} } } },
+      },
+    })
+    expect(await bridge.handleWrite(message('notes'))).toMatchObject({ ok: false, status: 403 })
+    expect(
+      await bridge.handleWrite({
+        ...message('notes'),
+        op: { op: 'delete', ref: { type: 'note', id: '1' } },
+      }),
+    ).toEqual({ ok: true })
+    expect(seen).toEqual(['notes'])
+  })
+})
