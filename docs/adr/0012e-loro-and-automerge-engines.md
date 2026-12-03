@@ -1,6 +1,7 @@
 # 0012e: The Loro and Automerge engines, and the entries of the Tiptap bindings
 
-Status: accepted (2026-12-03)
+Status: proposed (2026-12-03). The maintainer must agree to the change of the capability rule
+(see "A capability without a binding").
 
 ## Context
 
@@ -60,6 +61,15 @@ The ProseMirror bindings are `loro-prosemirror` 0.4 and `@automerge/prosemirror`
 - A shared map keeps each key in its own root key (`${name}/${key}`). Two peers that make the
   same map object at the same time conflict, and Automerge keeps one object only.
 - The state vector is the heads. A peer sends the changes after the heads that it has.
+
+### A capability without a binding
+
+ADR 0002 and the comment of `EngineCapabilities` say that an engine gives a feature only when
+its ProseMirror binding supports it. This ADR changes that rule: a capability that a test of
+the engine API proves can be true without a binding. So Automerge has `history` and
+`commentAnchors`, but not `tiptap`. `@dovetail-ts/tiptap` checks `tiptap` first, so an editor
+never uses them. This change waits for the agreement of the maintainer. Without it, set
+`history` and `commentAnchors` of Automerge to false.
 
 ### Shared tests
 

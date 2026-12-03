@@ -103,7 +103,9 @@ The main entry `@dovetail-ts/tiptap` has no engine code. It needs only `@tiptap/
 - `loroBinding` uses the sync, undo and caret plugins of `loro-prosemirror`. Its carets have the
   `ProseMirror-loro-cursor` and `loro-selection` classes. The plugins start after a timeout, so
   wait one task before the first edit. Start a new document on one peer only, and load it on
-  the other peers before they start an editor.
+  the other peers before they start an editor. `loro-prosemirror` imports the `prosemirror-*`
+  packages, not `@tiptap/pm`: make sure that the app has one copy of each, or ProseMirror
+  gives "Applying a mismatched transaction".
 - Automerge has no binding: `@automerge/prosemirror` makes its own schema, and it cannot use the
   schema of a Tiptap editor. `createDovetail` gives a `CapabilityError` for an Automerge
   document.

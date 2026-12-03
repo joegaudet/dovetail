@@ -247,6 +247,33 @@ describe('comment threads', () => {
     expect(b.dovetail.threads.list()[0]?.resolved).toBe(false)
   })
 
+  it('keeps the new content of a peer when one update has content and a thread', async () => {
+    const engine = loroEngine({ now: () => now })
+    const a = await pane(engine.create(), ANN)
+    a.editor.commands.setContent('<p>Shared text</p>')
+    const b = await pane(engine.load(a.handle.snapshot()), BOB)
+    b.editor.commands.insertContentAt(b.editor.state.doc.content.size - 1, ' from Bob')
+
+    // Apart: Ann adds a paragraph and a thread.
+    a.editor.commands.insertContentAt(a.editor.state.doc.content.size, '<p>New from Ann</p>')
+    a.editor.commands.setTextSelection({ from: 1, to: 7 })
+    a.dovetail.threads.create('Look')
+
+    // Together again: one update each way.
+    const forB = a.handle.encodeUpdate(b.handle.encodeStateVector())
+    const forA = b.handle.encodeUpdate(a.handle.encodeStateVector())
+    b.handle.applyUpdate(forB, REMOTE)
+    a.handle.applyUpdate(forA, REMOTE)
+    await tick()
+
+    expect(b.editor.getText()).toContain('New from Ann')
+    expect(b.editor.getText()).toContain('from Bob')
+    expect(a.editor.getText()).toBe(b.editor.getText())
+    expect(b.dovetail.threads.list()).toHaveLength(1)
+    const [thread] = b.dovetail.threads.list()
+    expect(b.editor.state.doc.textBetween(thread?.from ?? 0, thread?.to ?? 0)).toBe('Shared')
+  })
+
   it('keeps both replies that two offline users write', async () => {
     const [a, b] = await twoPanes()
     a.editor.commands.insertContent('Some text')
