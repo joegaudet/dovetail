@@ -238,6 +238,8 @@ export type WriteResultLike =
 
 /** The write of a `handleWrite` hook of `@dovetail-ts/server`. */
 export interface WriteLike {
+  /** The id of the session that sent the write. */
+  session: string
   room: string
   op: StoreOp
 }
@@ -262,9 +264,12 @@ export interface LatticeServerBridge<W extends WriteLike> {
   /** The `handleWrite` hook of the Dovetail server. */
   handleWrite(write: W): Promise<WriteResultLike>
   /**
-   * Closes the Lattice connection of a client room. The Dovetail server has no hook for the end
-   * of a session, so the host calls it, or the Lattice presence timeout removes the client.
+   * The `onSessionEnd` hook of the Dovetail server. It closes the Lattice connection of each
+   * client room of the session, as the Lattice socket server does when a socket closes. It does
+   * not close a connection that a newer session uses (a reconnect can write first).
    */
+  onSessionEnd(session: { id: string; rooms: readonly string[] }): void
+  /** Closes the Lattice connection of a client room. */
   close(room: string): void
 }
 
@@ -291,7 +296,8 @@ export function latticeServerBridge<W extends WriteLike>(
   options: LatticeServerBridgeOptions<W>,
 ): LatticeServerBridge<W> {
   const { docServer, server, next = () => ({ ok: true }) } = options
-  const conns = new Map<string, ReturnType<DocServerLike['connect']>>()
+  // Each client room has one Lattice connection, and the last session that used it.
+  const conns = new Map<string, { conn: ReturnType<DocServerLike['connect']>; session: string }>()
   const refuse = (status: number, title: string): WriteResultLike => ({
     ok: false,
     status,
@@ -308,16 +314,20 @@ export function latticeServerBridge<W extends WriteLike>(
       const message = data.attributes?.['message']
       if (!belongsTo(message, room))
         return refuse(403, 'A Lattice message must have the doc and the client of its room.')
-      let conn = conns.get(room)
-      if (!conn) {
-        conn = docServer.connect(message => void server.publish(room, envelope(message)))
-        conns.set(room, conn)
+      let entry = conns.get(room)
+      if (!entry) {
+        const conn = docServer.connect(message => void server.publish(room, envelope(message)))
+        conns.set(room, (entry = { conn, session: write.session }))
       }
-      await conn.receive(message)
+      entry.session = write.session
+      await entry.conn.receive(message)
       return { ok: true }
     },
+    onSessionEnd({ id, rooms }) {
+      for (const room of rooms) if (conns.get(room)?.session === id) this.close(room)
+    },
     close(room) {
-      conns.get(room)?.close()
+      conns.get(room)?.conn.close()
       conns.delete(room)
     },
   }
