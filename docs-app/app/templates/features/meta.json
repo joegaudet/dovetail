@@ -1,0 +1,15 @@
+{
+  "order": [
+    "connection",
+    "store-feed",
+    "optimistic-updates",
+    "offline-queue",
+    "crdt-engines",
+    "tiptap",
+    "presence",
+    "notifications",
+    "transports",
+    "hosted-adapters",
+    "auth-hooks"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "order": [
+    "server",
+    "client",
+    "live-records",
+    "offline-writes",
+    "co-edit",
+    "presence",
+    "notifications"
+  ]
+}
