@@ -1,0 +1,352 @@
+import { describe, expect, it, vi } from 'vitest'
+import { SUPPORTED_VERSIONS } from '@dovetail-ts/protocol'
+import type { FeedMessage } from '@dovetail-ts/protocol'
+import { Connection, ConnectionState, NetworkError } from '../src/index.ts'
+import type { ConnectionOptions } from '../src/index.ts'
+import { FakeServer, settle } from './helpers.ts'
+import type { FakeServerOptions } from './helpers.ts'
+
+function setup(serverOptions: FakeServerOptions = {}, options: Partial<ConnectionOptions> = {}) {
+  const server = new FakeServer(serverOptions)
+  const getToken = vi.fn(async () => 'token-1')
+  const connection = new Connection({
+    transport: () => server.hub.connect(),
+    clock: server.clock,
+    network: server.network,
+    random: () => 1,
+    backoff: { base: 100, max: 1000 },
+    getToken,
+    ...options,
+  })
+  return { server, clock: server.clock, connection, getToken }
+}
+
+const feed = (room: string, cursor: string): FeedMessage => ({
+  type: 'feed',
+  room,
+  cursor,
+  ops: [{ op: 'delete', ref: { type: 'note', id: cursor } }],
+})
+
+describe('Connection life cycle', () => {
+  it('starts idle, and opens with a hello that has the versions and the token', async () => {
+    const { server, clock, connection, getToken } = setup({ user: 'u1' })
+    expect(connection.state).toBe(ConnectionState.Idle)
+    connection.connect()
+    expect(connection.state).toBe(ConnectionState.Connecting)
+    await settle(clock)
+    expect(connection.state).toBe(ConnectionState.Open)
+    expect(getToken).toHaveBeenCalledTimes(1)
+    expect(server.sent('hello')).toEqual([
+      expect.objectContaining({ versions: [...SUPPORTED_VERSIONS], token: 'token-1' }),
+    ])
+    expect(connection.session).toBe('s1')
+    expect(connection.version).toBe(1)
+    expect(connection.user).toEqual({ id: 'u1' })
+  })
+
+  it('calls the state listeners on each change', async () => {
+    const { clock, connection } = setup()
+    const states: string[] = []
+    connection.onStateChange(state => states.push(state.value))
+    connection.connect()
+    await settle(clock)
+    expect(states).toEqual(['connecting', 'open'])
+  })
+
+  it('waits in Offline when the network is offline, and connects when it is back', async () => {
+    const { server, clock, connection } = setup()
+    server.network.set('offline')
+    connection.connect()
+    expect(connection.state).toBe(ConnectionState.Offline)
+    server.network.set('online')
+    await settle(clock)
+    expect(connection.state).toBe(ConnectionState.Open)
+  })
+
+  it('goes Offline when the network drops, and opens again when it is back', async () => {
+    const { server, clock, connection } = setup()
+    connection.connect()
+    await settle(clock)
+    server.network.set('offline')
+    await settle(clock)
+    expect(connection.state).toBe(ConnectionState.Offline)
+    server.network.set('online')
+    await settle(clock)
+    expect(connection.state).toBe(ConnectionState.Open)
+    expect(server.sent('hello')).toHaveLength(2)
+  })
+
+  it('reconnects with backoff after a drop, and asks for a new token each time', async () => {
+    const { server, clock, connection, getToken } = setup()
+    connection.connect()
+    await settle(clock)
+    server.peer.close(1011, 'server restart')
+    await settle(clock)
+    expect(connection.state).toBe(ConnectionState.Reconnecting)
+    await settle(clock, 99)
+    expect(connection.state).toBe(ConnectionState.Reconnecting)
+    await settle(clock, 1)
+    expect(connection.state).toBe(ConnectionState.Open)
+    expect(getToken).toHaveBeenCalledTimes(2)
+  })
+
+  it('makes the delay longer after each failed attempt, and resets it on open', async () => {
+    const { server, clock, connection } = setup()
+    const opens: number[] = []
+    let refuse = 2
+    const connect = server.hub.connect.bind(server.hub)
+    const c2 = new Connection({
+      transport: () => {
+        opens.push(clock.now())
+        if (refuse-- > 0) throw new Error('refused')
+        return connect()
+      },
+      clock,
+      network: server.network,
+      random: () => 1,
+      backoff: { base: 100, max: 1000 },
+    })
+    connection.close()
+    c2.connect()
+    await settle(clock, 100)
+    await settle(clock, 200)
+    expect(c2.state).toBe(ConnectionState.Open)
+    // The first attempt fails at 0, the retry at 100 fails, the next retry is 200 later.
+    expect(opens).toEqual([0, 100, 300])
+    expect(c2.attempt).toBe(0)
+  })
+
+  it('closes for good when the server has no common version', async () => {
+    const { clock, connection } = setup({ version: 99 })
+    connection.connect()
+    await settle(clock, 10_000)
+    expect(connection.state).toBe(ConnectionState.Closed)
+    expect(connection.error).toEqual({ code: 'unsupported-version', message: 'no common version' })
+  })
+
+  it('closes for good when the welcome has a version that the client does not know', async () => {
+    const { clock, connection } = setup({ welcomeVersion: 7 })
+    connection.connect()
+    await settle(clock, 10_000)
+    expect(connection.state).toBe(ConnectionState.Closed)
+    expect(connection.error?.code).toBe('unsupported-version')
+  })
+
+  it('gets a new token and reconnects when the server says unauthorized', async () => {
+    const { server, clock, connection, getToken } = setup({ badToken: 'old' })
+    getToken.mockResolvedValueOnce('old')
+    connection.connect()
+    await settle(clock, 1000)
+    expect(connection.state).toBe(ConnectionState.Open)
+    expect(server.sent('hello').map(h => h.token)).toEqual(['old', 'token-1'])
+  })
+
+  it('retries when getToken fails', async () => {
+    const { clock, connection, getToken } = setup()
+    getToken.mockRejectedValueOnce(new Error('no session'))
+    connection.connect()
+    await settle(clock)
+    expect(connection.state).toBe(ConnectionState.Reconnecting)
+    await settle(clock, 1000)
+    expect(connection.state).toBe(ConnectionState.Open)
+  })
+
+  it('closes the transport on close(), and does not reconnect', async () => {
+    const { server, clock, connection } = setup()
+    connection.connect()
+    await settle(clock)
+    connection.close()
+    await settle(clock, 10_000)
+    expect(connection.state).toBe(ConnectionState.Closed)
+    expect(server.hub.connections).toBe(0)
+  })
+
+  it('can connect again after close()', async () => {
+    const { clock, connection } = setup()
+    connection.connect()
+    await settle(clock)
+    connection.close()
+    connection.connect()
+    await settle(clock)
+    expect(connection.state).toBe(ConnectionState.Open)
+  })
+})
+
+describe('Connection rooms', () => {
+  it('joins a room, and resolves when the server acks', async () => {
+    const { server, clock, connection } = setup()
+    connection.connect()
+    const joined = connection.join('note:1')
+    await settle(clock)
+    await joined
+    expect(server.sent('join')).toEqual([expect.objectContaining({ room: 'note:1' })])
+    expect(connection.rooms).toEqual(['note:1'])
+  })
+
+  it('joins again after a reconnect, with the last cursor of the room', async () => {
+    const { server, clock, connection } = setup()
+    connection.connect()
+    void connection.join('note:1')
+    await settle(clock)
+    server.push(feed('note:1', 'c7'))
+    await settle(clock)
+    server.peer.close(1011, 'restart')
+    await settle(clock, 1000)
+    const joins = server.sent('join')
+    expect(joins).toHaveLength(2)
+    expect(joins[1]).toEqual(expect.objectContaining({ room: 'note:1', since: 'c7' }))
+  })
+
+  it('leaves a room, and does not join it again after a reconnect', async () => {
+    const { server, clock, connection } = setup()
+    connection.connect()
+    void connection.join('note:1')
+    await settle(clock)
+    const left = connection.leave('note:1')
+    await settle(clock)
+    await left
+    expect(server.sent('leave')).toEqual([expect.objectContaining({ room: 'note:1' })])
+    server.peer.close(1011, 'restart')
+    await settle(clock, 1000)
+    expect(server.sent('join')).toHaveLength(1)
+    expect(connection.rooms).toEqual([])
+  })
+
+  it('joins the per-user room after the welcome when joinUserRoom is set', async () => {
+    const { server, clock, connection } = setup({ user: 'u1' }, { joinUserRoom: true })
+    connection.connect()
+    await settle(clock)
+    expect(server.sent('join')).toEqual([expect.objectContaining({ room: 'user:u1' })])
+  })
+})
+
+describe('Connection subscriptions', () => {
+  it('gives each feed of a room to its subscribers only', async () => {
+    const { server, clock, connection } = setup()
+    connection.connect()
+    const a: FeedMessage[] = []
+    const b: FeedMessage[] = []
+    connection.onFeed('note:1', m => a.push(m))
+    const stop = connection.onFeed('note:2', m => b.push(m))
+    await settle(clock)
+    server.push(feed('note:1', 'c1'))
+    server.push(feed('note:2', 'c2'))
+    await settle(clock)
+    stop()
+    server.push(feed('note:2', 'c3'))
+    await settle(clock)
+    expect(a.map(m => m.cursor)).toEqual(['c1'])
+    expect(b.map(m => m.cursor)).toEqual(['c2'])
+  })
+
+  it('gives messages by type to onMessage listeners', async () => {
+    const { server, clock, connection } = setup()
+    connection.connect()
+    const updates: string[] = []
+    connection.onMessage('doc-update', m => updates.push(m.update))
+    await settle(clock)
+    server.push({ type: 'doc-update', room: 'r', doc: 'd', update: 'AAEC' })
+    await settle(clock)
+    expect(updates).toEqual(['AAEC'])
+  })
+
+  it('never gives a frame that is not valid to a subscriber, and reconnects', async () => {
+    const { server, clock, connection } = setup()
+    connection.connect()
+    const got: FeedMessage[] = []
+    connection.onFeed('note:1', m => got.push(m))
+    await settle(clock)
+    // A feed with a resource that has no id: the transport parses it and closes with 1007.
+    server.peer.send({
+      type: 'feed',
+      room: 'note:1',
+      cursor: 'c1',
+      ops: [{ op: 'upsert', document: { data: { type: 'note' } } }],
+    } as unknown as FeedMessage)
+    await settle(clock)
+    expect(got).toEqual([])
+    expect(connection.state).toBe(ConnectionState.Reconnecting)
+  })
+
+  it('sends local messages with send()', async () => {
+    const { server, clock, connection } = setup()
+    connection.connect()
+    await settle(clock)
+    connection.send({ type: 'awareness', room: 'r', state: { typing: true } })
+    await settle(clock)
+    expect(server.sent('awareness')).toHaveLength(1)
+  })
+})
+
+describe('Connection writes', () => {
+  const op = { op: 'delete' as const, ref: { type: 'note', id: '1' } }
+
+  it('resolves with the ack', async () => {
+    const { clock, connection } = setup()
+    connection.connect()
+    await settle(clock)
+    const result = connection.write('w1', 'note:1', op)
+    await settle(clock)
+    await expect(result).resolves.toEqual({ status: 'ack', ack: { type: 'ack', ref: 'w1' } })
+  })
+
+  it('resolves with the reject', async () => {
+    const { clock, connection } = setup({
+      onWrite: () => ({ status: 422, errors: [{ title: 'Invalid' }] }),
+    })
+    connection.connect()
+    await settle(clock)
+    const result = connection.write('w1', 'note:1', op)
+    await settle(clock)
+    await expect(result).resolves.toEqual({
+      status: 'reject',
+      reject: { type: 'reject', ref: 'w1', status: 422, errors: [{ title: 'Invalid' }] },
+    })
+  })
+
+  it('makes a forbidden error a 403 reject', async () => {
+    const { server, clock, connection } = setup({ onWrite: () => 'none' })
+    connection.connect()
+    await settle(clock)
+    const result = connection.write('w1', 'note:1', op)
+    await settle(clock)
+    server.push({ type: 'error', ref: 'w1', code: 'forbidden', message: 'no' })
+    await settle(clock)
+    await expect(result).resolves.toEqual({
+      status: 'reject',
+      reject: {
+        type: 'reject',
+        ref: 'w1',
+        status: 403,
+        errors: [{ status: '403', code: 'forbidden', detail: 'no' }],
+      },
+    })
+  })
+
+  it('fails with a NetworkError when the connection is not open', async () => {
+    const { connection } = setup()
+    await expect(connection.write('w1', 'note:1', op)).rejects.toBeInstanceOf(NetworkError)
+  })
+
+  it('fails with a NetworkError when the connection drops before the answer', async () => {
+    const { clock, connection } = setup({ onWrite: () => 'drop' })
+    connection.connect()
+    await settle(clock)
+    const result = connection.write('w1', 'note:1', op)
+    const caught = result.catch((error: unknown) => error)
+    await settle(clock)
+    expect(await caught).toBeInstanceOf(NetworkError)
+  })
+
+  it('fails with a NetworkError on a rate-limited error, so the caller retries', async () => {
+    const { server, clock, connection } = setup({ onWrite: () => 'none' })
+    connection.connect()
+    await settle(clock)
+    const caught = connection.write('w1', 'note:1', op).catch((error: unknown) => error)
+    await settle(clock)
+    server.push({ type: 'error', ref: 'w1', code: 'rate-limited', message: 'slow down' })
+    await settle(clock)
+    expect(await caught).toBeInstanceOf(NetworkError)
+  })
+})

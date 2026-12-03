@@ -1,2 +1,22 @@
-/** The name of this package. The real exports come in a later milestone. */
-export const PACKAGE_NAME = '@dovetail-ts/core'
+export { backoffDelay } from './backoff'
+export type { BackoffOptions, Timers } from './backoff'
+export {
+  Connection,
+  ConnectionMachine,
+  ConnectionState,
+  NetworkError,
+  ProtocolError,
+} from './connection'
+export type { ConnectionHost, ConnectionOptions, WriteResult } from './connection'
+export { ALWAYS_ONLINE, browserNetwork } from './network'
+export type { NetworkSignal } from './network'
+export { OptimisticLedger, remapOp, tempId, tempIdMapping } from './ledger'
+export type { LedgerError, StoreSink } from './ledger'
+export { openDovetailDB } from './db'
+export type { DeadLetter, DovetailDB, DovetailSchema, QueuedWrite, StoredDocUpdate } from './db'
+export { IndexedDBDocStorage } from './doc-storage'
+export { WriteQueue } from './queue'
+export { SyncClient } from './sync'
+export type { SyncClientOptions, SyncState } from './sync'
+export { LOCAL_LOCKS, browserChannel, browserLocks } from './tabs'
+export type { ChannelLike, LockManagerLike } from './tabs'
