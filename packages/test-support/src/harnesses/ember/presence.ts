@@ -1,5 +1,12 @@
 import { Harness, testId } from '@harnessed-ts/core'
+import type { Query } from '@harnessed-ts/core'
 import { DovetailHarness } from '../../dovetail-harness'
+
+/** The size of the element of `query` on the screen, as `width x height` in whole pixels. */
+export async function sizeOf(query: Query): Promise<string> {
+  const box = await query.boundingBox()
+  return `${Math.round(box.width)}x${Math.round(box.height)}`
+}
 
 /**
  * `<Dovetail::AvatarStack>`: the people in a room. `state()` is `empty` or `present`.
@@ -19,6 +26,14 @@ export class AvatarStackHarness extends DovetailHarness {
   /** The accessible label of each visible avatar, for example `Ben, away`. */
   async labels(): Promise<string[]> {
     return this.elementBy(testId('dovetail-avatar-label')).texts()
+  }
+
+  /**
+   * The size of each accessible label on the screen, as `width x height` in whole pixels. A
+   * visually hidden label is `1x1` or smaller.
+   */
+  async labelSizes(): Promise<string[]> {
+    return this.elementBy(testId('dovetail-avatar-label')).map(label => sizeOf(label))
   }
 
   /** The number of people that the overflow count holds. 0 when it does not show. */

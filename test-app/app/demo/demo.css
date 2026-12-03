@@ -58,16 +58,6 @@ body:has(.demo) {
   font-weight: 600;
 }
 
-/* Joinery has no global `.sr-only`, and the avatar stack uses it, as a Tailwind app has it. */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .demo-switch {
   display: flex;
   align-items: center;

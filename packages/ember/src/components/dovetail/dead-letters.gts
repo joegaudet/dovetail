@@ -6,6 +6,7 @@ import { Button, Empty, Item, ItemGroup } from '@ember-joinery/ember'
 import type { DeadLetter } from '@dovetail-ts/core'
 import type DovetailService from '../../services/dovetail.ts'
 import { describeError, describeWrite } from '../../people.ts'
+import { VISUALLY_HIDDEN } from '../../-private/visually-hidden.ts'
 
 export interface DeadLettersSignature {
   Args: {
@@ -44,7 +45,9 @@ export default class DeadLetters extends Component<DeadLettersSignature> {
       data-state={{if this.letters.length 'failed' 'empty'}}
       ...attributes
     >
-      <p role='status' class='sr-only'>{{summary this.letters.length}}</p>
+      <p role='status' style={{VISUALLY_HIDDEN}} data-test-dovetail-dead-letters-summary>{{summary
+          this.letters.length
+        }}</p>
       {{#if this.letters.length}}
         <ItemGroup>
           {{#each this.letters key='id' as |letter|}}

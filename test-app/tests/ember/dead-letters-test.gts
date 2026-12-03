@@ -42,6 +42,8 @@ module('Ember | <Dovetail::DeadLetters>', function (hooks) {
     await dovetail.write('note:1', note)
     await letters.state.should.equal('failed')
     await letters.titles.should.deep.equal(['Save note 1'])
+    await letters.summary.should.equal('1 change failed')
+    await letters.summarySize.should.equal('1x1')
     await letters.reasons.should.deep.equal(['The title is empty'])
     rules.accept = true
     await letters.retry(0)
