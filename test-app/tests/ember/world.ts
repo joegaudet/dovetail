@@ -1,8 +1,11 @@
 // An in-page Dovetail world for the render tests: the real server core on a FakeHub, and the
 // `dovetail` service of the test app on it. A second user is plain core code on the same hub.
 import type Owner from '@ember/owner'
-import { Connection, LOCAL_LOCKS, PresenceRoom } from '@dovetail-ts/core'
+import { Connection, DocSession, LOCAL_LOCKS, PresenceRoom } from '@dovetail-ts/core'
+import { MemoryDocStorage } from '@dovetail-ts/crdt'
+import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import type { NetworkSignal, PresenceUser, StoreSink } from '@dovetail-ts/core'
+import { LiveDoc } from '@dovetail-ts/ember'
 import type { DovetailService, PresenceTimings } from '@dovetail-ts/ember'
 import type { StoreOp } from '@dovetail-ts/protocol'
 import { FakeHub, NetworkSwitch } from '@dovetail-ts/test-support'
@@ -80,6 +83,28 @@ export function world(options: WorldOptions = {}) {
         connection.close()
       })
       return { connection, presence }
+    },
+    /** A second user with a Yjs document of `room`, on its own connection. */
+    peerDoc(room: string): LiveDoc {
+      const connection = new Connection({ transport: () => hub.connect(), network: clientNetwork })
+      connection.connect()
+      const handle = yjsEngine().create()
+      const doc = new LiveDoc(room, handle, () =>
+        Promise.resolve(
+          new DocSession({
+            connection,
+            room,
+            doc: 'body',
+            handle,
+            storage: new MemoryDocStorage(),
+          }),
+        ),
+      )
+      cleanups.push(() => {
+        void doc.destroy()
+        connection.close()
+      })
+      return doc
     },
     destroy() {
       for (const cleanup of cleanups.splice(0)) cleanup()
