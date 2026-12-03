@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
 require_relative "dovetail/version"
+require_relative "dovetail/protocol"
+require_relative "dovetail/stores"
+require_relative "dovetail/server"
+require_relative "dovetail/notifications_app"
 
 # Real-time and offline sync. See https://joegaudet.com/dovetail/.
 module Dovetail

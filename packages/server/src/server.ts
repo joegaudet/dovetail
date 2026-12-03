@@ -1,0 +1,488 @@
+// The core of the Node server: sessions, rooms, the store feed, the doc relay, awareness and
+// notifications. It takes a ServerTransport for each connection, so the WebSocket endpoint,
+// the SSE endpoint and the in-page FakeHub use the same logic (ADR 0011).
+import {
+  DEFAULT_LIMITS,
+  NOTIFICATION_TYPE,
+  SUPPORTED_VERSIONS,
+  fromBase64,
+  isUserRoom,
+  negotiateVersion,
+  parseMessage,
+  toBase64,
+  userRoom,
+} from '@dovetail-ts/protocol'
+import type {
+  ClientMessage,
+  ErrorCode,
+  JsonApiDocument,
+  JsonApiError,
+  JsonObject,
+  Limits,
+  NotificationResource,
+  ResourceIdentifier,
+  ServerMessage,
+  ServerTransport,
+  StoreOp,
+  WriteMessage,
+} from '@dovetail-ts/protocol'
+import { MemoryDocPersistence, MemoryNotificationStore } from './stores'
+import type { DocPersistence, NotificationChanges, NotificationStore } from './stores'
+
+/** A user, as the host `authenticate` hook gives it. */
+export interface User {
+  id: string
+}
+
+/** The actions that the host `authorize` hook decides (ADR 0007). */
+export type RoomAction = 'join' | 'write'
+
+/** The answer of `handleWrite`: an ack (with the server document), or a reject with a 4xx status. */
+export type WriteResult =
+  { ok: true; document?: JsonApiDocument } | { ok: false; status: number; errors: JsonApiError[] }
+
+export interface WriteContext<U extends User = User> {
+  user: U | null
+  session: string
+  room: string
+  op: StoreOp
+}
+
+export interface ServerLimits extends Limits {
+  /** The rooms that one connection can join. Default 100. */
+  maxRooms: number
+  /** The feed ops that each room keeps for a join with `since`. Default 1000. */
+  feedHistory: number
+}
+
+/** The timers of the server. A FakeClock of `@dovetail-ts/test-support` fits. */
+export interface ServerClock {
+  now(): number
+  setTimeout(run: () => void, ms: number): unknown
+  clearTimeout(id: unknown): void
+}
+
+export interface DovetailServerOptions<U extends User = User> {
+  /** Gives the user of a `hello` token, or null to refuse it. Without it, each user is null. */
+  authenticate?(token: string | undefined): U | null | Promise<U | null>
+  /** Decides each join and each write. Without it, each one is allowed. */
+  authorize?(user: U | null, room: string, action: RoomAction): boolean | Promise<boolean>
+  /** Applies a write. Without it, the server acks each write and feeds the op as it is. */
+  handleWrite?(write: WriteContext<U>): WriteResult | Promise<WriteResult>
+  /** Where the doc updates stay. Default: memory. */
+  docs?: DocPersistence
+  /** Merges doc updates (for example `Y.mergeUpdates`), so a doc sync sends one step 2. */
+  mergeUpdates?(updates: Uint8Array[]): Uint8Array
+  /** Where the notifications stay. Default: memory. */
+  notifications?: NotificationStore
+  limits?: Partial<ServerLimits>
+  /** The time in ms after which an awareness state with no update goes. Default 30000. */
+  awarenessTimeout?: number
+  clock?: ServerClock
+  /** Gets each exception of a hook. The client gets only a safe `internal` error. */
+  onError?(error: unknown): void
+}
+
+/** The fields of a new notification. The server sets the times. */
+export interface NotifyPayload {
+  verb: string
+  actor: ResourceIdentifier
+  target: ResourceIdentifier
+  /** Default: a random UUID. */
+  id?: string
+  /** More attributes, as a `body` or a `url`. */
+  attributes?: JsonObject
+}
+
+const SYSTEM_CLOCK: ServerClock = {
+  now: () => Date.now(),
+  setTimeout: (run, ms) => setTimeout(run, ms),
+  clearTimeout: id => clearTimeout(id as ReturnType<typeof setTimeout>),
+}
+
+class Session<U extends User> {
+  version: number | undefined
+  user: U | null = null
+  rooms = new Set<string>()
+  queue = Promise.resolve()
+
+  constructor(
+    readonly id: string,
+    readonly transport: ServerTransport,
+  ) {}
+
+  send(message: ServerMessage): void {
+    if (this.transport.isOpen) this.transport.send(message)
+  }
+}
+
+class Room<U extends User> {
+  members = new Set<Session<U>>()
+  seq = 0
+  log: { seq: number; op: StoreOp }[] = []
+  awareness = new Map<Session<U>, { state: JsonObject; timer: unknown }>()
+
+  get cursor(): string {
+    return `c${this.seq}`
+  }
+}
+
+/** A refusal that goes to the client as an `error` message. */
+class Refusal extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+const refId = (message: ClientMessage) => ('id' in message ? { ref: message.id } : {})
+
+export class DovetailServer<U extends User = User> {
+  readonly limits: ServerLimits
+  readonly notifications: NotificationStore
+  readonly #options: DovetailServerOptions<U>
+  readonly #docs: DocPersistence
+  readonly #clock: ServerClock
+  readonly #rooms = new Map<string, Room<U>>()
+  readonly #sessions = new Set<Session<U>>()
+
+  constructor(options: DovetailServerOptions<U> = {}) {
+    this.#options = options
+    this.limits = { ...DEFAULT_LIMITS, maxRooms: 100, feedHistory: 1000, ...options.limits }
+    this.notifications = options.notifications ?? new MemoryNotificationStore()
+    this.#docs = options.docs ?? new MemoryDocPersistence()
+    this.#clock = options.clock ?? SYSTEM_CLOCK
+  }
+
+  /** The open connections. */
+  get connections(): number {
+    return this.#sessions.size
+  }
+
+  /** Serves one connection. The transport must parse each frame with parseMessage. */
+  accept(transport: ServerTransport): void {
+    const session = new Session<U>(`s-${crypto.randomUUID()}`, transport)
+    this.#sessions.add(session)
+    transport.onMessage(message => {
+      session.queue = session.queue
+        .then(() => this.#handle(session, message))
+        .catch(error => this.#fail(session, message, error))
+    })
+    transport.onClose(() => {
+      this.#sessions.delete(session)
+      for (const room of [...session.rooms]) this.#leave(session, room)
+    })
+  }
+
+  /**
+   * The user of a token, with the host `authenticate` hook. Null without the hook, for a token
+   * that is not valid, or when the hook throws.
+   */
+  async authenticate(token: string | undefined): Promise<U | null> {
+    try {
+      return (await this.#options.authenticate?.(token)) ?? null
+    } catch (error) {
+      this.#options.onError?.(error)
+      return null
+    }
+  }
+
+  /** Sends a document to the store feed of a room. Gives the cursor after it. */
+  publish(room: string, document: JsonApiDocument): string {
+    return this.#feed(room, [{ op: 'upsert', document }])
+  }
+
+  /** Sends the delete of one record to the store feed of a room. Gives the cursor after it. */
+  remove(room: string, ref: ResourceIdentifier): string {
+    return this.#feed(room, [{ op: 'delete', ref }])
+  }
+
+  /** Makes a notification for a user, stores it and sends it to the per-user room (ADR 0009). */
+  async notify(userId: string, payload: NotifyPayload): Promise<NotificationResource> {
+    const notification: NotificationResource = {
+      type: NOTIFICATION_TYPE,
+      id: payload.id ?? crypto.randomUUID(),
+      attributes: {
+        ...payload.attributes,
+        verb: payload.verb,
+        createdAt: this.#now(),
+        readAt: null,
+        seenAt: null,
+        archivedAt: null,
+      },
+      relationships: { actor: { data: payload.actor }, target: { data: payload.target } },
+    }
+    this.#check(userRoom(userId), [{ op: 'upsert', document: { data: notification } }])
+    await this.notifications.add(userId, notification)
+    this.publish(userRoom(userId), { data: notification })
+    return notification
+  }
+
+  /** Marks one notification as read. Null when the user has no such notification. */
+  markRead(userId: string, id: string): Promise<NotificationResource | null> {
+    return this.#change(userId, id, { readAt: this.#now() })
+  }
+
+  /** Archives one notification. Null when the user has no such notification. */
+  archive(userId: string, id: string): Promise<NotificationResource | null> {
+    return this.#change(userId, id, { archivedAt: this.#now() })
+  }
+
+  /** Marks each unread notification of the user as read. Gives the count that changed. */
+  async markAllRead(userId: string): Promise<number> {
+    const changed = await this.notifications.markAllRead(userId, this.#now())
+    const ops: StoreOp[] = changed.map(n => ({ op: 'upsert', document: { data: n } }))
+    for (let i = 0; i < ops.length; i += this.limits.maxOps)
+      this.#feed(userRoom(userId), ops.slice(i, i + this.limits.maxOps))
+    return changed.length
+  }
+
+  /** Closes each connection. */
+  close(): void {
+    for (const session of [...this.#sessions]) session.transport.close(1001, 'server closed')
+  }
+
+  async #change(userId: string, id: string, changes: NotificationChanges) {
+    const changed = await this.notifications.update(userId, id, changes)
+    if (changed) this.publish(userRoom(userId), { data: changed })
+    return changed
+  }
+
+  #now(): string {
+    return new Date(this.#clock.now()).toISOString()
+  }
+
+  #room(name: string): Room<U> {
+    let room = this.#rooms.get(name)
+    if (!room) this.#rooms.set(name, (room = new Room<U>()))
+    return room
+  }
+
+  /** Throws when the ops do not make a valid feed message, so a client never gets one. */
+  #check(room: string, ops: StoreOp[]): void {
+    const result = parseMessage({ type: 'feed', room, cursor: 'c0', ops }, { from: 'server' })
+    if (!result.ok) throw new Error(`dovetail: ${result.error.message}`)
+  }
+
+  /** Adds ops to the feed of a room and sends them to its members, but not to `except`. */
+  #feed(name: string, ops: StoreOp[], except?: Session<U>): string {
+    this.#check(name, ops)
+    const room = this.#room(name)
+    for (const op of ops) room.log.push({ seq: ++room.seq, op })
+    // shortcut: each room keeps its log in memory, also with no members; use a store to scale out.
+    room.log.splice(0, Math.max(0, room.log.length - this.limits.feedHistory))
+    const message: ServerMessage = { type: 'feed', room: name, cursor: room.cursor, ops }
+    for (const member of room.members) if (member !== except) member.send(message)
+    return room.cursor
+  }
+
+  #relay(name: string, message: ServerMessage, except: Session<U>): void {
+    for (const member of this.#room(name).members) if (member !== except) member.send(message)
+  }
+
+  async #allowed(user: U | null, room: string, action: RoomAction): Promise<boolean> {
+    if (isUserRoom(room) && (user === null || room !== userRoom(user.id))) return false
+    return (await this.#options.authorize?.(user, room, action)) ?? true
+  }
+
+  #joined(session: Session<U>, room: string): void {
+    if (!session.rooms.has(room)) throw new Refusal('not-joined', 'Join the room first.')
+  }
+
+  #fail(session: Session<U>, message: ClientMessage, error: unknown): void {
+    if (error instanceof Refusal) {
+      session.send({ type: 'error', ...refId(message), code: error.code, message: error.message })
+      return
+    }
+    this.#options.onError?.(error)
+    session.send({ type: 'error', ...refId(message), code: 'internal', message: 'Internal error.' })
+  }
+
+  async #handle(session: Session<U>, message: ClientMessage): Promise<void> {
+    if (message.type === 'hello') return this.#hello(session, message.versions, message.token)
+    if (session.version === undefined) throw new Refusal('invalid-message', 'Send hello first.')
+    switch (message.type) {
+      case 'ping':
+        return session.send({ type: 'pong', ref: message.id })
+      case 'join':
+        return this.#join(session, message.id, message.room, message.since)
+      case 'leave':
+        this.#leave(session, message.room)
+        return session.send({ type: 'ack', ref: message.id })
+      case 'write':
+        return this.#write(session, message)
+      case 'doc-update':
+        this.#joined(session, message.room)
+        return this.#storeUpdate(session, message.room, message.doc, message.update)
+      case 'doc-sync':
+        this.#joined(session, message.room)
+        if (message.step === 2)
+          return this.#storeUpdate(session, message.room, message.doc, message.update)
+        return this.#sync(session, message.room, message.doc)
+      case 'awareness':
+        this.#joined(session, message.room)
+        return this.#awareness(session, message.room, message.state)
+    }
+  }
+
+  async #hello(session: Session<U>, versions: number[], token: string | undefined) {
+    if (session.version !== undefined) throw new Refusal('invalid-message', 'Send hello once.')
+    const version = negotiateVersion(versions, SUPPORTED_VERSIONS)
+    if (version === null) {
+      session.send({
+        type: 'error',
+        code: 'unsupported-version',
+        message: `This server speaks the versions ${SUPPORTED_VERSIONS.join(', ')}.`,
+      })
+      return this.#closeLater(session, 1002, 'unsupported version')
+    }
+    if (this.#options.authenticate) {
+      const user = await this.authenticate(token)
+      if (!user) {
+        session.send({ type: 'error', code: 'unauthorized', message: 'The token is not valid.' })
+        return this.#closeLater(session, 1008, 'unauthorized')
+      }
+      session.user = user
+    }
+    session.version = version
+    session.send({
+      type: 'welcome',
+      version,
+      session: session.id,
+      ...(session.user ? { user: { id: session.user.id } } : {}),
+    })
+  }
+
+  /** Closes after the frames that wait, so the client gets the error before the close. */
+  #closeLater(session: Session<U>, code: number, reason: string): void {
+    this.#clock.setTimeout(() => session.transport.close(code, reason), 0)
+  }
+
+  async #join(session: Session<U>, id: string, name: string, since: string | undefined) {
+    if (!session.rooms.has(name) && session.rooms.size >= this.limits.maxRooms)
+      throw new Refusal('rate-limited', `A connection can join ${this.limits.maxRooms} rooms.`)
+    if (!(await this.#allowed(session.user, name, 'join')))
+      throw new Refusal('forbidden', 'You cannot join this room.')
+    const room = this.#room(name)
+    room.members.add(session)
+    session.rooms.add(name)
+    session.send({ type: 'ack', ref: id, cursor: room.cursor })
+    const after = since && /^c\d+$/.test(since) ? Number(since.slice(1)) : undefined
+    if (after === undefined) return
+    const entries = room.log.filter(entry => entry.seq > after)
+    for (let i = 0; i < entries.length; i += this.limits.maxOps) {
+      const chunk = entries.slice(i, i + this.limits.maxOps)
+      session.send({
+        type: 'feed',
+        room: name,
+        cursor: `c${chunk.at(-1)?.seq}`,
+        ops: chunk.map(entry => entry.op),
+      })
+    }
+  }
+
+  #leave(session: Session<U>, name: string): void {
+    this.#clearAwareness(session, name)
+    this.#rooms.get(name)?.members.delete(session)
+    session.rooms.delete(name)
+  }
+
+  async #write(session: Session<U>, message: WriteMessage) {
+    const { id, room, op } = message
+    this.#joined(session, room)
+    if (!(await this.#allowed(session.user, room, 'write')))
+      throw new Refusal('forbidden', 'You cannot write to this room.')
+    if (isUserRoom(room)) return this.#notificationWrite(session, message)
+    const result = (await this.#options.handleWrite?.({
+      user: session.user,
+      session: session.id,
+      room,
+      op,
+    })) ?? { ok: true }
+    if (!result.ok) {
+      return session.send({ type: 'reject', ref: id, status: result.status, errors: result.errors })
+    }
+    const fed: StoreOp = result.document ? { op: 'upsert', document: result.document } : op
+    const cursor = this.#feed(room, [fed], session)
+    session.send({
+      type: 'ack',
+      ref: id,
+      cursor,
+      ...(result.document ? { document: result.document } : {}),
+    })
+  }
+
+  /** A write to the own per-user room changes the read, seen and archived times only. */
+  async #notificationWrite(session: Session<U>, { id, room, op }: WriteMessage) {
+    const data = op.op === 'upsert' ? op.document.data : null
+    if (!data || Array.isArray(data) || data.type !== NOTIFICATION_TYPE || !session.user) {
+      return session.send({
+        type: 'reject',
+        ref: id,
+        status: 422,
+        errors: [{ status: '422', title: 'A per-user room takes only notification upserts.' }],
+      })
+    }
+    const changes: NotificationChanges = {}
+    for (const key of ['readAt', 'seenAt', 'archivedAt'] as const) {
+      const value = data.attributes?.[key]
+      if (value !== undefined) changes[key] = value as string | null
+    }
+    const changed = await this.notifications.update(session.user.id, data.id, changes)
+    if (!changed) {
+      return session.send({
+        type: 'reject',
+        ref: id,
+        status: 404,
+        errors: [{ status: '404', title: 'Not found' }],
+      })
+    }
+    const document = { data: changed }
+    const cursor = this.#feed(room, [{ op: 'upsert', document }], session)
+    session.send({ type: 'ack', ref: id, cursor, document })
+  }
+
+  async #storeUpdate(session: Session<U>, room: string, doc: string, update: string) {
+    await this.#docs.append(room, doc, update)
+    this.#relay(room, { type: 'doc-update', room, doc, update, origin: session.id }, session)
+  }
+
+  async #sync(session: Session<U>, room: string, doc: string) {
+    let updates = await this.#docs.load(room, doc)
+    if (updates.length === 0) updates = ['']
+    else if (updates.length > 1 && this.#options.mergeUpdates)
+      updates = [toBase64(this.#options.mergeUpdates(updates.map(fromBase64)))]
+    for (const update of updates) session.send({ type: 'doc-sync', room, doc, step: 2, update })
+  }
+
+  #awareness(session: Session<U>, name: string, state: JsonObject | null): void {
+    if (state === null) return this.#clearAwareness(session, name)
+    const room = this.#room(name)
+    const old = room.awareness.get(session)
+    if (old) this.#clock.clearTimeout(old.timer)
+    const timer = this.#clock.setTimeout(
+      () => this.#clearAwareness(session, name),
+      this.#options.awarenessTimeout ?? 30_000,
+    )
+    room.awareness.set(session, { state, timer })
+    this.#relay(name, { type: 'awareness', room: name, clientId: session.id, state }, session)
+  }
+
+  #clearAwareness(session: Session<U>, name: string): void {
+    const room = this.#rooms.get(name)
+    const entry = room?.awareness.get(session)
+    if (!room || !entry) return
+    this.#clock.clearTimeout(entry.timer)
+    room.awareness.delete(session)
+    this.#relay(name, { type: 'awareness', room: name, clientId: session.id, state: null }, session)
+  }
+}
+
+/** Makes a Dovetail server. Give each connection to `accept`, or use `dovetailRoutes`. */
+export function createDovetailServer<U extends User = User>(
+  options: DovetailServerOptions<U> = {},
+): DovetailServer<U> {
+  return new DovetailServer(options)
+}

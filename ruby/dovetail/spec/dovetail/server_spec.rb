@@ -1,0 +1,297 @@
+# frozen_string_literal: true
+
+require "json"
+
+RSpec.describe Dovetail::Server do
+  # A wire in memory: it keeps each frame that the server sends.
+  class Wire
+    attr_reader :frames, :closed
+
+    def initialize = @frames = []
+    def send_text(text) = @frames << JSON.parse(text)
+    def close(code, reason) = @closed = [code, reason]
+    def next = @frames.shift
+  end
+
+  let(:server) do
+    described_class.new(authenticate: ->(token) { token == "bad" ? nil : { "id" => token || "guest" } })
+  end
+
+  def client(token = nil, room = nil)
+    wire = Wire.new
+    session = server.connect(wire)
+    hello = { "type" => "hello", "versions" => [1] }
+    hello["token"] = token if token
+    session.receive(JSON.generate(hello))
+    welcome = wire.next
+    if room
+      session.receive(JSON.generate({ "type" => "join", "id" => "j", "room" => room }))
+      wire.next
+    end
+    [session, wire, welcome]
+  end
+
+  def send(session, message) = session.receive(JSON.generate(message))
+
+  note = ->(title) { { "op" => "upsert", "document" => { "data" => { "type" => "note", "id" => "1", "attributes" => { "title" => title } } } } }
+
+  describe "hello" do
+    it "answers with welcome, the version, a session and the user" do
+      _, _, welcome = client("u1")
+      expect(welcome).to include("type" => "welcome", "version" => 1, "user" => { "id" => "u1" })
+      expect(welcome["session"]).to match(/\As-/)
+    end
+
+    it "refuses a bad token, does not show it, and closes" do
+      _, wire, error = client("bad")
+      expect(error).to include("type" => "error", "code" => "unauthorized")
+      expect(error.to_s).not_to include("bad")
+      expect(wire.closed.first).to eq(1008)
+    end
+
+    it "refuses a hello with no common version" do
+      wire = Wire.new
+      send(server.connect(wire), { "type" => "hello", "versions" => [99] })
+      expect(wire.next).to include("code" => "unsupported-version")
+    end
+
+    it "needs hello first, and answers a frame that is not valid" do
+      wire = Wire.new
+      session = server.connect(wire)
+      send(session, { "type" => "ping", "id" => "p1" })
+      expect(wire.next).to include("ref" => "p1", "code" => "invalid-message")
+      session.receive("{nope")
+      expect(wire.next).to include("code" => "invalid-message")
+    end
+  end
+
+  describe "rooms and the store feed" do
+    it "acks a write with the cursor, and feeds the other members only" do
+      a, wa, = client(nil, "note:1")
+      _, wb, = client(nil, "note:1")
+      send(a, { "type" => "write", "id" => "w1", "room" => "note:1", "op" => note.call("Plan") })
+      expect(wa.next).to eq("type" => "ack", "ref" => "w1", "cursor" => "c1")
+      expect(wb.next).to eq("type" => "feed", "room" => "note:1", "cursor" => "c1", "ops" => [note.call("Plan")])
+      expect(wa.frames).to be_empty
+    end
+
+    it "refuses a write to a room that is not joined, and a forbidden join" do
+      s = described_class.new(authorize: ->(_user, room, _action) { room != "secret" })
+      wire = Wire.new
+      session = s.connect(wire)
+      send(session, { "type" => "hello", "versions" => [1] })
+      wire.next
+      send(session, { "type" => "write", "id" => "w1", "room" => "x", "op" => note.call("a") })
+      expect(wire.next).to include("ref" => "w1", "code" => "not-joined")
+      send(session, { "type" => "join", "id" => "j1", "room" => "secret" })
+      expect(wire.next).to include("ref" => "j1", "code" => "forbidden")
+    end
+
+    it "lets a user join only the own per-user room" do
+      a, wa, = client("u1")
+      send(a, { "type" => "join", "id" => "j1", "room" => "user:u2" })
+      expect(wa.next).to include("code" => "forbidden")
+      send(a, { "type" => "join", "id" => "j2", "room" => "user:u1" })
+      expect(wa.next).to include("type" => "ack")
+    end
+
+    it "sends the reject of handle_write, and acks with its document" do
+      document = { "data" => { "type" => "note", "id" => "1", "attributes" => { "title" => "S" } } }
+      s = described_class.new(handle_write: lambda { |write|
+        if write[:op]["document"]["data"]["attributes"]["title"].empty?
+          { ok: false, status: 422, errors: [{ "title" => "Invalid" }] }
+        else
+          { ok: true, document: document }
+        end
+      })
+      wire = Wire.new
+      session = s.connect(wire)
+      send(session, { "type" => "hello", "versions" => [1] })
+      send(session, { "type" => "join", "id" => "j", "room" => "n" })
+      wire.frames.clear
+      send(session, { "type" => "write", "id" => "w1", "room" => "n", "op" => note.call("") })
+      expect(wire.next).to eq("type" => "reject", "ref" => "w1", "status" => 422, "errors" => [{ "title" => "Invalid" }])
+      send(session, { "type" => "write", "id" => "w2", "room" => "n", "op" => note.call("x") })
+      expect(wire.next).to eq("type" => "ack", "ref" => "w2", "cursor" => "c1", "document" => document)
+    end
+
+    it "answers an exception of a hook with a safe internal error" do
+      errors = []
+      s = described_class.new(handle_write: ->(_w) { raise "db password hunter2" }, on_error: ->(e) { errors << e })
+      wire = Wire.new
+      session = s.connect(wire)
+      send(session, { "type" => "hello", "versions" => [1] })
+      send(session, { "type" => "join", "id" => "j", "room" => "n" })
+      wire.frames.clear
+      send(session, { "type" => "write", "id" => "w1", "room" => "n", "op" => note.call("x") })
+      error = wire.next
+      expect(error).to include("ref" => "w1", "code" => "internal")
+      expect(error.to_s).not_to include("hunter2")
+      expect(errors.size).to eq(1)
+    end
+
+    it "publishes host changes, and replays the feed after since" do
+      a, wa, = client(nil, "note:1")
+      expect(server.publish("note:1", note.call("One")["document"])).to eq("c1")
+      expect(server.remove("note:1", { "type" => "note", "id" => "2" })).to eq("c2")
+      expect(wa.next).to include("cursor" => "c1")
+      expect(wa.next).to include("cursor" => "c2")
+      send(a, { "type" => "join", "id" => "j2", "room" => "note:1", "since" => "c1" })
+      expect(wa.next).to eq("type" => "ack", "ref" => "j2", "cursor" => "c2")
+      expect(wa.next).to include("type" => "feed", "cursor" => "c2", "ops" => [{ "op" => "delete", "ref" => { "type" => "note", "id" => "2" } }])
+    end
+
+    it "refuses to publish a document that is not valid" do
+      expect { server.publish("n", { "data" => { "type" => "note" } }) }.to raise_error(ArgumentError, /data.id/)
+    end
+
+    it "limits the rooms of one connection" do
+      s = described_class.new(limits: { max_rooms: 1 })
+      wire = Wire.new
+      session = s.connect(wire)
+      send(session, { "type" => "hello", "versions" => [1] })
+      send(session, { "type" => "join", "id" => "j1", "room" => "a" })
+      send(session, { "type" => "join", "id" => "j2", "room" => "b" })
+      expect(wire.frames.last).to include("ref" => "j2", "code" => "rate-limited")
+    end
+  end
+
+  describe "docs" do
+    it "relays updates with the origin, and answers step 1 with the stored updates" do
+      a, wa, = client(nil, "n")
+      b, wb, = client(nil, "n")
+      send(b, { "type" => "doc-sync", "room" => "n", "doc" => "body", "step" => 1, "stateVector" => "" })
+      expect(wb.next).to eq("type" => "doc-sync", "room" => "n", "doc" => "body", "step" => 2, "update" => "")
+      send(a, { "type" => "doc-update", "room" => "n", "doc" => "body", "update" => "AAEC" })
+      send(a, { "type" => "doc-sync", "room" => "n", "doc" => "body", "step" => 2, "update" => "AAED" })
+      expect(wb.next).to eq("type" => "doc-update", "room" => "n", "doc" => "body", "update" => "AAEC", "origin" => a.id)
+      expect(wb.next).to include("update" => "AAED")
+      send(b, { "type" => "doc-sync", "room" => "n", "doc" => "body", "step" => 1, "stateVector" => "" })
+      expect([wb.next["update"], wb.next["update"]]).to eq(%w[AAEC AAED])
+      expect(wa.frames).to be_empty
+    end
+
+    it "sends one merged step 2 with merge_updates" do
+      s = described_class.new(merge_updates: ->(updates) { [updates.size].pack("C") })
+      wire = Wire.new
+      session = s.connect(wire)
+      send(session, { "type" => "hello", "versions" => [1] })
+      send(session, { "type" => "join", "id" => "j", "room" => "n" })
+      send(session, { "type" => "doc-update", "room" => "n", "doc" => "d", "update" => "AAEC" })
+      send(session, { "type" => "doc-update", "room" => "n", "doc" => "d", "update" => "AAED" })
+      send(session, { "type" => "doc-sync", "room" => "n", "doc" => "d", "step" => 1, "stateVector" => "" })
+      expect(wire.frames.last).to include("step" => 2, "update" => "Ag==")
+    end
+  end
+
+  describe "awareness" do
+    it "relays the state, and removes it on leave, on close and after the timeout" do
+      now = Time.at(0)
+      s = described_class.new(awareness_timeout: 10, clock: -> { now })
+      wires = Array.new(3) { Wire.new }
+      sessions = wires.map do |wire|
+        session = s.connect(wire)
+        send(session, { "type" => "hello", "versions" => [1] })
+        send(session, { "type" => "join", "id" => "j", "room" => "n" })
+        wire.frames.clear
+        session
+      end
+      a, b, c = sessions
+      send(a, { "type" => "awareness", "room" => "n", "state" => { "typing" => true } })
+      expect(wires[1].next).to eq("type" => "awareness", "room" => "n", "clientId" => a.id, "state" => { "typing" => true })
+      wires[2].frames.clear
+      send(a, { "type" => "leave", "id" => "l1", "room" => "n" })
+      expect(wires[1].next).to include("clientId" => a.id, "state" => nil)
+      send(b, { "type" => "awareness", "room" => "n", "state" => {} })
+      wires[2].frames.clear
+      b.closed
+      expect(wires[2].next).to include("clientId" => b.id, "state" => nil)
+      send(c, { "type" => "awareness", "room" => "n", "state" => {} })
+      watcher = Wire.new
+      d = s.connect(watcher)
+      send(d, { "type" => "hello", "versions" => [1] })
+      send(d, { "type" => "join", "id" => "j", "room" => "n" })
+      watcher.frames.clear
+      now = Time.at(5)
+      s.sweep_awareness
+      expect(watcher.frames).to be_empty
+      now = Time.at(11)
+      s.sweep_awareness
+      expect(watcher.next).to include("clientId" => c.id, "state" => nil)
+    end
+  end
+
+  describe "notifications" do
+    payload = { verb: "commented", actor: { "type" => "user", "id" => "u1" }, target: { "type" => "note", "id" => "7" } }
+
+    it "notifies a user on the per-user room" do
+      _, w2, = client("u2", "user:u2")
+      _, w3, = client("u3", "user:u3")
+      n = server.notify("u2", **payload)
+      expect(n["attributes"]).to include("verb" => "commented", "readAt" => nil)
+      expect(w2.next).to include("room" => "user:u2", "ops" => [{ "op" => "upsert", "document" => { "data" => n } }])
+      expect(w3.frames).to be_empty
+    end
+
+    it "marks read through a write, and feeds the other tabs" do
+      tab1, w1, = client("u2", "user:u2")
+      _, w2, = client("u2", "user:u2")
+      n = server.notify("u2", **payload, id: "n1")
+      w1.frames.clear
+      w2.frames.clear
+      changed = n.merge("attributes" => n["attributes"].merge("verb" => "hacked", "readAt" => "2026-12-03T10:00:00.000Z"))
+      send(tab1, { "type" => "write", "id" => "w1", "room" => "user:u2", "op" => { "op" => "upsert", "document" => { "data" => changed } } })
+      ack = w1.next
+      expect(ack["document"]["data"]["attributes"]).to include("verb" => "commented", "readAt" => "2026-12-03T10:00:00.000Z")
+      expect(w2.next["ops"].first["document"]["data"]["id"]).to eq("n1")
+      expect(server.notifications.list("u2", filter: "unread")[:data]).to eq([])
+      send(tab1, { "type" => "write", "id" => "w2", "room" => "user:u2", "op" => { "op" => "upsert", "document" => { "data" => changed.merge("id" => "nope") } } })
+      expect(w1.next).to include("type" => "reject", "status" => 404)
+    end
+
+    it "marks all as read and archives, and feeds the changes" do
+      _, w, = client("u2", "user:u2")
+      one = server.notify("u2", **payload)
+      server.notify("u2", **payload)
+      w.frames.clear
+      expect(server.mark_all_read("u2")).to eq(2)
+      expect(w.next["ops"].size).to eq(2)
+      server.archive("u2", one["id"])
+      expect(w.next["ops"].first["document"]["data"]["attributes"]["archivedAt"]).to be_a(String)
+      expect(server.notifications.list("u2", filter: "archived")[:data].size).to eq(1)
+    end
+  end
+end
+
+RSpec.describe Dovetail::MemoryNotificationStore do
+  def make(id, at)
+    { "type" => "notification", "id" => id,
+      "attributes" => { "verb" => "v", "createdAt" => at, "readAt" => nil, "seenAt" => nil, "archivedAt" => nil },
+      "relationships" => { "actor" => { "data" => { "type" => "user", "id" => "u" } },
+                           "target" => { "data" => { "type" => "note", "id" => "1" } } } }
+  end
+
+  it "lists the newest first, in pages" do
+    store = described_class.new
+    (1..5).each { |i| store.add("u1", make("n#{i}", "2026-12-03T10:00:0#{i}Z")) }
+    first = store.list("u1", limit: 2)
+    expect(first[:data].map { |n| n["id"] }).to eq(%w[n5 n4])
+    second = store.list("u1", limit: 2, before: first[:next])
+    expect(second[:data].map { |n| n["id"] }).to eq(%w[n3 n2])
+    last = store.list("u1", limit: 2, before: second[:next])
+    expect(last[:next]).to be_nil
+  end
+
+  it "filters, counts the unread, and gives copies" do
+    store = described_class.new
+    store.add("u1", make("n1", "2026-12-03T10:00:01Z"))
+    store.add("u1", make("n2", "2026-12-03T10:00:02Z"))
+    store.update("u1", "n2", "archivedAt" => "2026-12-03T11:00:00Z")
+    expect(store.list("u1", filter: "all")[:data].map { |n| n["id"] }).to eq(%w[n1])
+    expect(store.list("u1", filter: "archived")[:data].map { |n| n["id"] }).to eq(%w[n2])
+    expect(store.unread_count("u1")).to eq(1)
+    store.get("u1", "n1")["attributes"]["verb"] = "changed"
+    expect(store.get("u1", "n1")["attributes"]["verb"]).to eq("v")
+    expect(store.update("u1", "nope", "readAt" => nil)).to be_nil
+  end
+end

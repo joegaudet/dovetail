@@ -22,8 +22,36 @@ describe('conformanceCases', () => {
       'write-not-joined',
       'awareness-relay',
       'doc-update-relay',
+      'hello-first',
+      'hello-user',
+      'auth-reject',
+      'join-forbidden',
+      'join-other-user-room',
+      'write-ack-feed',
+      'write-reject',
+      'write-delete-feed',
+      'doc-sync-empty',
+      'doc-sync-stored',
+      'doc-sync-step-2-relay',
+      'awareness-not-joined',
+      'awareness-leave',
+      'awareness-close',
+      'notify',
+      'notification-mark-read',
     ]) {
       expect(ids).toContain(id)
+    }
+  })
+
+  it('gives each case its own rooms, so the cases do not share state on one server', () => {
+    const owners = new Map<string, string>()
+    for (const c of cases) {
+      for (const step of c.steps) {
+        const room = 'send' in step && 'room' in step.send ? step.send.room : undefined
+        if (!room || room.startsWith('user:') || room === 'conformance:forbidden') continue
+        expect(owners.get(room) ?? c.id, room).toBe(c.id)
+        owners.set(room, c.id)
+      }
     }
   })
 

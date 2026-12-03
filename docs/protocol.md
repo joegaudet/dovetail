@@ -206,3 +206,24 @@ That write uses the optimistic ledger and the offline queue, as every write does
 steps on one or two client connections: send a message, send text that is not valid, or expect
 the next message. Milestone M5 runs the cases against the Node server and the Rails gem. The
 list grows with each milestone.
+
+## Server rules
+
+ADR 0011 gives these rules for each server. They do not change the messages.
+
+- The server handles the messages of one connection one at a time, in order.
+- A join gets its `ack`, with the cursor of the room. When the join has `since`, the feed
+  after that cursor comes after the `ack`. The server sends no presence state at a join.
+- A relay (`doc-update`, `awareness`, the feed of a write) does not go back to its sender.
+  The sender of a write gets the `ack`, with the cursor after the write.
+- After a `leave`, a disconnect or an awareness timeout, the other members get `awareness`
+  with `state: null`, when that client sent an awareness state.
+- The server can store doc updates and not read them. It then answers `doc-sync` step 1 with
+  one step 2 for each stored update, in order. With no stored update, it sends one step 2 with
+  an empty `update` (`""`). A client skips an empty update. A server can also send one merged
+  update.
+- A step 2 from a client is an update: the server stores it and relays it as a `doc-update`.
+- A user can join only the own per-user room. A `write` of a notification upsert to that room
+  changes only `readAt`, `seenAt` and `archivedAt`. The `ack` has the stored notification.
+- A message before `hello` gets an `error` with the code `invalid-message`.
+- An `error` message never has the token or the text of a server exception.

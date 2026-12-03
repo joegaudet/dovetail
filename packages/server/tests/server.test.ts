@@ -1,0 +1,386 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ClientTransport, ServerMessage } from '@dovetail-ts/protocol'
+import { FakeHub } from '../../test-support/src/index.ts'
+import { createDovetailServer } from '../src/index.ts'
+import type { DovetailServer, DovetailServerOptions } from '../src/index.ts'
+
+/** A client of the fake hub that keeps each message in a queue. */
+async function client(hub: FakeHub) {
+  const transport: ClientTransport = hub.connect()
+  const inbox: ServerMessage[] = []
+  const waiters: ((m: ServerMessage) => void)[] = []
+  transport.onMessage(m => {
+    const waiter = waiters.shift()
+    if (waiter) waiter(m)
+    else inbox.push(m)
+  })
+  await transport.open()
+  return {
+    transport,
+    send: transport.send.bind(transport),
+    next: () =>
+      new Promise<ServerMessage>((resolve, reject) => {
+        const m = inbox.shift()
+        if (m) return resolve(m)
+        waiters.push(resolve)
+        setTimeout(() => reject(new Error('no message')), 500)
+      }),
+    /** True when no message arrives in a short time. */
+    quiet: async () => {
+      await new Promise(r => setTimeout(r, 30))
+      return inbox.length === 0
+    },
+  }
+}
+
+let server: DovetailServer | undefined
+afterEach(() => server?.close())
+
+function setup(options: DovetailServerOptions = {}) {
+  const hub = new FakeHub()
+  server = createDovetailServer({
+    authenticate: token => (token === 'bad' ? null : { id: token ?? 'guest' }),
+    ...options,
+  })
+  const s = server
+  hub.onConnection(peer => s.accept(peer))
+  return { hub, server: s }
+}
+
+async function joined(hub: FakeHub, room: string, token?: string) {
+  const c = await client(hub)
+  c.send({ type: 'hello', versions: [1], ...(token ? { token } : {}) })
+  const welcome = await c.next()
+  c.send({ type: 'join', id: 'j', room })
+  await c.next()
+  return { ...c, session: welcome.type === 'welcome' ? welcome.session : '' }
+}
+
+const note = (title: string) => ({
+  op: 'upsert' as const,
+  document: { data: { type: 'note', id: '1', attributes: { title } } },
+})
+
+describe('hello', () => {
+  it('answers with welcome, the version, a session and the user', async () => {
+    const { hub } = setup()
+    const c = await client(hub)
+    c.send({ type: 'hello', versions: [1], token: 'u1' })
+    expect(await c.next()).toMatchObject({ type: 'welcome', version: 1, user: { id: 'u1' } })
+  })
+
+  it('refuses a bad token, and the error does not show the token', async () => {
+    const { hub } = setup()
+    const c = await client(hub)
+    c.send({ type: 'hello', versions: [1], token: 'bad' })
+    const error = await c.next()
+    expect(error).toMatchObject({ type: 'error', code: 'unauthorized' })
+    expect(JSON.stringify(error)).not.toContain('bad')
+  })
+
+  it('refuses a hello with no common version', async () => {
+    const { hub } = setup()
+    const c = await client(hub)
+    c.send({ type: 'hello', versions: [99] })
+    expect(await c.next()).toMatchObject({ type: 'error', code: 'unsupported-version' })
+  })
+
+  it('needs hello before other messages', async () => {
+    const { hub } = setup()
+    const c = await client(hub)
+    c.send({ type: 'ping', id: 'p1' })
+    expect(await c.next()).toMatchObject({ type: 'error', ref: 'p1', code: 'invalid-message' })
+  })
+})
+
+describe('rooms and the store feed', () => {
+  it('acks a join and a leave, and refuses a write to a room that is not joined', async () => {
+    const { hub } = setup()
+    const a = await joined(hub, 'note:1')
+    a.send({ type: 'write', id: 'w1', room: 'note:2', op: note('x') })
+    expect(await a.next()).toMatchObject({ type: 'error', ref: 'w1', code: 'not-joined' })
+    a.send({ type: 'leave', id: 'l1', room: 'note:1' })
+    expect(await a.next()).toEqual({ type: 'ack', ref: 'l1' })
+  })
+
+  it('asks authorize for each join and write', async () => {
+    const authorize = vi.fn((_user, room: string) => room !== 'secret')
+    const { hub } = setup({ authorize })
+    const a = await joined(hub, 'note:1', 'u1')
+    a.send({ type: 'join', id: 'j2', room: 'secret' })
+    expect(await a.next()).toMatchObject({ type: 'error', ref: 'j2', code: 'forbidden' })
+    expect(authorize).toHaveBeenCalledWith({ id: 'u1' }, 'secret', 'join')
+  })
+
+  it('lets a user join only the own per-user room', async () => {
+    const { hub } = setup({ authorize: () => true })
+    const a = await joined(hub, 'user:u1', 'u1')
+    a.send({ type: 'join', id: 'j2', room: 'user:u2' })
+    expect(await a.next()).toMatchObject({ type: 'error', ref: 'j2', code: 'forbidden' })
+  })
+
+  it('acks a write with the cursor and sends the feed to the other members only', async () => {
+    const { hub } = setup()
+    const a = await joined(hub, 'note:1')
+    const b = await joined(hub, 'note:1')
+    a.send({ type: 'write', id: 'w1', room: 'note:1', op: note('Plan') })
+    expect(await a.next()).toEqual({ type: 'ack', ref: 'w1', cursor: 'c1' })
+    expect(await b.next()).toEqual({
+      type: 'feed',
+      room: 'note:1',
+      cursor: 'c1',
+      ops: [note('Plan')],
+    })
+    expect(await a.quiet()).toBe(true)
+  })
+
+  it('sends a reject from handleWrite, and the feed does not change', async () => {
+    const { hub } = setup({
+      handleWrite: () => ({ ok: false, status: 422, errors: [{ title: 'Invalid' }] }),
+    })
+    const a = await joined(hub, 'note:1')
+    const b = await joined(hub, 'note:1')
+    a.send({ type: 'write', id: 'w1', room: 'note:1', op: note('') })
+    expect(await a.next()).toEqual({
+      type: 'reject',
+      ref: 'w1',
+      status: 422,
+      errors: [{ title: 'Invalid' }],
+    })
+    expect(await b.quiet()).toBe(true)
+  })
+
+  it('acks with the server document of handleWrite and feeds that document', async () => {
+    const document = { data: { type: 'note', id: '1', attributes: { title: 'Server' } } }
+    const { hub } = setup({ handleWrite: () => ({ ok: true, document }) })
+    const a = await joined(hub, 'note:1')
+    const b = await joined(hub, 'note:1')
+    a.send({ type: 'write', id: 'w1', room: 'note:1', op: note('x') })
+    expect(await a.next()).toEqual({ type: 'ack', ref: 'w1', cursor: 'c1', document })
+    expect(await b.next()).toMatchObject({ ops: [{ op: 'upsert', document }] })
+  })
+
+  it('answers an exception of a hook with a safe internal error', async () => {
+    const onError = vi.fn()
+    const { hub } = setup({
+      handleWrite: () => {
+        throw new Error('db password is hunter2')
+      },
+      onError,
+    })
+    const a = await joined(hub, 'note:1')
+    a.send({ type: 'write', id: 'w1', room: 'note:1', op: note('x') })
+    const error = await a.next()
+    expect(error).toMatchObject({ type: 'error', ref: 'w1', code: 'internal' })
+    expect(JSON.stringify(error)).not.toContain('hunter2')
+    expect(onError).toHaveBeenCalled()
+  })
+
+  it('publishes host changes, and replays the feed after `since` on a join', async () => {
+    const { hub, server } = setup()
+    const a = await joined(hub, 'note:1')
+    expect(server.publish('note:1', note('One').document)).toBe('c1')
+    expect(server.remove('note:1', { type: 'note', id: '2' })).toBe('c2')
+    expect(await a.next()).toMatchObject({ type: 'feed', cursor: 'c1' })
+    expect(await a.next()).toEqual({
+      type: 'feed',
+      room: 'note:1',
+      cursor: 'c2',
+      ops: [{ op: 'delete', ref: { type: 'note', id: '2' } }],
+    })
+    a.send({ type: 'join', id: 'j2', room: 'note:1', since: 'c1' })
+    expect(await a.next()).toEqual({ type: 'ack', ref: 'j2', cursor: 'c2' })
+    expect(await a.next()).toMatchObject({ type: 'feed', cursor: 'c2', ops: [{ op: 'delete' }] })
+  })
+
+  it('refuses to publish a document that is not valid', () => {
+    const { server } = setup()
+    expect(() => server.publish('note:1', { data: { type: 'note' } } as never)).toThrow(/data.id/)
+  })
+
+  it('limits the rooms of one connection', async () => {
+    const { hub } = setup({ limits: { maxRooms: 1 } })
+    const a = await joined(hub, 'note:1')
+    a.send({ type: 'join', id: 'j2', room: 'note:2' })
+    expect(await a.next()).toMatchObject({ type: 'error', ref: 'j2', code: 'rate-limited' })
+  })
+})
+
+describe('docs', () => {
+  it('relays an update with the origin, and answers step 1 with the stored updates', async () => {
+    const { hub } = setup()
+    const a = await joined(hub, 'note:1')
+    const b = await joined(hub, 'note:1')
+    b.send({ type: 'doc-sync', room: 'note:1', doc: 'body', step: 1, stateVector: '' })
+    expect(await b.next()).toEqual({
+      type: 'doc-sync',
+      room: 'note:1',
+      doc: 'body',
+      step: 2,
+      update: '',
+    })
+    a.send({ type: 'doc-update', room: 'note:1', doc: 'body', update: 'AAEC' })
+    a.send({ type: 'doc-sync', room: 'note:1', doc: 'body', step: 2, update: 'AAED' })
+    expect(await b.next()).toEqual({
+      type: 'doc-update',
+      room: 'note:1',
+      doc: 'body',
+      update: 'AAEC',
+      origin: a.session,
+    })
+    expect(await b.next()).toMatchObject({ type: 'doc-update', update: 'AAED' })
+    b.send({ type: 'doc-sync', room: 'note:1', doc: 'body', step: 1, stateVector: '' })
+    expect(await b.next()).toMatchObject({ step: 2, update: 'AAEC' })
+    expect(await b.next()).toMatchObject({ step: 2, update: 'AAED' })
+    expect(await a.quiet()).toBe(true)
+  })
+
+  it('sends one merged step 2 with mergeUpdates', async () => {
+    const { hub } = setup({ mergeUpdates: updates => Uint8Array.of(updates.length) })
+    const a = await joined(hub, 'note:1')
+    a.send({ type: 'doc-update', room: 'note:1', doc: 'body', update: 'AAEC' })
+    a.send({ type: 'doc-update', room: 'note:1', doc: 'body', update: 'AAED' })
+    a.send({ type: 'doc-sync', room: 'note:1', doc: 'body', step: 1, stateVector: '' })
+    expect(await a.next()).toMatchObject({ step: 2, update: 'Ag==' })
+  })
+
+  it('refuses a doc update for a room that is not joined', async () => {
+    const { hub } = setup()
+    const a = await joined(hub, 'note:1')
+    a.send({ type: 'doc-update', room: 'note:9', doc: 'body', update: 'AAEC' })
+    expect(await a.next()).toMatchObject({ type: 'error', code: 'not-joined' })
+  })
+})
+
+describe('awareness', () => {
+  it('relays the state with the client id, and removes it on leave and on close', async () => {
+    const { hub } = setup()
+    const a = await joined(hub, 'note:1')
+    const b = await joined(hub, 'note:1')
+    a.send({ type: 'awareness', room: 'note:1', state: { typing: true } })
+    expect(await b.next()).toEqual({
+      type: 'awareness',
+      room: 'note:1',
+      clientId: a.session,
+      state: { typing: true },
+    })
+    a.send({ type: 'leave', id: 'l1', room: 'note:1' })
+    expect(await b.next()).toEqual({
+      type: 'awareness',
+      room: 'note:1',
+      clientId: a.session,
+      state: null,
+    })
+    b.send({ type: 'awareness', room: 'note:1', state: { typing: false } })
+    // No presence snapshot at a join (ADR 0011): `c` gets only the removal.
+    const c = await joined(hub, 'note:1')
+    b.transport.close()
+    expect(await c.next()).toMatchObject({ clientId: b.session, state: null })
+  })
+
+  it('removes a state that is older than the timeout', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const hub = new FakeHub({ clock: { setTimeout: (run, ms) => Number(setTimeout(run, ms)) } })
+      server = createDovetailServer({ awarenessTimeout: 1000 })
+      const s = server
+      hub.onConnection(peer => s.accept(peer))
+      const pending = Promise.all([joined(hub, 'note:1'), joined(hub, 'note:1')])
+      await vi.advanceTimersByTimeAsync(10)
+      const [a, b] = await pending
+      a.send({ type: 'awareness', room: 'note:1', state: { typing: true } })
+      await vi.advanceTimersByTimeAsync(10)
+      expect(await b.next()).toMatchObject({ state: { typing: true } })
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(await b.next()).toMatchObject({ clientId: a.session, state: null })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('notifications', () => {
+  it('notifies a user on the per-user room, and other users do not get it', async () => {
+    const { hub, server } = setup()
+    const u2 = await joined(hub, 'user:u2', 'u2')
+    const u3 = await joined(hub, 'user:u3', 'u3')
+    const n = await server.notify('u2', {
+      verb: 'commented',
+      actor: { type: 'user', id: 'u1' },
+      target: { type: 'note', id: '7' },
+    })
+    expect(n.attributes).toMatchObject({ verb: 'commented', readAt: null, seenAt: null })
+    expect(await u2.next()).toMatchObject({
+      type: 'feed',
+      room: 'user:u2',
+      ops: [{ op: 'upsert', document: { data: { type: 'notification', id: n.id } } }],
+    })
+    expect(await u3.quiet()).toBe(true)
+  })
+
+  it('marks read through a write, acks the stored state and feeds the other tabs', async () => {
+    const { hub, server } = setup()
+    const tab1 = await joined(hub, 'user:u2', 'u2')
+    const tab2 = await joined(hub, 'user:u2', 'u2')
+    const n = await server.notify('u2', {
+      id: 'n1',
+      verb: 'commented',
+      actor: { type: 'user', id: 'u1' },
+      target: { type: 'note', id: '7' },
+    })
+    await tab1.next()
+    await tab2.next()
+    const readAt = '2026-12-03T10:00:00.000Z'
+    const changed = { ...n, attributes: { ...n.attributes, verb: 'hacked', readAt } }
+    tab1.send({
+      type: 'write',
+      id: 'w1',
+      room: 'user:u2',
+      op: { op: 'upsert', document: { data: changed } },
+    })
+    const ack = await tab1.next()
+    expect(ack).toMatchObject({
+      type: 'ack',
+      document: { data: { id: 'n1', attributes: { verb: 'commented', readAt } } },
+    })
+    expect(await tab2.next()).toMatchObject({ ops: [{ document: { data: { id: 'n1' } } }] })
+    expect((await server.notifications.list('u2', { filter: 'unread' })).data).toEqual([])
+  })
+
+  it('rejects a write to an unknown notification with 404', async () => {
+    const { hub, server } = setup()
+    const tab = await joined(hub, 'user:u2', 'u2')
+    const n = await server.notify('u2', {
+      verb: 'commented',
+      actor: { type: 'user', id: 'u1' },
+      target: { type: 'note', id: '7' },
+    })
+    await tab.next()
+    tab.send({
+      type: 'write',
+      id: 'w1',
+      room: 'user:u2',
+      op: { op: 'upsert', document: { data: { ...n, id: 'nope' } } },
+    })
+    expect(await tab.next()).toMatchObject({ type: 'reject', ref: 'w1', status: 404 })
+  })
+
+  it('marks all as read and archives, and feeds the changes', async () => {
+    const { hub, server } = setup()
+    const tab = await joined(hub, 'user:u2', 'u2')
+    const payload = {
+      verb: 'commented',
+      actor: { type: 'user', id: 'u1' },
+      target: { type: 'note', id: '7' },
+    }
+    const one = await server.notify('u2', payload)
+    await server.notify('u2', payload)
+    await tab.next()
+    await tab.next()
+    expect(await server.markAllRead('u2')).toBe(2)
+    expect(await tab.next()).toMatchObject({ ops: [{ op: 'upsert' }, { op: 'upsert' }] })
+    await server.archive('u2', one.id)
+    expect(await tab.next()).toMatchObject({ ops: [{ document: { data: { id: one.id } } }] })
+    expect((await server.notifications.list('u2', { filter: 'archived' })).data).toHaveLength(1)
+  })
+})
