@@ -1,0 +1,62 @@
+/* The Dovetail landing page. The colours and the type come from the Joinery tokens. */
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family:
+    Inter,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  line-height: 1.6;
+}
+
+.site-header,
+.site-main,
+.site-footer {
+  max-inline-size: 64rem;
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 1rem;
+}
+
+.site-header nav {
+  display: flex;
+  gap: 1rem;
+}
+
+.site-brand {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+}
+
+.site-header a {
+  color: inherit;
+}
+
+.site-lede {
+  font-size: 1.125rem;
+}
+
+.site-demo {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+}

@@ -1,0 +1,26 @@
+# frozen_string_literal: true
+
+require_relative "../dovetail/lib/dovetail/version"
+
+Gem::Specification.new do |spec|
+  spec.name = "dovetail-rails"
+  spec.version = Dovetail::VERSION
+  spec.authors = ["Joe Gaudet"]
+  spec.email = ["joe@joegaudet.com"]
+
+  spec.summary = "Dovetail for Rails: an ActionCable channel, model broadcast, the auth hook and a generator."
+  spec.homepage = "https://joegaudet.com/dovetail/"
+  spec.license = "MIT"
+  spec.required_ruby_version = ">= 3.3"
+
+  spec.metadata["source_code_uri"] = "https://github.com/joegaudet/dovetail/tree/main/ruby/dovetail-rails"
+  spec.metadata["bug_tracker_uri"] = "https://github.com/joegaudet/dovetail/issues"
+  spec.metadata["rubygems_mfa_required"] = "true"
+
+  spec.files = Dir["lib/**/*.{rb,tt}", "LICENSE", "README.md"]
+  spec.require_paths = ["lib"]
+
+  spec.add_dependency "actioncable", ">= 7.1", "< 9"
+  spec.add_dependency "dovetail", Dovetail::VERSION
+  spec.add_dependency "railties", ">= 7.1", "< 9"
+end

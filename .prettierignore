@@ -1,0 +1,16 @@
+dist/
+pnpm-lock.yaml
+.changeset/*.md
+coverage/
+.claude/
+declarations/
+tmp/
+test-app/dist/
+test-app/dist-jig/
+docs-app/dist/
+docs/site/guide/
+docs/site/stories/
+docs/site/joinery/
+docs/site/404.html
+# The gems have their own formatter (rubocop).
+ruby/

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-labelledby="t">
+  <title id="t">Dovetail</title>
+  <rect width="32" height="32" rx="6" fill="#7c4a1e" />
+  <path d="M6 9h8l-2 7 2 7H6zM26 9h-8l2 7-2 7h8z" fill="#f4e3c8" />
+</svg>
