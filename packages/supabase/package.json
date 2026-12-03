@@ -42,6 +42,8 @@
     "@supabase/supabase-js": "^2.120.0"
   },
   "devDependencies": {
+    "@dovetail-ts/crdt": "workspace:*",
+    "@dovetail-ts/crdt-yjs": "workspace:*",
     "tsup": "^8.5.1"
   },
   "publishConfig": {

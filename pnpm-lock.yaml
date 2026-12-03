@@ -767,6 +767,12 @@ importers:
         specifier: ^2.120.0
         version: 2.120.0
     devDependencies:
+      '@dovetail-ts/crdt':
+        specifier: workspace:*
+        version: link:../crdt
+      '@dovetail-ts/crdt-yjs':
+        specifier: workspace:*
+        version: link:../crdt-yjs
       tsup:
         specifier: ^8.5.1
         version: 8.5.1(postcss@8.5.34)(supports-color@7.2.0)(typescript@6.0.3)(yaml@2.9.1)
