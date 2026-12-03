@@ -1,0 +1,5 @@
+// The harnesses of the components of `@dovetail-ts/ember`.
+export { AvatarStackHarness, LiveCursorsHarness, TypingHarness } from './ember/presence'
+export { DeadLettersHarness } from './ember/dead-letters'
+export { ConnectionBadgeHarness, SyncStatusHarness } from './ember/status'
+export { EditorHarness } from './ember/editor'
