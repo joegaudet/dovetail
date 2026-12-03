@@ -72,12 +72,14 @@ export function rollbackShapes(
   ledger: Pick<OptimisticLedger, 'errors' | 'onChange'>,
   shapesOf: (ref: ResourceIdentifier) => Iterable<Pick<Tracked, 'rollback'>>,
 ): () => void {
-  const seen = new Set(ledger.errors.map(error => error.id))
+  // The ids of the errors now. A retry dismisses an error and can get one with the same id.
+  let seen = new Set(ledger.errors.map(error => error.id))
   return ledger.onChange(() => {
-    for (const error of ledger.errors) {
+    const errors = ledger.errors
+    for (const error of errors) {
       if (seen.has(error.id)) continue
-      seen.add(error.id)
       for (const ref of refsOf(error.op)) for (const shape of shapesOf(ref)) shape.rollback()
     }
+    seen = new Set(errors.map(error => error.id))
   })
 }

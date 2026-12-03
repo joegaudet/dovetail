@@ -168,6 +168,23 @@ describe('rollbackShapes', () => {
     stop()
   })
 
+  it('rolls back again when a retried write is rejected again', () => {
+    const store = new RawStore()
+    const ledger = new OptimisticLedger(storeSink(store))
+    ledger.receive({ op: 'upsert', document: order('Toronto') })
+    const shipTo = shapeField(store)
+    const stop = rollbackShapes(ledger, () => [shipTo()])
+    for (let i = 0; i < 2; i++) {
+      // `SyncClient.retry(id)` dismisses the error and applies the write again with its id.
+      ledger.dismiss('w1')
+      shipTo().city = 'Montreal'
+      ledger.apply('w1', { op: 'upsert', document: order('Montreal') })
+      ledger.reject('w1', 422, [])
+      expect(shipTo().city).toBe('Toronto')
+    }
+    stop()
+  })
+
   it('without the binding, the edit stays after the reject', () => {
     const store = new RawStore()
     const ledger = new OptimisticLedger(storeSink(store))

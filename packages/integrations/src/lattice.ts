@@ -84,10 +84,13 @@ export function liveRows<Row, S extends LatticeDataSource<Row>>(
     },
     subscribe(onChange: (tx: LatticeTransaction<Row>) => void) {
       const stopFeed = connection.onFeed(room, message => {
-        for (const op of message.ops) {
-          const tx = transaction(op)
-          if (tx) onChange(tx)
-        }
+        // After the other feed listeners, so `rowOf` reads the record that the store has now.
+        queueMicrotask(() => {
+          for (const op of message.ops) {
+            const tx = transaction(op)
+            if (tx) onChange(tx)
+          }
+        })
       })
       const release = connection.retain(room)
       return () => {
@@ -266,6 +269,19 @@ export interface LatticeServerBridge<W extends WriteLike> {
 }
 
 /**
+ * True when the doc and the client of `message` are the ones of `room`. The host `authorize` hook
+ * sees only the room, so a message for another doc or with the id of another client is refused.
+ * A presence message has no client id: the Lattice server uses the client of the connection.
+ */
+function belongsTo(message: JsonValue | undefined, room: string): boolean {
+  if (typeof message !== 'object' || message === null || Array.isArray(message)) return false
+  const { docId, clientId } = message
+  if (typeof docId !== 'string') return false
+  if (clientId === undefined) return room.startsWith(`${ROOM_PREFIX}${docId}:`)
+  return typeof clientId === 'string' && room === latticeRoom(docId, clientId)
+}
+
+/**
  * The server side of the transport bridge. Each client room has one Lattice connection, also
  * after a reconnect, so the session goes on with its seq. The Lattice server parses each
  * message (its trust boundary). The host `authorize` hook must let a user join and write only
@@ -289,12 +305,15 @@ export function latticeServerBridge<W extends WriteLike>(
       if (!isMessage) return next(write)
       if (!room.startsWith(ROOM_PREFIX))
         return refuse(403, 'A Lattice message goes only to a lattice: room.')
+      const message = data.attributes?.['message']
+      if (!belongsTo(message, room))
+        return refuse(403, 'A Lattice message must have the doc and the client of its room.')
       let conn = conns.get(room)
       if (!conn) {
         conn = docServer.connect(message => void server.publish(room, envelope(message)))
         conns.set(room, conn)
       }
-      await conn.receive(data.attributes?.['message'])
+      await conn.receive(message)
       return { ok: true }
     },
     close(room) {

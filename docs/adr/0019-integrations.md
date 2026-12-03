@@ -37,7 +37,9 @@ records the details.
 - A shape keeps the local edit of the user over the remote value. A reject puts the server state
   back as the remote value, so the edit stays. `rollbackShapes` calls `rollback()` on the shapes
   of each record of a new ledger error. The app gives the shapes, because the ledger does not
-  know the records.
+  know the records. `SyncClient.retry(id)` dismisses the error and sends the write again with
+  the same id, so the binding compares with the errors of the last change, not with all the ids
+  that it saw.
 - The tests use the real Millwork core: its codecs, and a `Slot` with a binding that reads the
   remote value from the store, as the WarpDrive adapter does. A real WarpDrive store does not
   load in the tests. In Vitest, Node loads `@warp-drive/core`, which imports `@ember/debug`. In
@@ -67,15 +69,27 @@ records the details.
   goes to each member of a room. So each client has its own room
   (`lattice:<docId>:<clientId>`). The fed copy of a write goes to the other members of the
   room, and there are none.
+- The host `authorize` hook sees only the room. So the server bridge refuses (403) a message
+  whose `docId` and `clientId` are not the ones of its room. A presence message has no client
+  id, so its `docId` must be the doc of the room.
+- After a reconnect, the connection joins the client room again with its cursor, so the
+  missed messages come again. The session ignores `ops` with a `seq` that it has, so a replay is
+  safe.
 - The client bridge does not use the write queue. The session keeps its pending ops and sends
   them again on `open()`, so the queue would send them two times.
 - The server has no hook for the end of a session. The host calls `bridge.close(room)`, or the
   Lattice presence timeout removes the client.
+- `liveRows` sends each transaction in a microtask, after the other feed listeners. Then
+  `rowOf` reads the record that the store feed of the host put in the store.
 - `liveRows` remembers the ids of the rows that `getRows` gave. Lattice ignores an update of a
   row that it does not know, so an upsert of a new id is an `add`.
 
 ### The inspector
 
+- The inspector depends on `@dovetail-ts/integrations` for `readConnection` and
+  `transitionLog`. That entry loads no Switchyard code at run time.
+- The panel does not contain the `SwitchyardDebug` chart. Its layout is slow, and the axe audit of
+  the stories checks its colors. The README shows how to add it.
 - The inspector does not depend on `@dovetail-ts/ember`. It takes the `dovetail` service, or a
   `connection` and a `sync` client, by their shape (as ADR 0016 does). The presence rooms and
   the doc sessions come as arguments, because the connection does not list them.
@@ -92,3 +106,5 @@ records the details.
   the test app.
 - A server hook for the end of a session would let the Lattice bridge close the Lattice
   connection itself.
+- The server keeps up to `feedHistory` (1000) feed ops for each room. Each Lattice client room
+  keeps its messages, also the snapshots, so a busy sheet uses more server memory.

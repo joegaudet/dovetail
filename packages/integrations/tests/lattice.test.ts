@@ -68,6 +68,36 @@ describe('live rows', () => {
   })
 })
 
+describe('live rows and the store', () => {
+  it('reads the row after each feed listener ran, also the store push of a later listener', async () => {
+    const w = (current = world())
+    const connection = w.connection()
+    connection.connect()
+    const store = new Map<string, Row>()
+    const rows = liveRows(source([]), {
+      connection,
+      room: 'notes',
+      type: 'note',
+      rowOf: resource => store.get(resource.id)!,
+    })
+    const txs: LatticeTransaction<Row>[] = []
+    const stop = rows.subscribe((tx: LatticeTransaction<Row>) => txs.push(tx))
+    // The store feed of the host, registered after the grid.
+    const stopStore = connection.onFeed('notes', feed => {
+      for (const op of feed.ops)
+        if (op.op === 'upsert' && op.document.data && !Array.isArray(op.document.data))
+          store.set(op.document.data.id, { id: op.document.data.id, title: 'stored' })
+    })
+    await until(() => connection.isOpen)
+    await connection.ping()
+    w.server.publish('notes', { data: { type: 'note', id: '7', attributes: {} } })
+    await until(() => txs.length === 1)
+    expect(txs).toEqual([{ v: 1, add: [{ id: '7', title: 'stored' }] }])
+    stop()
+    stopStore()
+  })
+})
+
 describe('presence on cells', () => {
   const peer = (id: string, extra: JsonObject): PresencePeer => ({
     clientId: `s-${id}`,
@@ -202,6 +232,50 @@ describe('the Lattice transport bridge', () => {
     for (const client of clients) client.stop()
     holder.bridge.close(latticeRoom('sheet-1', 'c1'))
     expect(docs.closed).toBe(1)
+  })
+
+  it('refuses a message for another doc or another client than the room', async () => {
+    const received: unknown[] = []
+    const bridge = latticeServerBridge({
+      docServer: {
+        connect: () => ({
+          receive: async (input: unknown) => void received.push(input),
+          close() {},
+        }),
+      },
+      server: { publish: () => '1' },
+    })
+    const write = (message: JsonObject) => ({
+      room: latticeRoom('sheet-1', 'c1'),
+      op: {
+        op: 'upsert' as const,
+        document: { data: { type: 'lattice-message', id: 'm1', attributes: { message } } },
+      },
+    })
+    const join = { v: 1, type: 'join', docId: 'sheet-1', clientId: 'c1', sinceSeq: null }
+    const presence = {
+      v: 1,
+      type: 'presence',
+      docId: 'sheet-1',
+      cursor: null,
+      selection: null,
+      editing: null,
+    }
+    for (const message of [
+      { ...join, docId: 'payroll' },
+      { ...join, clientId: 'c2' },
+      { ...presence, docId: 'payroll' },
+      { ...join, docId: 7 },
+      'join',
+    ])
+      expect(await bridge.handleWrite(write(message as JsonObject))).toMatchObject({
+        ok: false,
+        status: 403,
+      })
+    expect(received).toEqual([])
+    expect(await bridge.handleWrite(write(join))).toEqual({ ok: true })
+    expect(await bridge.handleWrite(write(presence))).toEqual({ ok: true })
+    expect(received).toEqual([join, presence])
   })
 
   it('gives the other writes to `next`, and refuses a Lattice message in another room', async () => {
