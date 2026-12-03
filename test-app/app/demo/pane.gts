@@ -51,6 +51,7 @@ export default class Pane extends Component<PaneSignature> {
             id="{{this.id}}-offline"
             @checked={{this.offline}}
             @onCheckedChange={{this.setOffline}}
+            data-test-demo-offline
           />
           <Label for="{{this.id}}-offline">Offline</Label>
         </div>
@@ -75,8 +76,9 @@ export default class Pane extends Component<PaneSignature> {
           aria-label="Comment as {{@pane.user.name}}"
           placeholder="Add a comment"
           maxlength="280"
+          data-test-demo-comment-input
         />
-        <Button type="submit" @variant="secondary">Comment</Button>
+        <Button type="submit" @variant="secondary" data-test-demo-comment-submit>Comment</Button>
       </form>
 
       {{#if @pane.comments.length}}

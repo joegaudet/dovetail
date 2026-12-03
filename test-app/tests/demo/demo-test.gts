@@ -1,6 +1,6 @@
 // The live demo of the marketing page: two users, each with an own client, on one in-page
-// server. The tests drive the users through the demo model, and read each pane through the
-// Dovetail harnesses in the scope of that pane.
+// server. The tests use each pane through the UI: the Dovetail harnesses in the scope of that
+// pane, and `DemoPaneHarness` for its offline switch and its comment form.
 import { module, test } from 'qunit'
 import { setupApplicationTest, setupRenderingTest } from 'ember-qunit'
 import { render, visit } from '@ember/test-helpers'
@@ -9,6 +9,7 @@ import { ember } from '@harnessed-ts/ember'
 import {
   AvatarStackHarness,
   ConnectionBadgeHarness,
+  DemoPaneHarness,
   EditorHarness,
   InboxButtonHarness,
   LiveCursorsHarness,
@@ -30,6 +31,7 @@ const DEMO = '#ember-testing .demo'
 function pane(name: 'ana' | 'ben') {
   const scope = [testId(`demo-pane-${name}`)]
   return {
+    controls: DemoPaneHarness.at(ember(), testId(`demo-pane-${name}`)),
     editor: new EditorHarness(ember(), scope),
     badge: new ConnectionBadgeHarness(ember(), scope),
     sync: new SyncStatusHarness(ember(), scope),
@@ -80,19 +82,21 @@ module('Demo | the two panes of the marketing page', function (hooks) {
   })
 
   test('an offline pane queues its edits and its comment, then replays them', async function () {
-    const { model, ana, ben } = await start()
+    const { ana, ben } = await start()
     await ben.badge.state.should.equal('online')
-    model.ben.setOnline(false)
+    await ben.controls.goOffline()
+    await ben.controls.isOffline.should.equal(true)
     await ben.badge.state.should.equal('offline')
     await ana.badge.state.should.equal('online')
     await ben.editor.type('Ben wrote this offline')
-    await model.ben.comment('Looks good to me')
+    await ben.controls.comment('Looks good to me')
     await ben.badge.queued.should.equal(1)
     await ben.badge.text.should.equal('Offline · 1 queued')
     await ben.sync.state.should.equal('offline')
     await ana.inbox.unread.should.equal('0')
 
-    model.ben.setOnline(true)
+    await ben.controls.goOnline()
+    await ben.controls.isOffline.should.equal(false)
     await ben.badge.state.should.equal('online')
     await ben.badge.queued.should.equal(0)
     await ana.editor.content.should.contain('Ben wrote this offline')
@@ -100,10 +104,10 @@ module('Demo | the two panes of the marketing page', function (hooks) {
   })
 
   test('a comment in one pane shows a toast and an unread count in the other', async function () {
-    const { model, ana, ben } = await start()
+    const { ana, ben } = await start()
     await ana.badge.state.should.equal('online')
     await ben.inbox.unread.should.equal('0')
-    await model.ana.comment('Can you check the intro?')
+    await ana.controls.comment('Can you check the intro?')
     await ben.inbox.unread.should.equal('1')
     await ben.inbox.label.should.equal('Inbox, 1 unread')
     await ana.inbox.unread.should.equal('0')
@@ -113,16 +117,17 @@ module('Demo | the two panes of the marketing page', function (hooks) {
   })
 
   test('a second demo with the same database prefix connects, as in a second tab', async function () {
-    const first = demo!
     // The first demo holds its databases open, as a first tab does.
-    await first.ready
+    const { model: first, ben } = await start()
+    await ben.badge.state.should.equal('online')
+    await ben.controls.goOffline()
+    await ben.controls.comment('Still queues')
+    await ben.badge.queued.should.equal(1)
     const second = createDemo({ dbPrefix: first.dbPrefix })
     try {
       await render(<template><TwoPanes @demo={{second}} /></template>)
       await pane('ana').badge.state.should.equal('online')
       await pane('ben').badge.state.should.equal('online')
-      first.ben.setOnline(false)
-      await first.ben.comment('Still queues')
       await render(<template><TwoPanes @demo={{first}} /></template>)
       await pane('ben').badge.queued.should.equal(1)
     } finally {
@@ -162,12 +167,11 @@ module('Demo | the demo route', function (hooks) {
     const ana = pane('ana')
     const ben = pane('ben')
     await ben.badge.state.should.equal('online')
-    const model = (this.owner.lookup('route:demo') as { currentModel: Demo }).currentModel
-    await model.ana.comment('Can you check the intro?')
+    await ana.controls.comment('Can you check the intro?')
     await ben.inbox.unread.should.equal('1')
-    model.ben.setOnline(false)
+    await ben.controls.goOffline()
     await ben.badge.state.should.equal('offline')
-    await model.ben.comment('Later today')
+    await ben.controls.comment('Later today')
     await ben.badge.text.should.equal('Offline · 1 queued')
     await ben.sync.text.should.equal('Offline: 1 change waits')
     await ana.badge.state.should.equal('online')
