@@ -6,7 +6,7 @@ import YPartyKitProvider from 'y-partykit/provider'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { requireYjs } from './yjs'
 
-export { EngineError } from './yjs'
+export { EngineError } from './engine-error'
 export { PartySocketTransport } from './transport'
 export type { PartySocketTransportOptions } from './transport'
 

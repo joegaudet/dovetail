@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loroEngine } from '@dovetail-ts/crdt-loro'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import type { ServerMessage } from '@dovetail-ts/protocol'
@@ -140,11 +140,15 @@ describe('PartySocketTransport', () => {
   })
 
   it('does not reconnect after the server closes: Connection makes a new transport', async () => {
+    vi.useFakeTimers()
+    cleanups.push(() => vi.useRealTimers())
     const { transport, socket } = await openTransport()
     const closes: number[] = []
     transport.onClose(info => closes.push(info.code))
+    // After 5 s of uptime, PartySocket resets its retry count.
+    await vi.advanceTimersByTimeAsync(10_000)
     socket.serverClose(1011, 'restart')
-    await new Promise(resolve => setTimeout(resolve, 50))
+    await vi.advanceTimersByTimeAsync(120_000)
     expect(closes).toEqual([1011])
     expect(FakeSocket.all).toHaveLength(1)
   })
@@ -184,7 +188,8 @@ if (LIVE_HOST) {
 
 async function until(check: () => boolean, ms = 1000): Promise<void> {
   for (let waited = 0; waited < ms && !check(); waited += 10) {
-    await new Promise(resolve => setTimeout(resolve, 10))
+    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(10)
+    else await new Promise(resolve => setTimeout(resolve, 10))
   }
   expect(check()).toBe(true)
 }

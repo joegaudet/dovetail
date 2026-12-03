@@ -22,6 +22,10 @@ afterEach(() => {
 
 // A compile-time check: a real Liveblocks room is a `LiveblocksRoom`.
 const roomFits: Room extends LiveblocksRoom ? true : false = true
+// The same with a Presence type of the host that has the presence field of Dovetail.
+const typedRoomFits: Room<{ cursor: null; dovetail: JsonObject | null }> extends LiveblocksRoom
+  ? true
+  : false = true
 
 /** A room that the test drives, with the parts of a Liveblocks room that the adapter uses. */
 class FakeRoom implements LiveblocksRoom {
@@ -46,7 +50,12 @@ class FakeRoom implements LiveblocksRoom {
   emitEvent(message: RoomEvent): void {
     for (const listener of this.#events) listener(message)
   }
+  others: readonly User[] = []
+  getOthers(): readonly User[] {
+    return this.others
+  }
   emitOthers(others: readonly User[]): void {
+    this.others = others
     for (const listener of this.#others) listener(others)
   }
   get listeners(): number {
@@ -67,6 +76,7 @@ const other = (connectionId: number, presence: User['presence']): User => ({
 it('exports its package name', () => {
   expect(PACKAGE_NAME).toBe('@dovetail-ts/liveblocks')
   expect(roomFits).toBe(true)
+  expect(typedRoomFits).toBe(true)
 })
 
 it('supports the store feed, doc sync and presence', () => {
@@ -139,10 +149,11 @@ describe('liveblocksStoreFeed', () => {
 })
 
 describe('liveblocksPresence', () => {
-  function start() {
+  function start(others: readonly User[] = []) {
     const handle = yjsEngine().create()
     cleanups.push(() => handle.destroy())
     const room = new FakeRoom()
+    room.others = others
     const stop = liveblocksPresence(room, handle.awareness)
     cleanups.push(stop)
     return { handle, room, stop, awareness: handle.awareness }
@@ -164,6 +175,11 @@ describe('liveblocksPresence', () => {
     expect(remote(awareness)).toEqual({ '3': { user: 'bob' } })
     room.emitOthers([other(3, { dovetail: { user: 'bob', typing: true } })])
     expect(remote(awareness)).toEqual({ '3': { user: 'bob', typing: true } })
+  })
+
+  it('applies the presence of the users that are in the room before it starts', () => {
+    const { awareness } = start([other(5, { dovetail: { user: 'cid' } })])
+    expect(remote(awareness)).toEqual({ '5': { user: 'cid' } })
   })
 
   it('removes the state of a user that left', () => {

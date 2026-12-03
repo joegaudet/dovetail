@@ -2,20 +2,7 @@
 import * as Y from 'yjs'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import type { YjsDocHandle } from '@dovetail-ts/crdt-yjs'
-
-/** The error for a document of an engine that the adapter does not support. */
-export class EngineError extends Error {
-  constructor(
-    readonly adapter: string,
-    readonly engine: string,
-  ) {
-    super(
-      `The ${adapter} adapter supports the Yjs engine only. ` +
-        `This document uses the "${engine}" engine.`,
-    )
-    this.name = 'EngineError'
-  }
-}
+import { EngineError } from './engine-error'
 
 /** Gives the handle as a Yjs handle, or throws an `EngineError`. */
 export function requireYjs(handle: DocHandle, adapter: string): YjsDocHandle {

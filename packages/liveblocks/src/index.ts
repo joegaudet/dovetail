@@ -9,7 +9,7 @@ import { parseMessage } from '@dovetail-ts/protocol'
 import type { StoreOp } from '@dovetail-ts/protocol'
 import { requireYjs } from './yjs'
 
-export { EngineError } from './yjs'
+export { EngineError } from './engine-error'
 
 /** The name of this package. */
 export const PACKAGE_NAME = '@dovetail-ts/liveblocks'
@@ -45,6 +45,7 @@ export interface RoomUser {
 export interface LiveblocksRoom {
   readonly id: string
   updatePresence(patch: JsonObject): void
+  getOthers(): readonly RoomUser[]
   subscribe(type: 'event', listener: (message: RoomEvent) => void): () => void
   subscribe(type: 'others', listener: (others: readonly RoomUser[]) => void): () => void
 }
@@ -85,7 +86,7 @@ export function liveblocksPresence(
   const stopLocal = awareness.onChange(change => {
     if (change.local) send(awareness.getLocalState())
   })
-  const stopOthers = room.subscribe('others', others => {
+  const applyOthers = (others: readonly RoomUser[]) => {
     const now = new Set<string>()
     for (const other of others) {
       const state = other.presence[key]
@@ -96,7 +97,10 @@ export function liveblocksPresence(
     }
     for (const id of remote) if (!now.has(id)) awareness.applyRemoteState(id, null)
     remote = now
-  })
+  }
+  // The `others` event comes only at a change, so read the users that are in the room now.
+  applyOthers(room.getOthers())
+  const stopOthers = room.subscribe('others', applyOthers)
 
   return () => {
     stopLocal()

@@ -5,7 +5,7 @@ import type { HocuspocusProviderConfiguration } from '@hocuspocus/provider'
 import type { DocHandle } from '@dovetail-ts/crdt'
 import { requireYjs } from './yjs'
 
-export { EngineError } from './yjs'
+export { EngineError } from './engine-error'
 
 /** The name of this package. */
 export const PACKAGE_NAME = '@dovetail-ts/hocuspocus'
@@ -50,6 +50,9 @@ export function hocuspocusSync(handle: DocHandle, options: HocuspocusSyncOptions
  * The awareness of the handle, but `destroy` does nothing. `HocuspocusProvider.destroy` destroys
  * its awareness, and the handle owns this one. The provider still removes the local state, so
  * the peers see that this client left.
+ *
+ * shortcut: the provider keeps two listeners on the awareness after destroy, so each provider
+ * stays in memory while the handle lives. Remove them when Hocuspocus lets a provider do so.
  */
 function keepAlive<T extends object & { destroy(): void }>(awareness: T): T {
   return new Proxy(awareness, {

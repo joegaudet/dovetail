@@ -38,13 +38,16 @@ The Hocuspocus and y-partykit providers get the `Y.Doc` and the y-protocols awar
 handle. Presence thus needs no bridge, and the Tiptap carets work.
 `HocuspocusProvider.destroy` destroys its awareness, and the handle owns that awareness. So the
 adapter gives the provider a proxy of the awareness whose `destroy` does nothing. The provider
-still removes the local state, so the peers see that the client left.
+still removes the local state, so the peers see that the client left. Limit: the provider keeps two
+listeners on the awareness after `destroy`, so each provider stays in memory while the handle
+lives.
 
 ### Liveblocks
 
 - `@liveblocks/yjs` keeps its own awareness in the presence field `__yjs`. Dovetail presence
   uses another field (`dovetail` by default) and works with each engine. The id of a remote
-  client is its connection id.
+  client is its connection id. The adapter reads `getOthers()` when it starts, because the
+  `others` event comes only at a change.
 - The store feed uses broadcast events, not Liveblocks Storage. The event body is a Dovetail
   `feed` message. Each client of a room can broadcast, so the adapter accepts only the events
   of the REST API (connection id -1). Each event goes through `parseMessage`. A broadcast does

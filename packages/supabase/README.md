@@ -54,6 +54,8 @@ A `TableMapper` tells how a row becomes a resource:
   delete uses the same `id` function, so let `id` read only the primary key columns.
 - A row without an id gives no op. Each op goes through `parseMessage`, so an op that is not
   valid JSON:API does not get to the store.
+- Supabase does not replay the changes that a client did not get while it was offline. Load
+  the records over HTTP when a client joins the channel, and when it joins again.
 - The feed does not write. Write with the Supabase client, and the feed brings the change
   back.
 - `sink` is a `StoreSink` (`apply(op)`), as the one of `@dovetail-ts/core`. With the optimistic

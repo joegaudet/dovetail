@@ -45,6 +45,8 @@ of the awareness. It works with the awareness of each engine. The function gives
 function that stops it, removes the remote states and clears the local presence field.
 
 Do not use the key `__yjs`. `@liveblocks/yjs` keeps its own awareness in that field.
+If the app declares a `Presence` type for Liveblocks, add the field to it, for example
+`dovetail: JsonObject | null`.
 
 ## Store feed
 
