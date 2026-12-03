@@ -1,5 +1,78 @@
 # @dovetail-ts/server
 
-The Node server: rooms, relay, presence, the store feed and the auth hooks. On Hono and ws.
+The Node server: rooms, relay, presence, the store feed, notifications and the auth hooks. On
+Hono and ws. It passes `@dovetail-ts/conformance` over WebSocket and SSE.
 
 Part of [Dovetail](https://joegaudet.com/dovetail/). Not released yet.
+
+```ts
+import { createDovetailServer, listen } from '@dovetail-ts/server'
+
+const server = createDovetailServer({
+  authenticate: async token => users.findByToken(token), // { id } or null
+  authorize: async (user, room, action) => canAccess(user, room, action), // 'join' | 'write'
+  handleWrite: async ({ user, room, op }) => {
+    const document = await save(user, op)
+    return document
+      ? { ok: true, document }
+      : { ok: false, status: 422, errors: [{ title: 'Invalid' }] }
+  },
+})
+const { url, close } = await listen(server, { port: 3000, path: '/dovetail' })
+
+server.publish('note:1', { data: { type: 'note', id: '1', attributes: { title: 'Plan' } } })
+server.remove('note:1', { type: 'note', id: '2' })
+await server.notify('u2', {
+  verb: 'commented',
+  actor: { type: 'user', id: 'u1' },
+  target: { type: 'note', id: '1' },
+})
+```
+
+## The server
+
+`createDovetailServer(options)` gives a `DovetailServer`.
+
+| Option             | Default           |                                                                          |
+| ------------------ | ----------------- | ------------------------------------------------------------------------ |
+| `authenticate`     | none (user null)  | `(token) => user \| null`. Null refuses the `hello`.                     |
+| `authorize`        | allow             | `(user, room, action) => boolean`, for each join and each write.         |
+| `handleWrite`      | ack, feed the op  | `({ user, session, room, op }) => WriteResult`.                          |
+| `docs`             | memory            | A `DocPersistence`: the doc updates of each document, as base64.         |
+| `mergeUpdates`     | none              | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2.    |
+| `notifications`    | memory            | A `NotificationStore`.                                                   |
+| `limits`           | protocol defaults | The limits of `parseMessage`, `maxRooms` (100) and `feedHistory` (1000). |
+| `awarenessTimeout` | 30000 ms          | The time after which an awareness state with no update goes.             |
+| `clock`            | the system clock  | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                 |
+| `onError`          | none              | Gets each exception of a hook. The client gets a safe `internal` error.  |
+
+A user can join only the own per-user room (`user:<id>`), whatever `authorize` answers.
+
+| Method                    |                                                                                                                      |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `accept(transport)`       | Serves one connection: a `ServerTransport` (a `TextSocket`, or the server end of a `FakeHub`).                       |
+| `publish(room, document)` | Sends a JSON:API document to the store feed of a room. Gives the cursor.                                             |
+| `remove(room, ref)`       | Sends the delete of one record. Gives the cursor.                                                                    |
+| `notify(userId, payload)` | Makes, stores and sends a notification. `payload`: `verb`, `actor`, `target`, and an optional `id` and `attributes`. |
+| `markRead(userId, id)`    | Sets `readAt`, and feeds the change to the per-user room.                                                            |
+| `archive(userId, id)`     | Sets `archivedAt`, and feeds the change.                                                                             |
+| `markAllRead(userId)`     | Marks each unread notification as read. Gives the count.                                                             |
+| `authenticate(token)`     | The user of a token, with the hook. Null on a refusal or an error.                                                   |
+| `notifications`           | The `NotificationStore`.                                                                                             |
+| `close()`                 | Closes each connection.                                                                                              |
+
+## The HTTP routes
+
+`dovetailRoutes(server)` gives a Hono app. `listen(server, { port, hostname, path })` serves it
+on Node with `ws`, and gives `{ port, url, close() }`.
+
+| Route                          |                                                                                                                                                                                                                                        |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /ws`                      | The WebSocket endpoint.                                                                                                                                                                                                                |
+| `GET /sse`                     | The SSE stream. Its first event is `open` with `{ connection }`.                                                                                                                                                                       |
+| `POST /sse/:connection`        | One client frame. The answer is 202. The body limit is `maxMessageBytes`.                                                                                                                                                              |
+| `GET /notifications`           | A page of the notifications of the user of `Authorization: Bearer <token>`. Query: `filter` (`unread`, `all`, `archived`), `before` (the `meta.next` of the page before), `limit`. The answer has `data` and `meta: { next, unread }`. |
+| `POST /notifications/read-all` | Marks each unread notification as read. The answer is `{ meta: { updated } }`.                                                                                                                                                         |
+
+The rules of the server (the order of messages, the doc sync of an opaque server, the writes
+to a per-user room) are in `docs/protocol.md` and ADR 0011.

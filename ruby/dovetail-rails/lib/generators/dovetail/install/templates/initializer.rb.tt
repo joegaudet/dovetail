@@ -1,0 +1,16 @@
+# frozen_string_literal: true
+
+# Dovetail: real-time and offline sync (https://joegaudet.com/dovetail/).
+Dovetail::Rails.configure do |config|
+  # The user of the token of the client `getToken()` hook, or nil to refuse it.
+  config.authenticate = ->(token) { nil }
+
+  # Decides each join and each write. A user can join only the own per-user room.
+  config.authorize = ->(user, room, action) { false }
+
+  # Applies a write: { ok: true, document: } or { ok: false, status: 422, errors: [] }.
+  # config.handle_write = ->(write) { { ok: true } }
+
+  # The notifications stay in the dovetail_notifications table.
+  config.notifications = Dovetail::Rails::RecordNotificationStore.new
+end

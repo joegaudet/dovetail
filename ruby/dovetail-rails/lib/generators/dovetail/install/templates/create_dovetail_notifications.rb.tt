@@ -1,0 +1,16 @@
+# frozen_string_literal: true
+
+class CreateDovetailNotifications < ActiveRecord::Migration[<%= ActiveRecord::Migration.current_version %>]
+  def change
+    create_table :dovetail_notifications do |t|
+      t.string :uid, null: false
+      t.string :user_id, null: false
+      t.text :payload, null: false
+      t.string :read_at
+      t.string :archived_at
+      t.timestamps
+    end
+    add_index :dovetail_notifications, %i[user_id uid], unique: true
+    add_index :dovetail_notifications, %i[user_id id]
+  end
+end
