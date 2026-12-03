@@ -20,3 +20,17 @@ export { SyncClient } from './sync'
 export type { SyncClientOptions, SyncState } from './sync'
 export { LOCAL_LOCKS, browserChannel, browserLocks } from './tabs'
 export type { ChannelLike, LockManagerLike } from './tabs'
+export { linkAwareness } from './awareness-link'
+export type { AwarenessLinkOptions } from './awareness-link'
+export { DocSession } from './doc-session'
+export type { DocSessionOptions } from './doc-session'
+export { PresenceRoom, readPresence } from './presence-room'
+export type {
+  Presence,
+  PresencePeer,
+  PresencePointer,
+  PresenceRoomOptions,
+  PresenceState,
+  PresenceStatus,
+  PresenceUser,
+} from './presence-room'

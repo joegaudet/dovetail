@@ -80,7 +80,7 @@ export class SyncClient {
   #halt: Promise<void>
   #halted: () => void = () => {}
   /** The subscribed rooms: the count of subscribers, and the function that stops the feed. */
-  #rooms = new Map<string, { count: number; stop: () => void }>()
+  #rooms = new Map<string, { count: number; stop: () => void; release: () => void }>()
 
   constructor(options: SyncClientOptions) {
     this.#options = options
@@ -181,10 +181,11 @@ export class SyncClient {
       stop: this.connection.onFeed(room, message => {
         for (const op of message.ops) this.ledger.receive(op)
       }),
+      release: () => {},
     }
     if (entry.count++ === 0) {
       this.#rooms.set(room, entry)
-      this.connection.join(room).catch(() => {})
+      entry.release = this.connection.retain(room)
     }
     let stopped = false
     return () => {
@@ -193,7 +194,7 @@ export class SyncClient {
       if (--entry.count > 0) return
       entry.stop()
       this.#rooms.delete(room)
-      this.connection.leave(room).catch(() => {})
+      entry.release()
     }
   }
 

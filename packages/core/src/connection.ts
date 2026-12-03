@@ -231,6 +231,8 @@ export class Connection implements ConnectionHost {
   #rooms = new Map<string, RoomEntry>()
   #listeners = new Map<string, Set<(message: ServerMessage) => void>>()
   #feeds = new Map<string, Set<(message: FeedMessage) => void>>()
+  #joins = new Map<string, Set<() => void>>()
+  #holds = new Map<string, number>()
   #states = new Set<(state: ConnectionState) => void>()
   #nextId = 1
   #heartbeat: unknown
@@ -326,6 +328,40 @@ export class Connection implements ConnectionHost {
     if (entry.joined) return Promise.resolve()
     const waiting = entry
     return new Promise((resolve, reject) => waiting.waiters.push({ resolve, reject }))
+  }
+
+  /**
+   * Holds `room`: joins it at the first hold, and leaves it when the last holder calls the
+   * function that this returns. The sync client, doc sessions and presence rooms use it, so
+   * one of them does not leave a room that another one still uses.
+   */
+  retain(room: string): () => void {
+    const count = this.#holds.get(room) ?? 0
+    this.#holds.set(room, count + 1)
+    if (count === 0) this.join(room).catch(() => {})
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      const left = (this.#holds.get(room) ?? 1) - 1
+      if (left > 0) {
+        this.#holds.set(room, left)
+        return
+      }
+      this.#holds.delete(room)
+      this.leave(room).catch(() => {})
+    }
+  }
+
+  /**
+   * Calls `listener` after each join ack of `room`: the first join and each join after a
+   * reconnect. Returns a function that stops it.
+   */
+  onJoin(room: string, listener: () => void): () => void {
+    const set = this.#joins.get(room) ?? new Set()
+    set.add(listener)
+    this.#joins.set(room, set)
+    return () => set.delete(listener)
   }
 
   /** Leaves `room`. Resolves when the server acks, or at once when the connection is not open. */
@@ -554,6 +590,7 @@ export class Connection implements ConnectionHost {
         if (answer.type === 'ack' && answer.cursor !== undefined) entry.cursor = answer.cursor
         entry.joined = true
         for (const waiter of entry.waiters.splice(0)) waiter.resolve()
+        for (const listener of [...(this.#joins.get(room) ?? [])]) listener()
       },
       // A drop: the next open joins again.
       () => {},

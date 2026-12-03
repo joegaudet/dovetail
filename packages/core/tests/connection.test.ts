@@ -428,3 +428,35 @@ describe('Connection timeouts and heartbeat', () => {
     expect(server.sent('ping')).toHaveLength(0)
   })
 })
+
+describe('Connection room holds', () => {
+  it('leaves a held room only when the last holder releases it', async () => {
+    const { server, clock, connection } = setup()
+    connection.connect()
+    await settle(clock)
+    const releaseA = connection.retain('note:1')
+    const releaseB = connection.retain('note:1')
+    await settle(clock)
+    expect(server.sent('join')).toHaveLength(1)
+    releaseA()
+    releaseA()
+    await settle(clock)
+    expect(server.sent('leave')).toHaveLength(0)
+    releaseB()
+    await settle(clock)
+    expect(server.sent('leave')).toEqual([expect.objectContaining({ room: 'note:1' })])
+  })
+
+  it('calls the join listeners of a room after each join ack, also after a reconnect', async () => {
+    const { server, clock, connection } = setup()
+    const joins: string[] = []
+    connection.onJoin('note:1', () => joins.push(connection.session ?? ''))
+    connection.retain('note:1')
+    connection.connect()
+    await settle(clock)
+    expect(joins).toEqual(['s1'])
+    server.peer.close(1006, 'drop')
+    await settle(clock, 1000)
+    expect(joins).toEqual(['s1', 's2'])
+  })
+})
