@@ -1,5 +1,181 @@
 # @dovetail-ts/core
 
-The Connection, Room, subscriptions, the optimistic ledger and the offline queue.
+The client core of Dovetail: the connection, the optimistic ledger, the offline queue, the
+sync of CRDT documents and presence. It has no framework code. The Ember addon wraps the
+`state` and the events of each class to make them reactive.
 
 Part of [Dovetail](https://joegaudet.com/dovetail/). Not released yet.
+
+## Connection
+
+`Connection` connects to a Dovetail server over a transport. Its life cycle is a statechart
+(`ConnectionMachine`): `idle`, `connecting`, `open`, `reconnecting`, `offline` and `closed`.
+
+```ts
+import { Connection } from '@dovetail-ts/core'
+import { WebSocketTransport } from '@dovetail-ts/transport-ws'
+
+const connection = new Connection({
+  transport: () => new WebSocketTransport({ url: 'wss://example.com/dovetail' }),
+  getToken: () => session.token,
+})
+connection.connect()
+```
+
+| Option              | Default                      | What it does                                                                                                        |
+| ------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `transport`         | (required)                   | Makes a new transport for each attempt.                                                                             |
+| `getToken`          | none                         | The auth hook. The connection calls it before each attempt.                                                         |
+| `network`           | `browserNetwork()`           | The online state of the device.                                                                                     |
+| `clock`             | `globalThis`                 | The timers of the backoff, the ack timeout and the heartbeat.                                                       |
+| `backoff`           | `{ base: 500, max: 30_000 }` | The steps of the reconnect delay. The jitter makes each delay between half and all of a step.                       |
+| `ackTimeout`        | `15_000`                     | The time to wait for the answer to a request. After it, the request fails with a `NetworkError`.                    |
+| `heartbeatInterval` | `30_000`                     | The time between two pings. A ping with no pong in `ackTimeout` moves the state to `reconnecting`. 0 sends no ping. |
+| `joinUserRoom`      | `false`                      | Joins the per-user room of the user, for notifications.                                                             |
+| `client`            | none                         | The name and the version of the client, for the hello.                                                              |
+
+The members:
+
+- `state`, `isOpen`, `isOnline`, `attempt`, `session`, `version`, `user` and `error`.
+- `connect()` and `close()`.
+- `onStateChange(listener)`, `onMessage(type, listener)`, `onFeed(room, listener)` and
+  `onJoin(room, listener)`. Each one returns a function that stops it. `onJoin` runs after each
+  join ack, also after a reconnect.
+- `retain(room)` joins a room and gives a release function. The connection leaves the room
+  when the last holder releases it. Use it, not `join` and `leave`, when more than one part of
+  an app uses a room.
+- `join(room, since?)` and `leave(room)`. After a reconnect, the connection joins each room
+  again with the last feed cursor.
+- `write(id, room, op)` gives `{ status: 'ack' }` or `{ status: 'reject' }`.
+- `ping()` resolves at the pong. The server handles the messages of a connection in order, so
+  at the pong it has each message that was sent before the ping.
+- `send(message)` sends one message. It throws a `NetworkError` when the connection is not
+  open.
+
+A request fails with a `NetworkError` when the connection is not open, when it closes before
+the answer, or when no answer comes in `ackTimeout`. A caller can retry it. A `ProtocolError`
+is an error that a retry cannot fix.
+
+## The sync client: ledger and queue
+
+`SyncClient` sends the local changes of the store through the optimistic ledger and the
+offline write queue (ADR 0004, ADR 0005). Each tab has one. The leader tab (Web Locks) sends
+the queue, and tells the other tabs about each answer over a BroadcastChannel.
+
+```ts
+import { SyncClient, WriteQueue, openDovetailDB } from '@dovetail-ts/core'
+import { storeSink } from '@dovetail-ts/warp-drive'
+
+const sync = new SyncClient({
+  connection,
+  sink: storeSink(store),
+  queue: new WriteQueue(await openDovetailDB()),
+})
+await sync.start()
+const stop = sync.subscribe('note:1')
+await sync.write('note:1', {
+  op: 'upsert',
+  document: { data: { type: 'note', id: '1', attributes: { title: 'Plan' } } },
+})
+```
+
+- `state` is a `SyncState`: `connection`, `online`, `leader`, `queued`, `deadLetters` and
+  `errors`. `onChange(listener)` runs after each change.
+- `write(room, op)` applies the change at once and puts it in the queue.
+- `subscribe(room)` puts the store feed of the room in the store.
+- `retry(id)` sends a dead letter again. `discard(id)` removes it and the writes that depend on
+  it, and their changes roll back.
+- `stop()` waits for the send in flight, then gives the leader lock to another tab.
+
+A write that gets no answer in the ack timeout goes back in the queue, so the queue does not
+stop. A write that the server rejects goes to the dead letters.
+
+The parts are also exported: `OptimisticLedger` (on a `StoreSink`), `WriteQueue`,
+`openDovetailDB`, `tempId`, `tempIdMapping`, `remapOp` and `backoffDelay`.
+
+## Documents
+
+`DocSession` syncs one CRDT document of a room (a `DocHandle` of `@dovetail-ts/crdt`).
+
+```ts
+import { DocSession, IndexedDBDocStorage, openDovetailDB } from '@dovetail-ts/core'
+import { yjsEngine } from '@dovetail-ts/crdt-yjs'
+
+const session = new DocSession({
+  connection,
+  room: 'note:1',
+  doc: 'body',
+  handle: yjsEngine().create(),
+  storage: new IndexedDBDocStorage(await openDovetailDB()),
+})
+await session.start()
+session.onSyncChange(synced => console.log(synced))
+// Later:
+await session.destroy()
+```
+
+- `start()` applies the stored updates of an earlier page and joins the room.
+- After each join, the session sends `doc-sync` step 1 and applies each step 2 answer. It skips
+  an empty step 2.
+- Each local update goes to the `DocStorage` and, when the room is joined, to the server as a
+  `doc-update`. After each join, the session sends the stored updates again.
+- The session clears the storage only after a ping comes back, because then the server has
+  the updates. `synced` is then true.
+- The room awareness goes to `handle.awareness`. The remote ids are the session ids of the
+  protocol.
+- `destroy()` stops the sync and releases the room. The updates that the server does not have
+  stay in the storage.
+
+`IndexedDBDocStorage` keeps the updates in the same database as the write queue.
+`MemoryDocStorage` of `@dovetail-ts/crdt` keeps them in memory.
+
+## Presence
+
+`PresenceRoom` gives the presence of the clients of a room: the avatar stack, the live
+pointers and the typing indicator use it.
+
+```ts
+import { PresenceRoom } from '@dovetail-ts/core'
+
+const presence = new PresenceRoom({
+  connection,
+  room: 'board:1',
+  user: { id: 'u1', name: 'Ann', color: '#c33', avatarUrl: '/ann.png' },
+})
+const stop = presence.subscribe(state => render(state.self, state.peers))
+container.addEventListener('pointermove', event => {
+  const box = container.getBoundingClientRect()
+  presence.setPointer({ x: event.clientX - box.left, y: event.clientY - box.top })
+})
+input.addEventListener('input', () => presence.typing())
+```
+
+| Option               | Default      | What it does                                                              |
+| -------------------- | ------------ | ------------------------------------------------------------------------- |
+| `user`               | (required)   | `{ id, name, color, avatarUrl? }`.                                        |
+| `connection`, `room` | none         | A room without a document. The presence room joins it.                    |
+| `awareness`          | none         | The awareness of a document (`docSession.handle.awareness`).              |
+| `clock`              | `globalThis` | The timers.                                                               |
+| `awayAfter`          | `60_000`     | The idle time after which the status is `away`.                           |
+| `typingTimeout`      | `3_000`      | The time after the last `typing()` after which typing stops.              |
+| `pointerThrottle`    | `50`         | The smallest time between two pointer sends. The last one is always sent. |
+| `awarenessRenewal`   | `15_000`     | The time between two sends of the local state.                            |
+
+- `state` is `{ self, peers }`. Each change makes a new object. Each `Presence` has `user`,
+  `status` (`online` or `away`), `typing`, `pointer` (`{ x, y }` or null) and `extra` (the other
+  JSON fields). Each peer also has its `clientId`.
+- `subscribe(listener)` runs after each change, and returns a function that stops it.
+- `activity()` marks the user as active. `setPointer` and `typing` also do this.
+- `setPointer(pointer)`, `typing()`, `stopTyping()` and `set(fields)` change the local state.
+- `destroy()` stops the timers and leaves the room.
+
+Remote states are not trusted. `readPresence(state)` checks each one: a state with no valid
+user is not a peer, and a field that is not valid gets its default.
+
+`linkAwareness(connection, room, awareness)` is the part that connects the `awareness`
+messages of a room to a `DocAwareness`. `DocSession` and `PresenceRoom` use it.
+
+## Other exports
+
+- `browserNetwork()` and `ALWAYS_ONLINE`: network signals.
+- `browserLocks()`, `LOCAL_LOCKS` and `browserChannel(name)`: the tab coordination.

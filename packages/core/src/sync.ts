@@ -6,7 +6,7 @@ import { backoffDelay } from './backoff'
 import type { BackoffOptions, Timers } from './backoff'
 import { NetworkError, ProtocolError } from './connection'
 import type { Connection } from './connection'
-import type { DeadLetter } from './db'
+import type { DeadLetter, QueuedWrite } from './db'
 import { OptimisticLedger, tempIdMapping } from './ledger'
 import type { LedgerError, StoreSink } from './ledger'
 import type { WriteQueue } from './queue'
@@ -74,8 +74,13 @@ export class SyncClient {
   #draining: Promise<void> | undefined
   #again = false
   #wake: (() => void) | undefined
+  /** The send in flight and its queue work. `stop()` waits for it. */
+  #inFlight: Promise<void> | undefined
+  /** Resolves at `stop()`, so a drain that waits for a join ends. */
+  #halt: Promise<void>
+  #halted: () => void = () => {}
   /** The subscribed rooms: the count of subscribers, and the function that stops the feed. */
-  #rooms = new Map<string, { count: number; stop: () => void }>()
+  #rooms = new Map<string, { count: number; stop: () => void; release: () => void }>()
 
   constructor(options: SyncClientOptions) {
     this.#options = options
@@ -84,6 +89,7 @@ export class SyncClient {
     this.#channel = 'channel' in options ? options.channel : browserChannel('dovetail')
     this.#clock = options.clock ?? globalThis
     this.ledger = new OptimisticLedger(options.sink)
+    this.#halt = new Promise(resolve => (this.#halted = resolve))
     this.#state = {
       connection: this.connection.state.value,
       online: this.connection.isOnline,
@@ -137,16 +143,19 @@ export class SyncClient {
     await this.#refresh()
   }
 
-  /** Stops this tab: it gives the leader lock to another tab, and stops the listeners. */
-  stop(): void {
+  /**
+   * Stops this tab: it stops the listeners, waits for the send in flight (the ack timeout of
+   * the connection limits the wait), and then gives the leader lock to another tab.
+   */
+  async stop(): Promise<void> {
     this.#stopped = true
     this.#leader = false
-    this.#release?.()
+    this.#halted()
     this.#wake?.()
     for (const stop of this.#stops.splice(0)) stop()
+    await this.#inFlight
+    this.#release?.()
     this.#channel?.close()
-    // shortcut: a send in flight ends on its own; stop() does not wait, because a join can wait
-    // for a reconnect that never comes. Wait for it if a host closes the database after stop().
   }
 
   /**
@@ -172,10 +181,11 @@ export class SyncClient {
       stop: this.connection.onFeed(room, message => {
         for (const op of message.ops) this.ledger.receive(op)
       }),
+      release: () => {},
     }
     if (entry.count++ === 0) {
       this.#rooms.set(room, entry)
-      this.connection.join(room).catch(() => {})
+      entry.release = this.connection.retain(room)
     }
     let stopped = false
     return () => {
@@ -184,7 +194,7 @@ export class SyncClient {
       if (--entry.count > 0) return
       entry.stop()
       this.#rooms.delete(room)
-      this.connection.leave(room).catch(() => {})
+      entry.release()
     }
   }
 
@@ -280,20 +290,18 @@ export class SyncClient {
       const write = await this.#queue.next()
       if (!write) return
       try {
-        await this.connection.join(write.room)
-        const result = await this.connection.write(write.id, write.room, write.op)
-        if (result.status === 'ack') {
-          const document = result.ack.document
-          await this.#queue.remove(write.id)
-          const mapping = document ? tempIdMapping(write.op, document) : undefined
-          if (mapping) await this.#queue.remap(new Map([mapping]))
-          this.ledger.ack(write.id, document)
-          this.#post({ type: 'ack', id: write.id, ...(document ? { document } : {}) })
-        } else {
-          const { status, errors } = result.reject
-          await this.#rejected(write.id, status, errors)
-        }
+        // A join can wait for a reconnect that never comes, so `stop()` ends the wait.
+        await Promise.race([this.connection.join(write.room), this.#halt])
+        if (this.#stopped) return
+        const send = this.#send(write)
+        this.#inFlight = send.then(
+          () => {},
+          () => {},
+        )
+        await send
       } catch (error) {
+        // After `stop()`, the database can close: no more queue work.
+        if (this.#stopped) return
         if (error instanceof ProtocolError) {
           await this.#rejected(write.id, 403, [
             { status: '403', code: error.code, detail: error.message },
@@ -312,6 +320,21 @@ export class SyncClient {
       }
       this.#post({ type: 'changed' })
       await this.#refresh()
+    }
+  }
+
+  async #send(write: QueuedWrite): Promise<void> {
+    const result = await this.connection.write(write.id, write.room, write.op)
+    if (result.status === 'ack') {
+      const document = result.ack.document
+      await this.#queue.remove(write.id)
+      const mapping = document ? tempIdMapping(write.op, document) : undefined
+      if (mapping) await this.#queue.remap(new Map([mapping]))
+      this.ledger.ack(write.id, document)
+      this.#post({ type: 'ack', id: write.id, ...(document ? { document } : {}) })
+    } else {
+      const { status, errors } = result.reject
+      await this.#rejected(write.id, status, errors)
     }
   }
 

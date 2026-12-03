@@ -9,6 +9,7 @@ import type {
   ErrorCode,
   ErrorMessage,
   FeedMessage,
+  PongMessage,
   RejectMessage,
   ServerMessage,
   StoreOp,
@@ -77,6 +78,16 @@ export interface ConnectionOptions {
   joinUserRoom?: boolean
   /** The name and the version of the client, for the hello. */
   client?: { name: string; version: string }
+  /**
+   * The time in ms to wait for the answer to a request (a write, a join, a leave or a ping).
+   * After it, the request fails with a NetworkError, which the caller can retry. Default 15 000.
+   */
+  ackTimeout?: number
+  /**
+   * The time in ms between two pings while the connection is open. A ping with no pong in
+   * `ackTimeout` moves the connection to Reconnecting. 0 sends no ping. Default 30 000.
+   */
+  heartbeatInterval?: number
 }
 
 /** The statechart of the connection. The connection does the work in its hooks. */
@@ -170,9 +181,12 @@ class Fatal extends Error {
   }
 }
 
+type Answer = AckMessage | RejectMessage | PongMessage
+
 interface Pending {
-  resolve(message: AckMessage | RejectMessage): void
+  resolve(message: Answer): void
   reject(error: Error): void
+  timer: unknown
 }
 
 interface RoomEntry {
@@ -217,8 +231,11 @@ export class Connection implements ConnectionHost {
   #rooms = new Map<string, RoomEntry>()
   #listeners = new Map<string, Set<(message: ServerMessage) => void>>()
   #feeds = new Map<string, Set<(message: FeedMessage) => void>>()
+  #joins = new Map<string, Set<() => void>>()
+  #holds = new Map<string, number>()
   #states = new Set<(state: ConnectionState) => void>()
   #nextId = 1
+  #heartbeat: unknown
 
   constructor(options: ConnectionOptions) {
     this.#options = options
@@ -313,6 +330,46 @@ export class Connection implements ConnectionHost {
     return new Promise((resolve, reject) => waiting.waiters.push({ resolve, reject }))
   }
 
+  /**
+   * Holds `room`: joins it at the first hold, and leaves it when the last holder calls the
+   * function that this returns. The sync client, doc sessions and presence rooms use it, so
+   * one of them does not leave a room that another one still uses.
+   */
+  retain(room: string): () => void {
+    const count = this.#holds.get(room) ?? 0
+    this.#holds.set(room, count + 1)
+    if (count === 0) this.join(room).catch(() => {})
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      const left = (this.#holds.get(room) ?? 1) - 1
+      if (left > 0) {
+        this.#holds.set(room, left)
+        return
+      }
+      this.#holds.delete(room)
+      this.leave(room).catch(() => {})
+    }
+  }
+
+  /**
+   * Calls `listener` after each join ack of `room`: the first join and each join after a
+   * reconnect. When the room is joined now, it also calls it once, in a microtask. Returns a
+   * function that stops it.
+   */
+  onJoin(room: string, listener: () => void): () => void {
+    const set = this.#joins.get(room) ?? new Set()
+    set.add(listener)
+    this.#joins.set(room, set)
+    if (this.isOpen && this.#rooms.get(room)?.joined) {
+      queueMicrotask(() => {
+        if (set.has(listener) && this.isOpen && this.#rooms.get(room)?.joined) listener()
+      })
+    }
+    return () => set.delete(listener)
+  }
+
   /** Leaves `room`. Resolves when the server acks, or at once when the connection is not open. */
   async leave(room: string): Promise<void> {
     const entry = this.#rooms.get(room)
@@ -335,9 +392,17 @@ export class Connection implements ConnectionHost {
    */
   async write(id: string, room: string, op: StoreOp): Promise<WriteResult> {
     const answer = await this.#request({ type: 'write', id, room, op })
-    return answer.type === 'ack'
-      ? { status: 'ack', ack: answer }
-      : { status: 'reject', reject: answer }
+    if (answer.type === 'ack') return { status: 'ack', ack: answer }
+    if (answer.type === 'reject') return { status: 'reject', reject: answer }
+    throw new NetworkError(`the server answered the write ${id} with a pong`)
+  }
+
+  /**
+   * Sends a ping and resolves at the pong. The server handles the messages of a connection in
+   * order, so at the pong it has each message that the client sent before the ping.
+   */
+  async ping(): Promise<void> {
+    await this.#request({ type: 'ping', id: this.#id() })
   }
 
   // The hooks of the statechart.
@@ -392,6 +457,7 @@ export class Connection implements ConnectionHost {
 
   /** @internal */
   enterOpen(): void {
+    this.#beat()
     for (const [room, entry] of this.#rooms) this.#sendJoin(room, entry)
     const user = this.user
     if (this.#options.joinUserRoom && user) void this.join(userRoom(user.id)).catch(() => {})
@@ -399,15 +465,34 @@ export class Connection implements ConnectionHost {
 
   /** @internal */
   teardown(): void {
+    this.#clock.clearTimeout(this.#heartbeat)
     const transport = this.#transport
     this.#transport = undefined
     if (transport?.isOpen) transport.close(1000, 'closed by the client')
     this.#welcome?.reject(new NetworkError('the connection closed'))
     for (const pending of this.#pending.values()) {
+      this.#clock.clearTimeout(pending.timer)
       pending.reject(new NetworkError('the connection closed before the answer'))
     }
     this.#pending.clear()
     for (const entry of this.#rooms.values()) entry.joined = false
+  }
+
+  /** Sends a ping after the heartbeat interval. A ping with no pong drops the connection. */
+  #beat(): void {
+    const interval = this.#options.heartbeatInterval ?? 30_000
+    if (interval <= 0) return
+    const transport = this.#transport
+    this.#heartbeat = this.#clock.setTimeout(() => {
+      this.ping().then(
+        () => {
+          if (this.#transport === transport) this.#beat()
+        },
+        () => {
+          if (this.#transport === transport && this.machine.can.dropped) this.machine.dropped()
+        },
+      )
+    }, interval)
   }
 
   #networkChanged(): void {
@@ -421,7 +506,7 @@ export class Connection implements ConnectionHost {
   #receive(message: ServerMessage): void {
     if (this.#welcome) this.#handshakeMessage(message)
     else if (
-      (message.type === 'ack' || message.type === 'reject') &&
+      (message.type === 'ack' || message.type === 'reject' || message.type === 'pong') &&
       this.#pending.has(message.ref)
     ) {
       this.#settle(message.ref, pending => pending.resolve(message))
@@ -489,6 +574,7 @@ export class Connection implements ConnectionHost {
     const pending = this.#pending.get(ref)
     if (!pending) return
     this.#pending.delete(ref)
+    this.#clock.clearTimeout(pending.timer)
     run(pending)
   }
 
@@ -507,22 +593,31 @@ export class Connection implements ConnectionHost {
           for (const waiter of entry.waiters.splice(0)) waiter.reject(error)
           return
         }
-        if (answer.cursor !== undefined) entry.cursor = answer.cursor
+        if (answer.type === 'ack' && answer.cursor !== undefined) entry.cursor = answer.cursor
         entry.joined = true
         for (const waiter of entry.waiters.splice(0)) waiter.resolve()
+        for (const listener of [...(this.#joins.get(room) ?? [])]) listener()
       },
       // A drop: the next open joins again.
       () => {},
     )
   }
 
-  #request(message: Extract<ClientMessage, { id: string }>): Promise<AckMessage | RejectMessage> {
+  #request(message: Extract<ClientMessage, { id: string }>): Promise<Answer> {
     if (!this.isOpen || !this.#transport) {
       return Promise.reject(new NetworkError('the connection is not open'))
     }
     const transport = this.#transport
+    const id = message.id
     return new Promise((resolve, reject) => {
-      this.#pending.set(message.id, { resolve, reject })
+      const pending: Pending = { resolve, reject, timer: undefined }
+      // The timer belongs to this send. A resend with the same id has its own timer.
+      pending.timer = this.#clock.setTimeout(() => {
+        if (this.#pending.get(id) !== pending) return
+        this.#pending.delete(id)
+        reject(new NetworkError(`no answer to ${message.type} ${id} in time`))
+      }, this.#options.ackTimeout ?? 15_000)
+      this.#pending.set(id, pending)
       transport.send(message)
     })
   }

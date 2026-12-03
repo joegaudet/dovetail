@@ -38,6 +38,8 @@ export interface FakeServerOptions {
   badToken?: string
   /** The answer to each write. The default is an ack with no document. */
   onWrite?: (op: StoreOp, room: string) => WriteAnswer
+  /** Sends no pong, as a server that is gone while the socket stays open. */
+  ignorePing?: boolean
 }
 
 /** A fake server on a FakeHub: it answers hello, join, leave and write, and logs each message. */
@@ -96,6 +98,7 @@ export class FakeServer {
       case 'join':
       case 'leave':
       case 'ping':
+        if (message.type === 'ping' && o.ignorePing) return
         peer.send(
           message.type === 'ping'
             ? { type: 'pong', ref: message.id }

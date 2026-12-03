@@ -54,6 +54,7 @@ function origin(options: FakeServerOptions = {}) {
       network: server.network,
       random: () => 1,
       backoff: { base: 100, max: 1000 },
+      ackTimeout: 5000,
     })
     const sink = new MemorySink()
     const client = new SyncClient({
@@ -78,8 +79,8 @@ describe('SyncClient', () => {
   let uninstall = () => {}
   let open: SyncClient[] = []
   beforeEach(() => (uninstall = installFakeIndexedDB()))
-  afterEach(() => {
-    for (const client of open) client.stop()
+  afterEach(async () => {
+    await Promise.all(open.map(client => client.stop()))
     open = []
     uninstall()
   })
@@ -167,6 +168,34 @@ describe('SyncClient', () => {
     expect(client.state.queued).toBe(0)
   })
 
+  it('sends a write again after the ack timeout, so the queue does not stop', async () => {
+    let silent = 1
+    const { server, clock, client } = await setup({
+      onWrite: () => (silent-- > 0 ? 'none' : { ack: true }),
+    })
+    await client.write('note:1', edit('1', 'A'))
+    await settle(clock, 5000)
+    await settle(clock, 1000)
+    expect(server.sent('write')).toHaveLength(2)
+    expect(client.state.queued).toBe(0)
+  })
+
+  it('waits in stop() for the send in flight, and its queue work', async () => {
+    const { server, clock, client } = await setup({ onWrite: () => 'none' })
+    open = []
+    await client.write('note:1', edit('1', 'A'))
+    await settle(clock)
+    let stopped = false
+    const stopping = client.stop().then(() => (stopped = true))
+    await settle(clock)
+    expect(stopped).toBe(false)
+    server.push({ type: 'ack', ref: server.sent('write')[0]!.id })
+    await settle(clock)
+    await stopping
+    expect(stopped).toBe(true)
+    expect(await new WriteQueue(await openDovetailDB()).writes()).toEqual([])
+  })
+
   it('maps a temporary id to the server id in the writes that wait for it', async () => {
     const { server, clock, client, sink } = await setup({
       onWrite: op =>
@@ -194,7 +223,7 @@ describe('SyncClient', () => {
     o.server.network.set('offline')
     await settle(o.clock)
     await first.client.write('note:1', edit('1', 'A'))
-    first.client.stop()
+    await first.client.stop()
     const second = await o.tab()
     open = [second.client]
     await settle(o.clock)
@@ -213,7 +242,7 @@ describe('SyncClient', () => {
     o.server.network.set('offline')
     await settle(o.clock)
     await first.client.write('note:1', edit('1', 'Local'))
-    first.client.stop()
+    await first.client.stop()
     const second = await o.tab()
     open = [second.client]
     await settle(o.clock)
@@ -262,8 +291,8 @@ describe('SyncClient in two tabs', () => {
   let uninstall = () => {}
   let open: SyncClient[] = []
   beforeEach(() => (uninstall = installFakeIndexedDB()))
-  afterEach(() => {
-    for (const client of open) client.stop()
+  afterEach(async () => {
+    await Promise.all(open.map(client => client.stop()))
     open = []
     uninstall()
   })
@@ -301,7 +330,7 @@ describe('SyncClient in two tabs', () => {
     const b = await o.tab()
     open = [b.client]
     await settle(o.clock)
-    a.client.stop()
+    await a.client.stop()
     await settle(o.clock)
     expect(b.client.state.leader).toBe(true)
     await b.client.write('note:1', edit('1', 'B'))
