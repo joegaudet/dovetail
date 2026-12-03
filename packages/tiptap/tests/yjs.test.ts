@@ -6,7 +6,8 @@ import { CapabilityError } from '@dovetail-ts/crdt'
 import type { DocEngine, DocHandle } from '@dovetail-ts/crdt'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import type { YjsDocHandle } from '@dovetail-ts/crdt-yjs'
-import { createDovetail, yjsBinding } from '../src/index.ts'
+import { createDovetail } from '../src/index.ts'
+import { yjsBinding } from '../src/yjs.ts'
 import type { ActivityEvent, Dovetail } from '../src/index.ts'
 
 const REMOTE = 'remote'
@@ -362,5 +363,12 @@ describe('capabilities', () => {
     expect(() =>
       createDovetail({ handle, binding: { ...yjsBinding, engine: 'loro' }, user: ANN }),
     ).toThrow('The "loro" binding cannot edit a "yjs" document.')
+  })
+})
+
+describe('entries', () => {
+  it('keeps the engine-neutral entry free of the engine bindings', async () => {
+    const core = await import('../src/index.ts')
+    expect(Object.keys(core)).not.toContain('yjsBinding')
   })
 })

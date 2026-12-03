@@ -10,7 +10,6 @@ import type { DocHandle, EngineCapabilities, JsonValue, Version } from '@dovetai
 import type { DovetailUser, EditorBinding } from './binding'
 
 export type { DovetailUser, EditorBinding } from './binding'
-export { yjsBinding } from './yjs'
 
 export interface DovetailOptions {
   /** The document of the editor, from `engine.create()` or `engine.load()`. */
