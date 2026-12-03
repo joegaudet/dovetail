@@ -8,8 +8,9 @@ guide sample and demo test uses a harness and the `@harnessed-ts/should` matcher
 await badge.state.should.equal('offline')
 ```
 
-A test does not use `assert`, `expect` or raw DOM queries. The samples on this page are the
-code of the guide tests (`docs-app/tests/examples`), so they run in each build.
+A test does not use `assert`, `expect` or raw DOM queries. The samples in the sections from
+"Set up the tests" to "Test the inbox" are the code of the guide tests (`docs-app/tests/examples`),
+so they run in each build.
 
 ## The harness list
 
@@ -267,9 +268,12 @@ await button.unread.should.equal('0')
 ## Test an editor
 
 `EditorHarness` reads the state, the text and the carets of `<Dovetail::Editor>`. For a second
-user, give a second editor a `LiveDoc` on its own connection (`@doc` and `@user`):
+user, give a second editor a `LiveDoc` on its own connection (`@doc` and `@user`). The render
+tests of `@dovetail-ts/ember` do this. The guide tests do not run an editor sample, so the lines
+below come from those render tests:
 
-- `await editor.state.should.equal('synced')` waits until the server has each local change.
-- `await editor.type('Hello')` replaces the content, as a user who types it.
-- `await other.content.should.equal('Hello')` reads the text of the other editor.
-- `await editor.carets.should.deep.equal(['Ben'])` reads the names of the remote carets.
+- `await anas.type('Hello from Ana')` replaces the content, as a user who types it.
+- `await bens.content.should.contain('Hello from Ana')` reads the text of the other editor. The
+  text also has the name labels of the remote carets, so use `contain`, not `equal`.
+- `await bens.carets.should.deep.equal(['Ana'])` reads the names of the remote carets.
+- `await anas.state.should.equal('synced')` waits until the server has each local change.

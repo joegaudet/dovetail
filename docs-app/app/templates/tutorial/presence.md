@@ -16,9 +16,10 @@ step 5 gets the same objects.
 import Component from '@glimmer/component'
 import { service } from '@ember/service'
 import { on } from '@ember/modifier'
+import type Owner from '@ember/owner'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { AvatarStack, LiveCursors, Typing } from '@dovetail-ts/ember'
-import type { DovetailService } from '@dovetail-ts/ember'
+import type { DovetailService, LivePresence } from '@dovetail-ts/ember'
 import NoteBody from './note-body.gts'
 
 interface NotePageSignature {
@@ -28,9 +29,15 @@ interface NotePageSignature {
 export default class NotePage extends Component<NotePageSignature> {
   @service declare dovetail: DovetailService
 
-  // The document first: then the presence of the room uses the awareness of the document.
-  doc = this.dovetail.doc(this, `note:${this.args.noteId}`, yjsEngine())
-  presence = this.dovetail.presence(this, `note:${this.args.noteId}`)
+  readonly presence: LivePresence
+
+  constructor(owner: Owner, args: NotePageSignature['Args']) {
+    super(owner, args)
+    const room = `note:${args.noteId}`
+    // The document first: then the presence of the room uses the awareness of the document.
+    this.dovetail.doc(this, room, yjsEngine())
+    this.presence = this.dovetail.presence(this, room)
+  }
 
   typed = () => this.presence.typing()
 

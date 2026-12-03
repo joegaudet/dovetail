@@ -27,7 +27,7 @@ Each component test uses a harness and the `@harnessed-ts/should` matchers. Read
 `inPageServer(options)` of `@dovetail-ts/server/browser` gives a real server core and the client
 transports of the same page. It has no Node code, so it runs in a browser test, in a story and in
 a demo. App code can import it, because the lint rule `ember/no-test-support-import` refuses
-`@dovetail-ts/test-support` only.
+`@dovetail-ts/test-support` in `app/`.
 
 ```ts
 import { Connection } from '@dovetail-ts/core'
@@ -59,6 +59,7 @@ page.network.set('offline') // the open transports close, and the client sees of
 flaky network:
 
 ```ts
+import { Connection } from '@dovetail-ts/core'
 import { createDovetailServer } from '@dovetail-ts/server/browser'
 import { FakeHub, NetworkSwitch } from '@dovetail-ts/test-support'
 

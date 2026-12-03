@@ -18,13 +18,21 @@ import Component from '@glimmer/component'
 import { service } from '@ember/service'
 import type Owner from '@ember/owner'
 import type { Store } from '@warp-drive/core'
+import type { Type } from '@warp-drive/core/types/symbols'
 import type { DovetailService } from '@dovetail-ts/ember'
+
+interface Note {
+  [Type]: 'note'
+  title: string
+}
 
 export default class NoteList extends Component {
   @service declare dovetail: DovetailService
   @service declare store: Store
 
-  notes = this.store.peekAll('note')
+  get notes() {
+    return this.store.peekAll<Note>('note')
+  }
 
   constructor(owner: Owner, args: object) {
     super(owner, args)
