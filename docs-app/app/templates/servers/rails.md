@@ -29,12 +29,16 @@ Dovetail::Rails.configure do |config|
   config.authorize = ->(user, room, action) { user.can?(action, room) }
   config.handle_write = ->(write) { { ok: true } } # write: { user:, session:, room:, op: }
   config.notifications = Dovetail::Rails::RecordNotificationStore.new
+  config.on_session_end = ->(info) { Rails.logger.info("left #{info[:rooms]}") }
 end
 ```
 
 The options are the options of `Dovetail::Server`: `authenticate`, `authorize`, `handle_write`,
-`docs`, `merge_updates`, `notifications`, `limits`, `awareness_timeout`, `fanout`, `feed_log` and
-`on_error`. They work as the hooks of the [Node server](node-server.md).
+`docs`, `merge_updates`, `notifications`, `limits`, `awareness_timeout`, `fanout`, `feed_log`,
+`on_error` and `on_session_end`. They work as the hooks of the [Node server](node-server.md).
+
+`config.on_session_end` gets a hash with `:id`, `:user` and `:rooms` one time, when the channel
+unsubscribes. An exception of the hook goes to `on_error`.
 
 ## The channel
 

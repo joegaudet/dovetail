@@ -42,9 +42,27 @@ stores:
 | `awarenessTimeout` | 30000 ms          | The time after which an awareness state with no update goes.             |
 | `clock`            | the system clock  | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                 |
 | `onError`          | none              | Gets each exception of a hook. The client gets a safe `internal` error.  |
+| `onSessionEnd`     | none              | `(session) => void`, once when a connection closes. Read below.          |
 
 Each hook can return a promise. The type parameter of `createDovetailServer<User>` is the type of
 your user: `authenticate` gives it, and the other hooks get it.
+
+### onSessionEnd
+
+`onSessionEnd` gets `{ id, user, rooms }` one time, when a connection closes. `id` is the session
+id of the `welcome`, and `rooms` are the rooms that the session had joined. Use it to free the
+data that your app keeps for a session.
+
+```ts
+const server = createDovetailServer({
+  onSessionEnd: ({ id, user, rooms }) => sessions.forget(id, user, rooms),
+})
+```
+
+- The hook runs after the frames of the session that are still in work. So no write of the
+  session comes after it.
+- An exception of the hook goes to `onError`.
+- `latticeServerBridge` gives an `onSessionEnd` hook. Read [Lattice](../integrations/lattice.md).
 
 ### handleWrite
 

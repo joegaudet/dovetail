@@ -1,1 +1,1 @@
-{ "order": ["test-support", "harnesses"] }
+{ "order": ["test-support", "harnesses", "inspector"] }
