@@ -172,7 +172,7 @@ describe('version history', () => {
 })
 
 describe('comment threads', () => {
-  it('anchors a thread on a selection, follows edits, and syncs replies and state', () => {
+  it('anchors a thread on a selection, follows edits, and syncs replies and state', async () => {
     const [a, b] = twoPanes()
     a.editor.commands.insertContent('Fix this word please')
     const from = find(a.editor, 'word')
@@ -198,6 +198,8 @@ describe('comment threads', () => {
         ],
       },
     ])
+    // The editor draws the threads of a peer after the Yjs transaction.
+    await Promise.resolve()
     expect(b.editor.view.dom.querySelector('.dovetail-comment')?.textContent).toBe('word')
 
     // The anchor follows an edit before it.
@@ -219,6 +221,7 @@ describe('comment threads', () => {
 
     b.dovetail.threads.resolve(thread.id)
     expect(a.dovetail.threads.list()[0]?.resolved).toBe(true)
+    await Promise.resolve()
     expect(a.editor.view.dom.querySelector('.dovetail-comment')).toBeNull()
     a.dovetail.threads.reopen(thread.id)
     expect(b.dovetail.threads.list()[0]?.resolved).toBe(false)
@@ -246,6 +249,32 @@ describe('comment threads', () => {
           .sort(),
       ).toEqual(['From Ann', 'From Bob', 'Look'])
     }
+  })
+
+  it('keeps the new content of a peer when one update has content and a thread', async () => {
+    const engine = yjsEngine({ now: () => now })
+    const a = pane(engine.create(), ANN)
+    a.editor.commands.setContent('<p>Shared text</p>')
+    const b = pane(engine.load(a.handle.snapshot()), BOB)
+    b.editor.commands.insertContentAt(b.editor.state.doc.content.size - 1, ' from Bob')
+
+    // Apart: Ann adds a paragraph and a thread.
+    a.editor.commands.insertContentAt(a.editor.state.doc.content.size, '<p>New from Ann</p>')
+    a.editor.commands.setTextSelection({ from: 1, to: 7 })
+    a.dovetail.threads.create('Look')
+
+    // Together again: one update each way.
+    const forB = a.handle.encodeUpdate(b.handle.encodeStateVector())
+    const forA = b.handle.encodeUpdate(a.handle.encodeStateVector())
+    b.handle.applyUpdate(forB, REMOTE)
+    a.handle.applyUpdate(forA, REMOTE)
+    a.handle.applyUpdate(b.handle.encodeUpdate(a.handle.encodeStateVector()), REMOTE)
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect(b.editor.getText()).toContain('New from Ann')
+    expect(b.editor.getText()).toContain('from Bob')
+    expect(a.editor.getText()).toBe(b.editor.getText())
+    expect(b.dovetail.threads.list()).toHaveLength(1)
   })
 
   it('needs a selection', () => {

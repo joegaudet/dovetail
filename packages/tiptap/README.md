@@ -49,8 +49,8 @@ Make one `createDovetail` for each editor. Sync `handle` with the peers through 
 - `versions.list()` gives the timeline, the oldest version first.
 - `versions.preview(id)` gives the content of a version as Tiptap JSON. The document does not
   change. Show it in a second editor with `editable: false`.
-- `versions.restore(id)` makes the content equal to the version. It is an edit of this user, so
-  `undo()` can undo it.
+- `versions.restore(id)` makes the content equal to the version, as an edit of this user. The
+  anchors of threads in text that did not change stay.
 
 ### Comment threads
 

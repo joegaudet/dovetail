@@ -84,7 +84,7 @@ export interface Dovetail {
     create(name?: string): Version
     /** The content of a version, as Tiptap JSON. The document does not change. */
     preview(id: string): JSONContent
-    /** Makes the content equal to the version, as a change of this user that can be undone. */
+    /** Makes the content equal to the version, as a change of this user. */
     restore(id: string): void
     subscribe(listener: () => void): () => void
   }
@@ -150,6 +150,7 @@ export function createDovetail(options: DovetailOptions): Dovetail {
       grouped.set(comment.threadId, [...(grouped.get(comment.threadId) ?? []), comment])
     }
     return records<StoredThread>(threads.entries())
+      .filter(thread => typeof thread.anchor === 'object' && thread.anchor !== null)
       .map(({ anchor, ...thread }) => ({
         ...thread,
         from: binding.resolve(state, anchor.from),
@@ -227,10 +228,18 @@ export function createDovetail(options: DovetailOptions): Dovetail {
       // `create` comes after a timeout, so take the editor before it.
       editor = this.editor
       if (!capabilities.commentAnchors) return
-      // A thread change of a peer has no editor transaction, so draw the threads again.
+      // A thread change of a peer has no editor transaction, so draw the threads again. Do it
+      // after the Yjs transaction: a dispatch before the binding renders the remote content
+      // writes the old editor content back into the document.
+      let queued = false
       stopRefresh = subscribeMaps(() => {
-        const view = editor?.isDestroyed === false ? editor.view : null
-        view?.dispatch(view.state.tr.setMeta(comments, true))
+        if (queued) return
+        queued = true
+        queueMicrotask(() => {
+          queued = false
+          const view = editor?.isDestroyed === false ? editor.view : null
+          view?.dispatch(view.state.tr.setMeta(comments, true))
+        })
       })
     },
 
