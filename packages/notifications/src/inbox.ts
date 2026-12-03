@@ -93,6 +93,8 @@ export class NotificationInbox {
   #paging = false
   #oldest: string | undefined
   #listeners = new Set<(item: NotificationItem) => void>()
+  /** The request that failed last, for `retry()`. */
+  #failedRequest: (() => Promise<void>) | undefined
 
   constructor(options: InboxOptions) {
     this.#options = options
@@ -152,9 +154,18 @@ export class NotificationInbox {
   connect(client: SyncClient): () => void {
     this.#client = client
     const stop = client.subscribe(userRoom(this.#options.userId))
+    // The server does not feed a write back to the connection that sent it. When the leader tab
+    // sends the write of another tab, only the ack has the new state, and the ledger of the
+    // leader has no pending change for it. So the inbox applies the ack document as a server state.
+    const stopAcks = client.connection.onMessage('ack', message => {
+      const data = message.document?.data
+      const resources = Array.isArray(data) ? data : data ? [data] : []
+      this.#receive(resources.filter(isNotification))
+    })
     void this.load()
     return () => {
       stop()
+      stopAcks()
       if (this.#client === client) this.#client = undefined
     }
   }
@@ -173,6 +184,13 @@ export class NotificationInbox {
   /** Loads the next older page. */
   async loadMore(): Promise<void> {
     if (typeof this.next === 'string') await this.#page(this.next)
+  }
+
+  /** Sends the request that failed last again, or loads the first page. */
+  retry(): Promise<void> {
+    const request = this.#failedRequest ?? (() => this.load())
+    this.#failedRequest = undefined
+    return request()
   }
 
   /** Marks one notification as read. Optimistic: it queues while offline. */
@@ -205,7 +223,7 @@ export class NotificationInbox {
     } catch (error) {
       this.#receive(before)
       this.hiddenUnread = hidden
-      this.#failed(error)
+      this.#failed(error, () => this.markAllRead())
     }
   }
 
@@ -242,7 +260,7 @@ export class NotificationInbox {
       this.error = undefined
       this.state = 'idle'
     } catch (error) {
-      this.#failed(error)
+      this.#failed(error, () => this.#page(before))
     }
   }
 
@@ -268,7 +286,7 @@ export class NotificationInbox {
       ).json()) as Page
       this.hiddenUnread = Math.max(0, page.meta.unread - this.unreadItems.length)
     } catch (error) {
-      this.#failed(error)
+      this.#failed(error, () => this.#refreshCount())
     }
   }
 
@@ -286,7 +304,8 @@ export class NotificationInbox {
     return response
   }
 
-  #failed(error: unknown): void {
+  #failed(error: unknown, request: () => Promise<void>): void {
+    this.#failedRequest = request
     this.error = error instanceof Error ? error.message : String(error)
     this.state = 'error'
   }

@@ -1,4 +1,4 @@
-// A modifier that calls a function each time its element comes into view. The feed uses it to
+// A modifier that calls a function each time its element becomes visible. The feed uses it to
 // load older items on scroll.
 import { capabilities, setModifierManager } from '@ember/modifier'
 import type { ModifierLike } from '@glint/template'
@@ -32,7 +32,7 @@ class WhenVisibleManager {
   }
 }
 
-/** `{{whenVisible this.load}}`: calls `load` when the element comes into view. */
+/** `{{whenVisible this.load}}`: calls `load` when the element becomes visible. */
 export const whenVisible = setModifierManager(
   () => new WhenVisibleManager(),
   {},

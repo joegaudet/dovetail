@@ -88,7 +88,7 @@ export function demo(options: DemoOptions = {}) {
   let stopInbox = () => {}
   let client: SyncClient | undefined
 
-  // The memory store lists in the order of `add`, so the oldest seed goes in first.
+  // The memory store lists in the order of `add`, so the store gets the oldest seed first.
   const seeds = [...(options.seed ?? [])].sort((a, b) => b.minutesAgo - a.minutesAgo)
   const seeded = Promise.all(
     seeds.map((seed, index) => {

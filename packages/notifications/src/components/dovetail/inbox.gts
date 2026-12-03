@@ -61,7 +61,7 @@ export default class Inbox extends Component<InboxSignature> {
   archive = (item: NotificationItem): void => void this.inbox.archive(item.id)
   markAllRead = (): void => void this.inbox.markAllRead()
   loadMore = (): void => void this.inbox.loadMore()
-  retry = (): void => void (this.inbox.loaded ? this.inbox.loadMore() : this.inbox.load())
+  retry = (): void => void this.inbox.retry()
 
   <template>
     <section
@@ -90,7 +90,7 @@ export default class Inbox extends Component<InboxSignature> {
 
       {{#if this.inbox.error}}
         <Alert data-test-dovetail-inbox-error as |a|>
-          <a.Title>The notifications did not load.</a.Title>
+          <a.Title>The inbox could not reach the server.</a.Title>
           <a.Description>{{this.inbox.error}}</a.Description>
           <a.Action>
             <Button

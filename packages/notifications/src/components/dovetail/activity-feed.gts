@@ -23,7 +23,7 @@ export interface ActivityFeedSignature {
     describe?: (group: ActivityGroup) => string
     /** True when older events exist. */
     hasMore?: boolean
-    /** Loads older events. The feed calls it when its end comes into view, or on "Load older". */
+    /** Loads older events. The feed calls it when its end becomes visible, or on "Load older". */
     onLoadOlder?: () => Promise<void> | void
   }
 }

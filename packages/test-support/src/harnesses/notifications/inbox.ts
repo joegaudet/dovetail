@@ -66,6 +66,14 @@ export class InboxHarness extends DovetailHarness {
       .trim()
   }
 
+  /** Presses a key (as `ArrowRight`) on the selected tab. The arrow keys move between the tabs. */
+  async pressOnTab(key: string): Promise<void> {
+    const unread = (await this.unreadTab.attribute('aria-selected')) === 'true'
+    const tab = unread ? this.unreadTab : this.allTab
+    await tab.focus()
+    await tab.press(key)
+  }
+
   async showUnread(): Promise<void> {
     await this.unreadTab.click()
   }

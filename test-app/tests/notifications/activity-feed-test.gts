@@ -61,7 +61,7 @@ module('Notifications | ActivityFeed', function (hooks) {
     await feed.text.should.equal('No activity yet.')
   })
 
-  test('loads older events when the end of the list comes into view, and on a press', async function () {
+  test('loads older events when the end of the list becomes visible, and on a press', async function () {
     class Source {
       @tracked events: ActivityEvent[] = [event('u2', 'edited', 50)]
       @tracked hasMore = true

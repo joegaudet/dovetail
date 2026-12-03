@@ -1,4 +1,4 @@
-// The notifications of the inbox as a feed. Older pages load when "Load older" comes into view.
+// The notifications of the inbox as a feed. Older pages load when "Load older" becomes visible.
 import { ActivityFeed, notificationActivity } from '@dovetail-ts/notifications'
 import { NAMES, demo } from 'test-app/tests/notifications/demo'
 import { SEED } from './seed'

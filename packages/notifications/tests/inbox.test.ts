@@ -64,7 +64,7 @@ describe('NotificationInbox', () => {
     expect((await w.server.notifications.get('u1', n.id))?.attributes.readAt).not.toBeNull()
   })
 
-  it('archives an item: it goes from the list', async () => {
+  it('archives an item: it is removed from the list', async () => {
     const n = await w.notify()
     const { inbox } = await w.tab()
     await inbox.archive(n.id)
@@ -103,6 +103,20 @@ describe('NotificationInbox', () => {
     expect(b.inbox.unread).toBe(0)
   })
 
+  it('shows a write of a tab that does not lead in the leader tab too', async () => {
+    const first = await w.notify()
+    const second = await w.notify()
+    const a = await w.tab()
+    const b = await w.tab()
+    expect(a.client.state.leader).toBe(true)
+    await b.inbox.markRead(first.id)
+    await b.inbox.archive(second.id)
+    await settle(w.clock)
+    expect(b.inbox.unread).toBe(0)
+    expect(a.inbox.unread).toBe(0)
+    expect(a.inbox.items.map(n => n.id)).toEqual([first.id])
+  })
+
   it('marks all as read through the HTTP endpoint, also the items that it did not load', async () => {
     for (let i = 0; i < 4; i++) await w.notify('commented', `n${i}`)
     const { inbox } = await w.tab({ pageSize: 2 })
@@ -127,7 +141,7 @@ describe('NotificationInbox', () => {
     expect(inbox.items).toHaveLength(1)
   })
 
-  it('rolls back mark all as read when the endpoint fails', async () => {
+  it('rolls back mark all as read when the endpoint fails, and retries it', async () => {
     await w.notify()
     let fail = false
     const { inbox } = await w.tab({
@@ -138,6 +152,10 @@ describe('NotificationInbox', () => {
     await inbox.markAllRead()
     expect(inbox.unread).toBe(1)
     expect(inbox.state).toBe('error')
+    fail = false
+    await inbox.retry()
+    expect(inbox.unread).toBe(0)
+    expect(inbox.state).toBe('idle')
   })
 
   it('gives a text for each notification, which the host can change', async () => {

@@ -9,7 +9,7 @@ One stream feeds three surfaces (ADR 0009, ADR 0016). The server sends each noti
 store feed of the per-user room (`user:<id>`). The inbox model keeps them, and the components
 show them. Mark as read and archive are optimistic writes, so they work offline.
 
-## Set up the inbox
+## Configure the inbox
 
 Make the inbox first, and give its sink to the `SyncClient`. Then connect the inbox.
 
@@ -58,6 +58,7 @@ names.
 | `sink(inner?)`                | The `StoreSink` for the `SyncClient`.                                         |
 | `connect(client)`             | Subscribes and loads the first page. Returns a function that stops it.        |
 | `load()`, `loadMore()`        | Loads the first page again, or the next older page.                           |
+| `retry()`                     | Sends the request that failed last again.                                     |
 | `markRead(id)`, `archive(id)` | Optimistic writes through the `SyncClient`. They queue offline.               |
 | `markAllRead()`               | `POST /notifications/read-all`. It rolls back when the request fails.         |
 | `onNotification(listener)`    | Calls `listener` for each new notification of the live feed.                  |
@@ -112,7 +113,7 @@ Without Ember, call `bridgeToasts({ toasts, inbox, client, types, mute })`.
   `@dovetail-ts/tiptap`.
 
 `@scope` (a record, a room, a document or a team, as `{ type, id }`) keeps the events of that
-target. `@onLoadOlder` runs when "Load older" comes into view, and when the user presses it.
+target. `@onLoadOlder` runs when "Load older" becomes visible, and when the user presses it.
 `groupActivity(events, { window, scope })` and `describeGroup(group, actorName)` do the same
 work without a component.
 

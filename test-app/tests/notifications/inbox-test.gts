@@ -109,12 +109,35 @@ module('Notifications | Inbox', function (hooks) {
   test('shows an error, and loads again on retry', async function () {
     const { d, clock, h } = await start({ seed: SEED, failHttp: true })
     await h.state.should.equal('error')
-    await h.errorText.should.match(/^The notifications did not load\./)
+    await h.errorText.should.match(/^The inbox could not reach the server\./)
     d.http.fail = false
     await h.retry()
     await settle(clock)
     await h.state.should.equal('ready')
     await h.errorText.should.be.null()
     await h.notifications.should.have.length(2)
+  })
+
+  test('retries a mark all as read that failed', async function () {
+    const { d, clock, h } = await start({ seed: SEED })
+    d.http.fail = true
+    await h.markAllRead()
+    await settle(clock)
+    await h.state.should.equal('error')
+    await h.selectedTab.should.equal('Unread 2')
+    d.http.fail = false
+    await h.retry()
+    await settle(clock)
+    await h.errorText.should.be.null()
+    await h.selectedTab.should.equal('Unread')
+  })
+
+  test('moves between the tabs with the arrow keys', async function () {
+    const { h } = await start({ seed: SEED })
+    await h.selectedTab.should.equal('Unread 2')
+    await h.pressOnTab('ArrowRight')
+    await h.selectedTab.should.equal('All')
+    await h.pressOnTab('ArrowLeft')
+    await h.selectedTab.should.equal('Unread 2')
   })
 })

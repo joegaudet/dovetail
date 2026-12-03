@@ -25,16 +25,23 @@ sink.
   pending writes and does not overwrite them.
 - A mark read or an archive sends the full notification with the changed time, because
   `parseMessage` checks each notification resource in full.
+- The server does not feed a write back to the connection that sent it. When the leader tab
+  sends the write of another tab, the leader gets only the ack, and its ledger has no pending
+  change with that id. So the inbox listens to the acks of the connection, and applies each
+  notification of an ack document as a server state. For a write of the leader itself, this
+  has no effect. Core has the same gap for all other record types: the leader tab does not
+  show a write that another tab made. A fix for all records belongs in `SyncClient`.
 
 **The unread count.** The count is the unread items that are loaded, plus the unread items on
 the server that are not loaded (`meta.unread` of the last page, minus the loaded unread items).
 The server feeds each change to all the tabs of the user, also the changes of
 `POST /notifications/read-all`, so all tabs show the same count. A feed change to a
-notification that is older than the loaded pages does not go in the list. The inbox gets the
+notification that is older than the loaded pages is not added to the list. The inbox gets the
 count from the server again.
 
 **Mark all as read** uses the HTTP endpoint. It shows at once and rolls back when the request
-fails. It does not queue offline, because the protocol has no message for it.
+fails. It does not queue offline, because the protocol has no message for it. `inbox.retry()` sends the
+request that failed last again (a page, the count or mark all as read).
 
 **Arguments, not a service.** Each component takes the inbox (and the toast bridge the client)
 as arguments. The addon does not depend on `@dovetail-ts/ember`, and it has no service to
@@ -57,7 +64,7 @@ actor and one verb when the newest and the oldest event of the group are 5 minut
 less. A scope keeps the events with that target, and the events with no target.
 
 **Load on scroll.** An `IntersectionObserver` on the "Load older" button calls `onLoadOlder` when
-the button comes into view. The button stays for the keyboard and for a list that does not fill
+the button becomes visible. The button is also there for the keyboard and for a list that does not fill
 the view.
 
 ## Consequences
