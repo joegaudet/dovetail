@@ -73,6 +73,9 @@ The Ember service shows a simpler `status`: `online`, `connecting`, `reconnectin
 - `retain(room)` joins a room and gives a release function. The connection leaves the room when
   the last holder releases it. Use it, not `join` and `leave`, when more than one part of an app
   uses a room.
+- `holders(room)` gives the number of holders of a room: the `retain` calls that are not
+  released. `onHoldersChange(listener)` runs with the room after each change, because a second
+  hold sends no message. The [Inspector](../testing/inspector.md) shows the count of each room.
 - `join(room, since?)` and `leave(room)`.
 - `write(id, room, op)` gives `{ status: 'ack' }` or `{ status: 'reject' }`.
 - `ping()` resolves at the `pong`. The server handles the messages of one connection in order, so

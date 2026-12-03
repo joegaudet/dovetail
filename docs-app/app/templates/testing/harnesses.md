@@ -32,6 +32,7 @@ harness with the driver of your test: `new ConnectionBadgeHarness(ember())` in a
 | `NotificationRowHarness` | One row of the inbox          | `unread`, `read`                                  | `text()`, `markRead()`, `archive()`, `canMarkRead()`. `inbox.notification(i)` gives it.                                                                                           |
 | `ActivityFeedHarness`    | `<Dovetail::ActivityFeed>`    | `empty`, `loading`, `ready`                       | `groups()`, `hasMore()`, `loadOlder()`.                                                                                                                                           |
 | `ToastBridgeHarness`     | The Joinery `<Toaster>`       |                                                   | `toasts()`, `types()`. It reads the toasts of `<Dovetail::ToastBridge>` by their roles.                                                                                           |
+| `InspectorHarness`       | `<DovetailInspector>`         | the connection state, or `none`                   | `history()`, `rooms()`, `holders()`, `queued()`, `deadLetters()`, `errors()`, `peers()`, `docs()`. Read [Inspector](inspector.md).                                                |
 
 `harness.<method>.should` calls the method when the check runs. Await each check.
 
