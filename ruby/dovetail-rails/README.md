@@ -37,5 +37,7 @@ The client uses `@dovetail-ts/transport-cable`, which subscribes to `Dovetail::C
   `increment`.
 - ActionCable runs the actions of a connection on a worker pool, so two frames can run in a
   different order. Set `config.action_cable.worker_pool_size = 1` when the order matters.
+- With the Redis adapter, `stream_from` subscribes after the `ack` of a join goes out. A feed
+  in that short time does not reach the new member.
 - The awareness states and the default doc store are in the memory of each process. Give
   `config.docs` a shared store when you run more than one cable process.

@@ -23,6 +23,10 @@ RSpec.describe Dovetail::Channel do
     expect(channel.streams).to eq(["dovetail:note:1"])
   end
 
+  it "has `receive` as its only action, so a client cannot call the callbacks or the sink" do
+    expect(described_class.action_methods).to eq(Set["receive"])
+  end
+
   it "answers data with no frame string with an invalid-message error" do
     channel, connection = subscribe
     channel.receive({ "frame" => { "type" => "hello" } })

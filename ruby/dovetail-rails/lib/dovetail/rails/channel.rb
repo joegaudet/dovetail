@@ -21,6 +21,14 @@ module Dovetail
       Dovetail::Rails.server.sweep_awareness
     end
 
+    def receive(data)
+      frame = data.is_a?(Hash) ? data["frame"] : nil
+      @session.receive(frame.is_a?(String) ? frame : "")
+    end
+
+    # The callbacks are private: each public method of a channel is an action of the client.
+    private
+
     def subscribed
       @session = Dovetail::Rails.server.connect(Sink.new(self))
     end
@@ -28,13 +36,6 @@ module Dovetail
     def unsubscribed
       @session&.closed
     end
-
-    def receive(data)
-      frame = data.is_a?(Hash) ? data["frame"] : nil
-      @session.receive(frame.is_a?(String) ? frame : "")
-    end
-
-    private
 
     def dovetail_stream(room)
       stream_from("dovetail:#{room}", coder: ActiveSupport::JSON) do |message|

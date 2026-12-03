@@ -48,14 +48,34 @@ from `crypto.randomUUID()`. The id is a secret. The client sends each frame with
 `POST /sse/<id>`, one frame per request, in order. Each server frame is one `message` event.
 
 **ActionCable.** Each frame is the string field `frame` of the cable data, both ways. The gem
-checks the size of the string before it parses the JSON. ActionCable runs the actions of one
-connection on a worker pool, so the channel puts the frames of one connection in a queue and
-handles them in order.
+checks the size of the string before it parses the JSON. The rest of the Rails design:
+
+- `receive` is the only action of `Dovetail::Channel`. The callbacks are private, and the
+  session writes through a `Sink` object, because each public method of a channel is an
+  action that a client can call.
+- A relay goes through `ActionCable.server.broadcast` on `dovetail:<room>` (`CableFanout`), so
+  it reaches the members in each process. The broadcast names the session of the sender
+  (`except`), and the channel of that session skips it.
+- The feed cursors come from `Rails.cache` (`CacheFeedLog`), so the web processes and the cable
+  processes give the same cursors. The cache must have an atomic `increment`.
+- The notifications stay in the database (`RecordNotificationStore`, from the generator), so
+  each process sees the same notifications.
+- ActionCable runs the actions of one connection on a worker pool, so two frames can run in a
+  different order. An app that needs the order sets `config.action_cable.worker_pool_size = 1`.
+  The dummy app of the conformance suite does this.
+- Limit: with the Redis adapter, `stream_from` subscribes after the `ack` of a join goes out.
+  A feed in that short time does not reach the new member. The async adapter of the suite does
+  not show this, so the suite does not test it.
+
+**The WebSocket client.** A browser socket takes only the close codes 1000 and 3000-4999. The
+client closes a socket for the protocol code 1007 with 4007 on the wire, and its `CloseInfo`
+still has 1007.
 
 **The conformance contract.** A case can only send and expect messages. So each server under
 test installs the same fixture hooks (`packages/conformance/README.md`): the token of a user,
-a forbidden room, a write rule and a notify rule. The Vitest global setup of the conformance
-suite starts the Node server and the Rails server, so `scripts/gate.mjs` does not change.
+a forbidden room, a write rule and a notify rule. The Node suite starts its own Node server.
+The Vitest global setup of the conformance suite starts the dummy Rails app, so
+`scripts/gate.mjs` does not change.
 
 ## Consequences
 
