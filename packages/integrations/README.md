@@ -29,7 +29,7 @@ connectInspector(connection.machine, createBrowserInspector()) // The Stately in
 ```
 
 In Ember, `<SwitchyardDebug @machine={{connection.machine}} />` of `@switchyard-ts/ember/debug`
-shows the live chart. The Dovetail inspector panel (`@dovetail-ts/inspector`) shows it too.
+shows the live chart. The Dovetail inspector panel (`@dovetail-ts/inspector`) shows the state and the transitions.
 
 The entry adds two functions:
 
