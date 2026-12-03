@@ -13,7 +13,14 @@ module Dovetail
       @lock = Mutex.new
     end
 
-    def join(session, room) = @lock.synchronize { @rooms[room][session.id] = session }
+    # Adds the session to the room, then calls the block. Another fanout can call the block
+    # later, when the session gets the broadcasts of the room. The server sends the ack of the
+    # join in the block.
+    def join(session, room)
+      @lock.synchronize { @rooms[room][session.id] = session }
+      yield
+    end
+
     def leave(session, room) = @lock.synchronize { @rooms[room].delete(session.id) }
 
     # Sends a message to each member of the room, but not to the session `except`.
@@ -91,7 +98,7 @@ module Dovetail
     def initialize(authenticate: nil, authorize: nil, handle_write: nil, docs: MemoryDocPersistence.new,
                    merge_updates: nil, notifications: MemoryNotificationStore.new, limits: {},
                    awareness_timeout: 30, clock: -> { Time.now }, fanout: LocalFanout.new,
-                   feed_log: MemoryFeedLog.new, on_error: nil)
+                   feed_log: MemoryFeedLog.new, on_error: nil, on_session_end: nil)
       @authenticate = authenticate
       @authorize = authorize
       @handle_write = handle_write
@@ -104,6 +111,7 @@ module Dovetail
       @fanout = fanout
       @feed_log = feed_log
       @on_error = on_error
+      @on_session_end = on_session_end
       @awareness = Hash.new { |hash, key| hash[key] = {} }
       @lock = Mutex.new
     end
@@ -183,7 +191,13 @@ module Dovetail
 
     # @api private
     def drop(session)
-      session.rooms.to_a.each { |room| leave(session, room) }
+      rooms = session.rooms.to_a
+      rooms.each { |room| leave(session, room) }
+      begin
+        @on_session_end&.call({ id: session.id, user: session.user, rooms: rooms })
+      rescue StandardError => e
+        @on_error&.call(e)
+      end
     end
 
     private
@@ -286,7 +300,12 @@ module Dovetail
       raise Refusal.new("forbidden", "You cannot join this room.") unless allowed?(session.user, room, "join")
 
       session.rooms << room
-      @fanout.join(session, room)
+      # The ack goes out only when the session gets the broadcasts of the room, so the member
+      # gets each frame after the ack.
+      @fanout.join(session, room) { joined(session, room, message) }
+    end
+
+    def joined(session, room, message)
       session.send_message("type" => "ack", "ref" => message["id"], "cursor" => @feed_log.cursor(room))
       since = message["since"]
       return unless since&.match?(/\Ac\d+\z/)

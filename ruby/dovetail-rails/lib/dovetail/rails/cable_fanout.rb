@@ -6,7 +6,8 @@ module Dovetail
     # broadcast reaches each member in each process. The channel skips the frames of its own
     # session (`except`).
     class CableFanout
-      def join(session, room) = session.sink.stream_room(room)
+      # Calls the block when the stream of the room is live (ActionCable subscribes later).
+      def join(session, room, &ready) = session.sink.stream_room(room, &ready)
       def leave(session, room) = session.sink.stop_room(room)
 
       def deliver(room, message, except: nil)

@@ -8,7 +8,8 @@ Rails, use `dovetail-rails`.
 server = Dovetail::Server.new(
   authenticate: ->(token) { User.find_by(token: token) },
   authorize: ->(user, room, action) { true },
-  handle_write: ->(write) { { ok: true } } # write: { user:, session:, room:, op: }
+  handle_write: ->(write) { { ok: true } }, # write: { user:, session:, room:, op: }
+  on_session_end: ->(info) { }              # info: { id:, user:, rooms: }, once at the close
 )
 
 session = server.connect(sink) # sink: send_text(text), close(code, reason)
@@ -28,3 +29,9 @@ server.notify("u2", verb: "commented", actor: { "type" => "user", "id" => "u1" }
 | `MemoryNotificationStore`, `MemoryDocPersistence`, `MemoryFeedLog`, `LocalFanout` | The memory defaults. |
 
 Call `server.sweep_awareness` from time to time to remove old awareness states.
+
+A fanout has `join(session, room) { ... }`, `leave(session, room)` and
+`deliver(room, message, except:)`. `join` calls its block when the session gets the broadcasts of
+the room. The server sends the `ack` of the join in the block, so a new member gets each frame
+after the `ack`. `LocalFanout` calls the block at once. `Dovetail::Rails::CableFanout` calls it
+when ActionCable confirms the stream.

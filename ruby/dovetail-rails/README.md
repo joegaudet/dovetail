@@ -14,6 +14,7 @@ Dovetail::Rails.configure do |config|
   config.authenticate = ->(token) { User.find_by(dovetail_token: token) }
   config.authorize = ->(user, room, action) { user.can?(action, room) }
   config.notifications = Dovetail::Rails::RecordNotificationStore.new
+  config.on_session_end = ->(info) { Rails.logger.info("left #{info[:rooms]}") } # when a channel unsubscribes
 end
 
 # config/routes.rb
@@ -37,7 +38,8 @@ The client uses `@dovetail-ts/transport-cable`, which subscribes to `Dovetail::C
   `increment`.
 - ActionCable runs the actions of a connection on a worker pool, so two frames can run in a
   different order. Set `config.action_cable.worker_pool_size = 1` when the order matters.
-- With the Redis adapter, `stream_from` subscribes after the `ack` of a join goes out. A feed
-  in that short time does not reach the new member.
+- The `ack` of a join goes out only when the stream of the room is live (the pubsub adapter
+  confirms the subscription). Thus a member gets each broadcast after the `ack`, with each
+  adapter.
 - The awareness states and the default doc store are in the memory of each process. Give
   `config.docs` a shared store when you run more than one cable process.

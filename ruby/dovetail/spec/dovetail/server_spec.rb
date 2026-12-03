@@ -221,6 +221,27 @@ RSpec.describe Dovetail::Server do
     end
   end
 
+  describe "the end of a session" do
+    it "calls on_session_end once with the session, its user and its rooms when the wire closes" do
+      ended = []
+      s = described_class.new(authenticate: ->(token) { { "id" => token } }, on_session_end: ->(info) { ended << info })
+      session = s.connect(Wire.new)
+      send(session, { "type" => "hello", "versions" => [1], "token" => "ana" })
+      send(session, { "type" => "join", "id" => "j1", "room" => "n1" })
+      send(session, { "type" => "join", "id" => "j2", "room" => "n2" })
+      session.closed
+      session.closed
+      expect(ended).to eq([{ id: session.id, user: { "id" => "ana" }, rooms: %w[n1 n2] }])
+    end
+
+    it "gives an exception of on_session_end to on_error" do
+      errors = []
+      s = described_class.new(on_session_end: ->(_info) { raise "boom" }, on_error: ->(e) { errors << e })
+      s.connect(Wire.new).closed
+      expect(errors.map(&:message)).to eq(["boom"])
+    end
+  end
+
   describe "notifications" do
     payload = { verb: "commented", actor: { "type" => "user", "id" => "u1" }, target: { "type" => "note", "id" => "7" } }
 
