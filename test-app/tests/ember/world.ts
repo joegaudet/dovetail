@@ -10,10 +10,8 @@ import type { DovetailService, PresenceTimings } from '@dovetail-ts/ember'
 import type { StoreOp } from '@dovetail-ts/protocol'
 import { FakeHub, NetworkSwitch } from '@dovetail-ts/test-support'
 import { configure } from '@harnessed-ts/core'
-// The test app does not depend on @dovetail-ts/server, and its main entry loads the Node HTTP
-// code. The server core itself runs in a browser, so the tests import its source.
-import { createDovetailServer } from '../../../packages/server/src/server.ts'
-import type { DovetailServerOptions } from '../../../packages/server/src/server.ts'
+import { createDovetailServer } from '@dovetail-ts/server/browser'
+import type { DovetailServerOptions } from '@dovetail-ts/server/browser'
 
 export const ana: PresenceUser = { id: 'u1', name: 'Ana', color: '#1d4ed8' }
 export const ben: PresenceUser = { id: 'u2', name: 'Ben', color: '#b91c1c' }

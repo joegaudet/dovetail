@@ -58,10 +58,13 @@ The shared contracts that M0 made:
 - `@dovetail-ts/crdt`: the `DocEngine` and `DocStorage` interfaces. M2 implements `DocStorage`
   on IndexedDB in `@dovetail-ts/core`, next to the write queue. M3 uses only the interface, and
   `MemoryDocStorage` in its tests.
-- `@dovetail-ts/test-support`: `FakeHub` (the in-page transport, also for the demo),
+- `@dovetail-ts/test-support`: `FakeHub` (the in-page transport for tests),
   `FakeClock`, `installFakeIndexedDB`, `NetworkSwitch` and `DovetailHarness`. `FakeClock` has
   the timer methods of the browser (`now`, `setTimeout`, `clearTimeout`, `setInterval`,
   `clearInterval`), so code that takes a clock takes it.
+- `@dovetail-ts/server/browser`: `inPageServer()`, a full server and transport in the page, with
+  no Node code. App code (the demo and the Jig stories) uses it, because the lint rule
+  `ember/no-test-support-import` refuses test-support in `app/`.
 - `@dovetail-ts/conformance`: `conformanceCases()`. Add a case for each protocol change.
 
 ## Rules

@@ -19,9 +19,11 @@ awareness (ADR 0015). The components must use Joinery (ADR 0006).
 - The service copies the state of the connection and of the sync client into tracked fields:
   `connectionState`, `online`, `queued`, `deadLetters` and `errors`. `status` is the state that
   the components show: `online`, `connecting`, `reconnecting` or `offline`.
-- The IndexedDB database stays open after the service is destroyed. `SyncClient.stop()` does not
-  wait for the queue reads of its drain loop, and a closed database makes them throw. Close it
-  when the core waits for them.
+- When the service is destroyed, it stops the sync client, then the documents, and then closes
+  the IndexedDB database that it opened. `SyncClient.stop()` waits for the queue reads
+  (ADR 0020). A test waiter holds the test until the database is closed.
+- `doc()` makes the `DocSession` at once, on an `IndexedDBDocStorage` that waits for the
+  database. So an edit before the database opens is not lost.
 
 ### Room objects belong to an owner, and are shared
 
@@ -62,16 +64,15 @@ awareness (ADR 0015). The components must use Joinery (ADR 0006).
 
 ### Tests
 
-- The render tests run the real server core (`createDovetailServer`) on the in-page `FakeHub`.
-  The test app does not depend on `@dovetail-ts/server`, and the main entry of the server loads
-  the Node HTTP code, so the tests and the stories import `packages/server/src/server.ts`.
+- The render tests run the real server core on the in-page `FakeHub`. They import it from
+  `@dovetail-ts/server/browser`, which has no Node HTTP code. The stories use `inPageServer()` of
+  the same entry, because app code cannot import the test support (ADR 0020).
 - The tests turn on `retryAssertions` of Harnessed, because the messages arrive after the
   render.
 
 ## Consequences
 
-- The milestone M9 demo can use `FakeHub` and the same relative import of the server core. A
-  browser entry of `@dovetail-ts/server` (for example `@dovetail-ts/server/core`) and a dependency
-  of the test app would remove the relative import. That is a change of shared files.
+- The milestone M9 demo can use `inPageServer()` of `@dovetail-ts/server/browser`. `test-app` and
+  `docs-app` have `@dovetail-ts/server` as a dev dependency.
 - A presence that starts before the document of its room links the awareness two times. The
   order rule above prevents it.

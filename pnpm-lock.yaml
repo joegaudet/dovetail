@@ -146,6 +146,9 @@ importers:
       '@dovetail-ts/protocol':
         specifier: workspace:*
         version: link:../packages/protocol
+      '@dovetail-ts/server':
+        specifier: workspace:*
+        version: link:../packages/server
       '@dovetail-ts/supabase':
         specifier: workspace:*
         version: link:../packages/supabase
@@ -1010,6 +1013,9 @@ importers:
       '@dovetail-ts/protocol':
         specifier: workspace:*
         version: link:../packages/protocol
+      '@dovetail-ts/server':
+        specifier: workspace:*
+        version: link:../packages/server
       '@dovetail-ts/supabase':
         specifier: workspace:*
         version: link:../packages/supabase

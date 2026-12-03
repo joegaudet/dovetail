@@ -1,6 +1,6 @@
 // Offline: "Mark as read" and "Archive" still work. The writes wait in the queue.
 import { InboxButton, Inbox } from '@dovetail-ts/notifications'
-import { demo } from 'test-app/tests/notifications/demo'
+import { demo } from './demo'
 import { SEED } from './seed'
 
 const offline = demo({ seed: SEED })

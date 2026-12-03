@@ -1,5 +1,5 @@
 // The notifications of the stories.
-import type { Seed } from 'test-app/tests/notifications/demo'
+import type { Seed } from './demo'
 
 export const SEED: Seed[] = [
   { verb: 'commented', actor: 'u2', target: 'Launch plan', minutesAgo: 50 },

@@ -143,8 +143,9 @@ import { Editor } from '@dovetail-ts/ember/editor'
 - It yields `presence` and `features`: the `threads`, `versions`, `undo` and `redo` of
   `@dovetail-ts/tiptap`.
 - `data-state` is `loading` until the doc session starts, then `syncing`, and `synced` when the
-  server has each local change. The text box shows when the session starts, because a local
-  edit before the start does not go to the server.
+  server has each local change. The text box shows when the session starts. A local edit
+  before the start is not lost, but an editor that mounts before it makes the carets of the
+  peers flaky in the tests (ADR 0020).
 
 ### The colors
 

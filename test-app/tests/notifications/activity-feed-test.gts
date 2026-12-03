@@ -7,7 +7,7 @@ import { ember } from '@harnessed-ts/ember'
 import { ActivityFeed, ActivityLog } from '@dovetail-ts/notifications'
 import type { ActivityEvent } from '@dovetail-ts/notifications'
 import { ActivityFeedHarness } from '@dovetail-ts/test-support'
-import { NAMES } from './demo.ts'
+import { NAMES } from 'test-app/stories/notifications/demo'
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 3, 10, minute)).toISOString()
 const event = (actor: string, verb: string, minute: number, id = `n${minute}`): ActivityEvent => ({

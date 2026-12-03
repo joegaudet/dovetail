@@ -61,6 +61,36 @@ A user can join only the own per-user room (`user:<id>`), whatever `authorize` a
 | `notifications`           | The `NotificationStore`.                                                                                             |
 | `close()`                 | Closes each connection.                                                                                              |
 
+## In a browser
+
+`@dovetail-ts/server/browser` has no Node HTTP code and no `ws`. It exports
+`createDovetailServer`, `DovetailServer`, the memory stores, and `inPageServer(options)`: a
+server core and the client transports of the same page. A demo or a story runs a full server
+with it.
+
+```ts
+import { Connection } from '@dovetail-ts/core'
+import { inPageServer } from '@dovetail-ts/server/browser'
+
+const page = inPageServer({ authenticate: token => (token === 't1' ? { id: 'u1' } : null) })
+const connection = new Connection({
+  transport: page.connect,
+  network: page.network,
+  getToken: () => 't1',
+})
+connection.connect()
+page.network.set('offline') // the open transports close, and the client sees offline
+```
+
+- `inPageServer(options)` takes the options of `createDovetailServer`. It gives `server`,
+  `connect()` (a new `ClientTransport`) and `network`.
+- Each message goes as text through `parseMessage`, in a new task. With `options.clock`, the
+  messages wait for the clock, so a test with a `FakeClock` moves them with `tick`.
+- `network` has `isOnline`, `subscribe(listener)` and `set('online' | 'offline')`. Offline, the
+  open transports close with the code 1006, and a new one does not open.
+- The tests of Dovetail use `FakeHub` of `@dovetail-ts/test-support`. It has the slow and
+  flaky modes too.
+
 ## The HTTP routes
 
 `dovetailRoutes(server)` gives a Hono app. `listen(server, { port, hostname, path })` serves it

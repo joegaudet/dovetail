@@ -31,6 +31,12 @@ describe('IndexedDBDocStorage', () => {
     expect(await s.load('note:1', 'body')).toEqual([])
   })
 
+  it('takes a promise of the database, so a host can make it before the database opens', async () => {
+    const s = new IndexedDBDocStorage(openDovetailDB())
+    await s.append('note:1', 'body', bytes(1))
+    expect(await s.load('note:1', 'body')).toEqual([bytes(1)])
+  })
+
   it('keeps a copy, so a change to the bytes after append does not change the store', async () => {
     const s = await storage()
     const update = bytes(1, 2)

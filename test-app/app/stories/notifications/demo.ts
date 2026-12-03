@@ -1,16 +1,13 @@
-// An in-page Dovetail server for the notification stories and render tests: a real server on a
-// FakeHub, a SyncClient and a NotificationInbox for the user `u1`. With a FakeClock, time moves
-// only when a test moves it. Without one, the demo uses the real timers.
+// An in-page Dovetail server for the notification stories and render tests: a real server
+// (`inPageServer`), a SyncClient and a NotificationInbox for the user `u1`. With a fake clock,
+// time moves only when a test moves it. Without one, the demo uses the real timers.
 import { Connection, LOCAL_LOCKS, SyncClient, WriteQueue, openDovetailDB } from '@dovetail-ts/core'
 import { NOTIFICATION_TYPE } from '@dovetail-ts/protocol'
 import type { NotificationResource } from '@dovetail-ts/protocol'
 import { NotificationInbox } from '@dovetail-ts/notifications'
 import type { InboxOptions } from '@dovetail-ts/notifications'
-import { FakeHub, NetworkSwitch } from '@dovetail-ts/test-support'
-import type { FakeClock } from '@dovetail-ts/test-support'
-// shortcut: test-app has no dependency on @dovetail-ts/server, so the demo imports its source;
-// use the package name when the maintainer adds the dependency.
-import { createDovetailServer } from '../../../packages/server/src/server.ts'
+import { inPageServer } from '@dovetail-ts/server/browser'
+import type { ServerClock } from '@dovetail-ts/server/browser'
 
 /** A notification that is on the server before the demo starts. */
 export interface Seed {
@@ -23,7 +20,8 @@ export interface Seed {
 }
 
 export interface DemoOptions {
-  clock?: FakeClock
+  /** A clock with `now`, the timers and `tick`, as the `FakeClock` of a test. */
+  clock?: ServerClock & { tick(ms: number): void }
   seed?: Seed[]
   /** The options of the inbox, as `pageSize` or `describe`. */
   inbox?: Partial<InboxOptions>
@@ -40,13 +38,11 @@ let count = 0
 export function demo(options: DemoOptions = {}) {
   const clock = options.clock
   const now = () => (clock ? clock.now() : Date.now())
-  const network = new NetworkSwitch()
-  const hub = new FakeHub({ network, ...(clock ? { clock } : {}) })
-  const server = createDovetailServer({
+  const page = inPageServer({
     authenticate: token => Promise.resolve(token === 't1' ? { id: 'u1' } : null),
     ...(clock ? { clock } : {}),
   })
-  hub.onConnection(peer => server.accept(peer))
+  const { server, network } = page
   const http = { fail: options.failHttp ?? false }
 
   /** The HTTP routes of the server (`dovetailRoutes`), for the user `u1`. */
@@ -78,7 +74,7 @@ export function demo(options: DemoOptions = {}) {
     ...options.inbox,
   })
   const connection = new Connection({
-    transport: () => hub.connect(),
+    transport: page.connect,
     getToken: () => 't1',
     network,
     random: () => 1,
@@ -154,17 +150,5 @@ export function demo(options: DemoOptions = {}) {
       client?.stop()
       connection.close()
     },
-  }
-}
-
-/** Runs the timers of `clock`, the promise jobs and the IndexedDB requests until all is done. */
-export async function settle(clock: FakeClock, ms = 0): Promise<void> {
-  for (let i = 0; i < 20; i++) {
-    await new Promise<void>(resolve => setTimeout(resolve, 0))
-    clock.tick(0)
-  }
-  if (ms > 0) {
-    clock.tick(ms)
-    await settle(clock)
   }
 }

@@ -60,7 +60,9 @@ is an error that a retry cannot fix.
 
 `SyncClient` sends the local changes of the store through the optimistic ledger and the
 offline write queue (ADR 0004, ADR 0005). Each tab has one. The leader tab (Web Locks) sends
-the queue, and tells the other tabs about each answer over a BroadcastChannel.
+the queue, and tells the other tabs about each answer over a BroadcastChannel. The server does
+not feed a write back to its sender, so each tab applies the ack of a write that another tab
+made (the ack document, or else the op) as a server state. All tabs show each write.
 
 ```ts
 import { SyncClient, WriteQueue, openDovetailDB } from '@dovetail-ts/core'
@@ -85,7 +87,8 @@ await sync.write('note:1', {
 - `subscribe(room)` puts the store feed of the room in the store.
 - `retry(id)` sends a dead letter again. `discard(id)` removes it and the writes that depend on
   it, and their changes roll back.
-- `stop()` waits for the send in flight, then gives the leader lock to another tab.
+- `stop()` waits for the send in flight and for each queue read, then gives the leader lock to
+  another tab. After it, the host can close the database.
 
 A write that gets no answer in the ack timeout goes back in the queue, so the queue does not
 stop. A write that the server rejects goes to the dead letters.
@@ -114,7 +117,9 @@ session.onSyncChange(synced => console.log(synced))
 await session.destroy()
 ```
 
-- `start()` applies the stored updates of an earlier page and joins the room.
+- `start()` applies the stored updates of an earlier page and joins the room. The session
+  listens to the document from its constructor, so a local update before `start()` goes to the
+  storage, and the first join sends it.
 - After each join, the session sends `doc-sync` step 1 and applies each step 2 answer. It skips
   an empty step 2.
 - Each local update goes to the `DocStorage` and, when the room is joined, to the server as a
@@ -126,7 +131,9 @@ await session.destroy()
 - `destroy()` stops the sync and releases the room. The updates that the server does not have
   stay in the storage.
 
-`IndexedDBDocStorage` keeps the updates in the same database as the write queue.
+`IndexedDBDocStorage` keeps the updates in the same database as the write queue. It takes the
+database or a promise of it (`new IndexedDBDocStorage(openDovetailDB())`), so a host can make
+the session before the database opens.
 `MemoryDocStorage` of `@dovetail-ts/crdt` keeps them in memory.
 
 ## Presence

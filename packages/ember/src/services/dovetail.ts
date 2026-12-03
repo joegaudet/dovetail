@@ -4,6 +4,7 @@
 import Service from '@ember/service'
 import { tracked } from '@glimmer/tracking'
 import { registerDestructor } from '@ember/destroyable'
+import { waitForPromise } from '@ember/test-waiters'
 import {
   Connection,
   DocSession,
@@ -115,6 +116,8 @@ export default class DovetailService extends Service {
   #stops: (() => void)[] = []
   #presences = new Map<string, Shared<LivePresence>>()
   #docs = new Map<string, Shared<LiveDoc>>()
+  /** The documents that stop. The database closes after them. */
+  #closing = new Set<Promise<void>>()
 
   /** The status that the components show: `online`, `connecting`, `reconnecting` or `offline`. */
   get status(): ConnectionStatus {
@@ -220,12 +223,17 @@ export default class DovetailService extends Service {
         const config = this.#configured()
         const connection = this.#connection()
         const handle = engine.create()
-        return new LiveDoc(room, handle, async () => {
-          const storage = config.docStorage ?? new IndexedDBDocStorage(await this.#database())
-          return new DocSession({ connection, room, doc: name, handle, storage })
-        })
+        // The session listens to the document at once, so an edit before the database opens
+        // waits in the storage and is not lost.
+        const storage = config.docStorage ?? new IndexedDBDocStorage(this.#database())
+        const session = new DocSession({ connection, room, doc: name, handle, storage })
+        return new LiveDoc(room, handle, () => Promise.resolve(session))
       },
-      live => void live.destroy(),
+      live => {
+        const closing = live.destroy()
+        this.#closing.add(closing)
+        void closing.finally(() => this.#closing.delete(closing))
+      },
     )
   }
 
@@ -234,13 +242,18 @@ export default class DovetailService extends Service {
     for (const stop of this.#stops.splice(0)) stop()
     const sync = this.sync
     const connection = this.connection
-    // shortcut: the database stays open, because `SyncClient.stop()` does not wait for the
-    // queue reads of its drain loop, and a closed database makes them throw. Close it when
-    // core waits for them.
-    void (async () => {
-      await sync?.stop()
-      connection?.close()
-    })()
+    const db = this.#db
+    // `stop()` waits for the queue reads, and the documents for their storage writes, so the
+    // database can close after them.
+    void waitForPromise(
+      (async () => {
+        await sync?.stop()
+        for (const { value } of this.#docs.values()) this.#closing.add(value.destroy())
+        await Promise.allSettled([...this.#closing])
+        connection?.close()
+        ;(await db)?.close()
+      })(),
+    )
   }
 
   #configured(): DovetailConfig {

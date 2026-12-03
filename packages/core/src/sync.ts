@@ -50,7 +50,7 @@ export interface SyncState {
 /** The messages between tabs. */
 type TabMessage =
   | { type: 'changed' }
-  | { type: 'ack'; id: string; document?: JsonApiDocument }
+  | { type: 'ack'; id: string; op: StoreOp; document?: JsonApiDocument }
   | { type: 'reject'; id: string; status: number; errors: JsonApiError[] }
   | { type: 'discarded'; ids: string[] }
 
@@ -74,8 +74,8 @@ export class SyncClient {
   #draining: Promise<void> | undefined
   #again = false
   #wake: (() => void) | undefined
-  /** The send in flight and its queue work. `stop()` waits for it. */
-  #inFlight: Promise<void> | undefined
+  /** The drain loop and the state refreshes in progress. `stop()` waits for them. */
+  #busy = new Set<Promise<unknown>>()
   /** Resolves at `stop()`, so a drain that waits for a join ends. */
   #halt: Promise<void>
   #halted: () => void = () => {}
@@ -145,7 +145,8 @@ export class SyncClient {
 
   /**
    * Stops this tab: it stops the listeners, waits for the send in flight (the ack timeout of
-   * the connection limits the wait), and then gives the leader lock to another tab.
+   * the connection limits the wait) and for each queue read, and then gives the leader lock to
+   * another tab. After it, the host can close the database.
    */
   async stop(): Promise<void> {
     this.#stopped = true
@@ -153,7 +154,7 @@ export class SyncClient {
     this.#halted()
     this.#wake?.()
     for (const stop of this.#stops.splice(0)) stop()
-    await this.#inFlight
+    while (this.#busy.size > 0) await Promise.allSettled([...this.#busy])
     this.#release?.()
     this.#channel?.close()
   }
@@ -237,7 +238,7 @@ export class SyncClient {
     if (this.#stopped) return
     switch (message.type) {
       case 'ack':
-        this.ledger.ack(message.id, message.document)
+        this.ledger.ack(message.id, message.document, message.op)
         break
       case 'reject':
         this.ledger.reject(message.id, message.status, message.errors)
@@ -252,7 +253,18 @@ export class SyncClient {
     void this.#refresh()
   }
 
-  async #refresh(): Promise<void> {
+  #refresh(): Promise<void> {
+    return this.#track(this.#read())
+  }
+
+  /** Keeps `work` in the busy set until it ends, so `stop()` waits for it. */
+  #track<T>(work: Promise<T>): Promise<T> {
+    this.#busy.add(work)
+    void work.finally(() => this.#busy.delete(work)).catch(() => {})
+    return work
+  }
+
+  async #read(): Promise<void> {
     if (this.#stopped) return
     const [writes, deadLetters] = await Promise.all([
       this.#queue.writes(),
@@ -275,7 +287,7 @@ export class SyncClient {
       this.#again = true
       return
     }
-    this.#draining = this.#loop().finally(() => {
+    this.#draining = this.#track(this.#loop()).finally(() => {
       this.#draining = undefined
       if (this.#again) {
         this.#again = false
@@ -293,12 +305,7 @@ export class SyncClient {
         // A join can wait for a reconnect that never comes, so `stop()` ends the wait.
         await Promise.race([this.connection.join(write.room), this.#halt])
         if (this.#stopped) return
-        const send = this.#send(write)
-        this.#inFlight = send.then(
-          () => {},
-          () => {},
-        )
-        await send
+        await this.#send(write)
       } catch (error) {
         // After `stop()`, the database can close: no more queue work.
         if (this.#stopped) return
@@ -309,7 +316,8 @@ export class SyncClient {
         } else if (error instanceof NetworkError) {
           await this.#queue.attempted(write.id)
           // A closed connection drains again when it opens. An open one waits for the backoff.
-          if (!this.connection.isOpen) return
+          // After `stop()`, no new sleep starts: `stop()` waits for this loop.
+          if (this.#stopped || !this.connection.isOpen) return
           await this.#sleep(
             backoffDelay(write.attempts, this.#options.backoff, this.#options.random),
           )
@@ -330,8 +338,9 @@ export class SyncClient {
       await this.#queue.remove(write.id)
       const mapping = document ? tempIdMapping(write.op, document) : undefined
       if (mapping) await this.#queue.remap(new Map([mapping]))
-      this.ledger.ack(write.id, document)
-      this.#post({ type: 'ack', id: write.id, ...(document ? { document } : {}) })
+      // The leader shows the write of another tab too: the server does not feed it back.
+      this.ledger.ack(write.id, document, write.op)
+      this.#post({ type: 'ack', id: write.id, op: write.op, ...(document ? { document } : {}) })
     } else {
       const { status, errors } = result.reject
       await this.#rejected(write.id, status, errors)

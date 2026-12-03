@@ -6,7 +6,8 @@ import { ember } from '@harnessed-ts/ember'
 import { Toaster } from '@ember-joinery/ember'
 import { ToastBridge } from '@dovetail-ts/notifications'
 import { FakeClock, ToastBridgeHarness } from '@dovetail-ts/test-support'
-import { demo, settle } from './demo.ts'
+import { demo } from 'test-app/stories/notifications/demo'
+import { settle } from './settle.ts'
 
 module('Notifications | ToastBridge', function (hooks) {
   setupRenderingTest(hooks)

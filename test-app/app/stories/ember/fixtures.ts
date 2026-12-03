@@ -6,17 +6,7 @@ import { MemoryDocStorage } from '@dovetail-ts/crdt'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { LiveDoc } from '@dovetail-ts/ember'
 import type { PresenceSource } from '@dovetail-ts/ember'
-import { encodeMessage, parseMessage } from '@dovetail-ts/protocol'
-import type {
-  ClientMessage,
-  CloseInfo,
-  Message,
-  ServerMessage,
-  Transport,
-} from '@dovetail-ts/protocol'
-// The test app does not depend on @dovetail-ts/server, and its main entry loads the Node HTTP
-// code. The server core itself runs in a browser, so the stories import its source.
-import { createDovetailServer } from '../../../../packages/server/src/server.ts'
+import { inPageServer } from '@dovetail-ts/server/browser'
 
 // Dark colors, so the white names on the pointers and the carets have enough contrast.
 const COLORS = ['#1d4ed8', '#b91c1c', '#047857', '#7c3aed', '#9a3412', '#0e7490', '#be185d']
@@ -81,79 +71,15 @@ export const deadLetters: DeadLetter[] = [
   },
 ]
 
-/**
- * One end of an in-page connection. The app code may not import `FakeHub` of the test support,
- * so the stories have this small pair. Each message goes as text through `parseMessage`, as on
- * a real wire, in a new task.
- */
-class End<Out extends Message, In extends Message> implements Transport<Out, In> {
-  peer: End<In, Out> | undefined
-  isOpen = false
-  #messages = new Set<(message: In) => void>()
-  #closes = new Set<(info: CloseInfo) => void>()
-
-  readonly #from: 'client' | 'server'
-  readonly #opened: () => void
-
-  /** `from` is the side whose messages this end gets. */
-  constructor(from: 'client' | 'server', opened: () => void = () => {}) {
-    this.#from = from
-    this.#opened = opened
-  }
-
-  open(): Promise<void> {
-    this.isOpen = true
-    if (this.peer) this.peer.isOpen = true
-    this.#opened()
-    return Promise.resolve()
-  }
-
-  send(message: Out): void {
-    if (!this.isOpen) throw new Error('The in-page transport is not open.')
-    const text = encodeMessage(message)
-    setTimeout(() => this.peer?.receive(text), 0)
-  }
-
-  receive(text: string): void {
-    if (!this.isOpen) return
-    const result = parseMessage(text, { from: this.#from })
-    // parseMessage checked the side of the message, so it is a message of type `In`.
-    if (result.ok) for (const listener of [...this.#messages]) listener(result.message as In)
-  }
-
-  close(code = 1000, reason = ''): void {
-    for (const end of [this, this.peer]) {
-      if (!end?.isOpen) continue
-      end.isOpen = false
-      for (const listener of [...end.#closes]) listener({ code, reason, wasClean: true })
-    }
-  }
-
-  onMessage(listener: (message: In) => void): () => void {
-    this.#messages.add(listener)
-    return () => this.#messages.delete(listener)
-  }
-
-  onClose(listener: (info: CloseInfo) => void): () => void {
-    this.#closes.add(listener)
-    return () => this.#closes.delete(listener)
-  }
-}
-
 /** An in-page server, and documents of one room on their own connections. */
 export class LiveRoom {
-  readonly server = createDovetailServer({})
+  readonly page = inPageServer()
+  readonly server = this.page.server
   #connections: Connection[] = []
   #docs: LiveDoc[] = []
 
-  /** A new client transport. Its server end goes to the server when it opens. */
-  transport = () => {
-    const server = new End<ServerMessage, ClientMessage>('client')
-    const client = new End<ClientMessage, ServerMessage>('server', () => this.server.accept(server))
-    client.peer = server
-    server.peer = client
-    return client
-  }
+  /** A new client transport on the in-page server. */
+  transport = () => this.page.connect()
 
   /** A Yjs document of `room`, synced on a new connection. */
   doc(room: string): LiveDoc {

@@ -1,5 +1,5 @@
 import { ActivityFeed, ActivityLog } from '@dovetail-ts/notifications'
-import { NAMES } from 'test-app/tests/notifications/demo'
+import { NAMES } from './demo'
 
 const minute = (m: number) => new Date(Date.UTC(2026, 11, 3, 10, m)).toISOString()
 const activity = new ActivityLog()

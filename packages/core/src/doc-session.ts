@@ -61,6 +61,13 @@ export class DocSession {
     this.doc = options.doc
     this.handle = options.handle
     this.#storage = options.storage
+    // Listen at once, so a local update before `start()` goes to the storage, and the first
+    // join sends it.
+    this.#stops.push(
+      this.handle.onUpdate((update, origin) => {
+        if (origin !== REMOTE) this.#local(update)
+      }),
+    )
   }
 
   /** True when the server has each local update, and this client has the server updates. */
@@ -74,16 +81,15 @@ export class DocSession {
     return () => this.#listeners.delete(listener)
   }
 
-  /** Applies the stored updates of an earlier page, and joins the room. */
+  /**
+   * Applies the stored updates of an earlier page, and joins the room. A local update before
+   * it is not lost: it waits in the storage, and the join sends it.
+   */
   async start(): Promise<void> {
-    for (const update of await this.#storage.load(this.room, this.doc)) {
-      this.handle.applyUpdate(update, REMOTE)
-    }
+    const stored = await this.#store(() => this.#storage.load(this.room, this.doc))
+    for (const update of stored) this.handle.applyUpdate(update, REMOTE)
     const { connection, room } = this
     this.#stops.push(
-      this.handle.onUpdate((update, origin) => {
-        if (origin !== REMOTE) this.#local(update)
-      }),
       connection.onMessage('doc-update', message => {
         if (message.room === room && message.doc === this.doc && message.update !== '') {
           this.handle.applyUpdate(fromBase64(message.update), REMOTE)

@@ -5,7 +5,8 @@ import { render } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
 import { InboxButton } from '@dovetail-ts/notifications'
 import { FakeClock, InboxButtonHarness } from '@dovetail-ts/test-support'
-import { demo, settle } from './demo.ts'
+import { demo } from 'test-app/stories/notifications/demo'
+import { settle } from './settle.ts'
 
 module('Notifications | InboxButton', function (hooks) {
   setupRenderingTest(hooks)

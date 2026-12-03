@@ -5,8 +5,9 @@ import { render } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
 import { Inbox } from '@dovetail-ts/notifications'
 import { FakeClock, InboxHarness } from '@dovetail-ts/test-support'
-import { demo, settle } from './demo.ts'
-import type { DemoOptions } from './demo.ts'
+import { demo } from 'test-app/stories/notifications/demo'
+import { settle } from './settle.ts'
+import type { DemoOptions } from 'test-app/stories/notifications/demo'
 
 const SEED: DemoOptions['seed'] = [
   { verb: 'commented', actor: 'u2', target: 'note-1', minutesAgo: 30 },
@@ -130,6 +131,28 @@ module('Notifications | Inbox', function (hooks) {
     await settle(clock)
     await h.errorText.should.be.null()
     await h.selectedTab.should.equal('Unread')
+  })
+
+  test('moves the focus to the next item after mark as read, and to the tabs at the end', async function () {
+    const { h } = await start({ seed: SEED })
+    await h.markRead(0)
+    await h.focused.should.equal('Mark as read: Ana commented on note-1')
+    await h.markRead(0)
+    await h.emptyText.should.equal('You are all caught up.')
+    await h.focused.should.equal('Unread')
+  })
+
+  test('moves the focus to the item before when the last item goes', async function () {
+    const { h } = await start({ seed: SEED })
+    await h.markRead(1)
+    await h.focused.should.equal('Mark as read: Bo mentioned on note-2')
+  })
+
+  test('moves the focus to the next item after an archive', async function () {
+    const { h } = await start({ seed: SEED })
+    await h.showAll()
+    await h.archive(0)
+    await h.focused.should.equal('Mark as read: Bo mentioned on note-2')
   })
 
   test('moves between the tabs with the arrow keys', async function () {

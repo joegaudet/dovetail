@@ -74,6 +74,19 @@ export class InboxHarness extends DovetailHarness {
     await tab.press(key)
   }
 
+  /**
+   * The accessible name of the element with the keyboard focus (its `aria-label`, or else its
+   * text), or null when the focus is not in the inbox. Harnessed has no query for the focus, so
+   * this reads the document of the browser driver.
+   */
+  async focused(): Promise<string | null> {
+    const active = globalThis.document?.activeElement
+    if (!active?.closest('[data-test-dovetail-inbox]')) return null
+    return (active.getAttribute('aria-label') ?? active.textContent ?? '')
+      .replace(/\s+/g, ' ')
+      .trim()
+  }
+
   async showUnread(): Promise<void> {
     await this.unreadTab.click()
   }

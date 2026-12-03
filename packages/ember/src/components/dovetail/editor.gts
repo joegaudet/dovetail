@@ -119,7 +119,8 @@ export default class Editor extends Component<EditorSignature> {
       style='border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); color: var(--foreground)'
       ...attributes
     >
-      {{! The editor starts with the session: a local edit before it would not go to the server. }}
+      {{! The editor starts with the session. An edit before it is not lost (DocSession keeps it),
+        but an editor that mounts before the session makes the caret of the peers flaky (ADR 0020). }}
       {{#if this.doc.started}}
         <div {{this.mount}}></div>
       {{/if}}

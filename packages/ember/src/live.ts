@@ -59,9 +59,8 @@ export class LivePresence implements PresenceSource {
 export class LiveDoc {
   @tracked synced = false
   /**
-   * True when the session started: the stored updates are in the document, and each new local
-   * update goes to the server. An editor waits for it, because a local update before the start
-   * does not go to the server.
+   * True when the session started: the stored updates are in the document. A local update
+   * before the start is not lost: it waits in the storage, and the session sends it.
    */
   @tracked started = false
   /** The session, when it started. */
@@ -70,7 +69,7 @@ export class LiveDoc {
   readonly ready: Promise<void>
   readonly room: string
   readonly handle: DocHandle
-  #destroyed = false
+  #destroyed: Promise<void> | undefined
 
   constructor(room: string, handle: DocHandle, makeSession: () => Promise<DocSession>) {
     this.room = room
@@ -87,10 +86,13 @@ export class LiveDoc {
     this.started = true
   }
 
-  async destroy(): Promise<void> {
-    this.#destroyed = true
-    await this.ready.catch(() => {})
-    await this.session?.destroy()
-    this.handle.destroy()
+  /** Stops the session and destroys the document. A second call gives the same promise. */
+  destroy(): Promise<void> {
+    this.#destroyed ??= (async () => {
+      await this.ready.catch(() => {})
+      await this.session?.destroy()
+      this.handle.destroy()
+    })()
+    return this.#destroyed
   }
 }

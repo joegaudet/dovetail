@@ -48,21 +48,21 @@ const stop = inbox.connect(client) // joins user:<id> and loads the first page
 The default text is `<actor id> <verb> on <target type> <target id>`. Give `describe` to show
 names.
 
-| Member                        |                                                                               |
-| ----------------------------- | ----------------------------------------------------------------------------- |
-| `items`                       | The notifications that are not archived, the newest first.                    |
-| `unreadItems`                 | The loaded unread items.                                                      |
-| `unread`                      | The unread count of the server, with the local changes. The same in all tabs. |
-| `state`, `error`              | `idle`, `loading` or `error`, and the message of the last error.              |
-| `loaded`, `hasMore`           | True after the first page, and while older pages exist.                       |
-| `sink(inner?)`                | The `StoreSink` for the `SyncClient`.                                         |
-| `connect(client)`             | Subscribes and loads the first page. Returns a function that stops it.        |
-| `load()`, `loadMore()`        | Loads the first page again, or the next older page.                           |
-| `retry()`                     | Sends the request that failed last again.                                     |
-| `markRead(id)`, `archive(id)` | Optimistic writes through the `SyncClient`. They queue offline.               |
-| `markAllRead()`               | `POST /notifications/read-all`. It rolls back when the request fails.         |
-| `onNotification(listener)`    | Calls `listener` for each new notification of the live feed.                  |
-| `describe(item)`              | The text of an item.                                                          |
+| Member                        |                                                                                                                                                               |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `items`                       | The notifications that are not archived, the newest first.                                                                                                    |
+| `unreadItems`                 | The loaded unread items.                                                                                                                                      |
+| `unread`                      | The unread count of the server, with the local changes. The same in all tabs.                                                                                 |
+| `state`, `error`              | `idle`, `loading` or `error`, and the message of the last error.                                                                                              |
+| `loaded`, `hasMore`           | True after the first page, and while older pages exist.                                                                                                       |
+| `sink(inner?)`                | The `StoreSink` for the `SyncClient`.                                                                                                                         |
+| `connect(client)`             | Subscribes and loads the first page. Returns a function that stops it.                                                                                        |
+| `load()`, `loadMore()`        | Loads the first page again, or the next older page.                                                                                                           |
+| `retry()`                     | Sends the request that failed last again.                                                                                                                     |
+| `markRead(id)`, `archive(id)` | Optimistic writes through the `SyncClient`. They queue offline.                                                                                               |
+| `markAllRead()`               | `POST /notifications/read-all`. It rolls back when the request fails. Offline, it queues a mark read for each loaded item, and sends the request when online. |
+| `onNotification(listener)`    | Calls `listener` for each new notification of the live feed.                                                                                                  |
+| `describe(item)`              | The text of an item.                                                                                                                                          |
 
 ## The components
 

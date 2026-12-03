@@ -4,7 +4,7 @@ import { Button, Toaster } from '@ember-joinery/ember'
 import { InboxButton, ToastBridge } from '@dovetail-ts/notifications'
 import type { SyncClient } from '@dovetail-ts/core'
 import { tracked } from '@glimmer/tracking'
-import { demo } from 'test-app/tests/notifications/demo'
+import { demo } from './demo'
 
 const toasts = demo()
 class Ready {

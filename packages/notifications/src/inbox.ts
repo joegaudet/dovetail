@@ -95,6 +95,8 @@ export class NotificationInbox {
   #listeners = new Set<(item: NotificationItem) => void>()
   /** The request that failed last, for `retry()`. */
   #failedRequest: (() => Promise<void>) | undefined
+  /** Stops the wait of an offline "mark all as read" for the connection. */
+  #stopReadAll: (() => void) | undefined
 
   constructor(options: InboxOptions) {
     this.#options = options
@@ -154,18 +156,11 @@ export class NotificationInbox {
   connect(client: SyncClient): () => void {
     this.#client = client
     const stop = client.subscribe(userRoom(this.#options.userId))
-    // The server does not feed a write back to the connection that sent it. When the leader tab
-    // sends the write of another tab, only the ack has the new state, and the ledger of the
-    // leader has no pending change for it. So the inbox applies the ack document as a server state.
-    const stopAcks = client.connection.onMessage('ack', message => {
-      const data = message.document?.data
-      const resources = Array.isArray(data) ? data : data ? [data] : []
-      this.#receive(resources.filter(isNotification))
-    })
     void this.load()
     return () => {
       stop()
-      stopAcks()
+      this.#stopReadAll?.()
+      this.#stopReadAll = undefined
       if (this.#client === client) this.#client = undefined
     }
   }
@@ -208,9 +203,23 @@ export class NotificationInbox {
 
   /**
    * Marks each unread notification as read, with `POST /notifications/read-all`. The change shows
-   * at once, and rolls back when the request fails. It does not queue offline.
+   * at once, and rolls back when the request fails. Offline, each loaded unread item gets a
+   * queued mark read, and the request goes when the connection opens again.
    */
   async markAllRead(): Promise<void> {
+    const connection = this.#client?.connection
+    if (connection && !connection.isOnline) {
+      const at = this.#now()
+      for (const item of this.unreadItems) await this.#write(item.id, { readAt: at })
+      this.hiddenUnread = 0
+      this.#stopReadAll ??= connection.onStateChange(() => {
+        if (!connection.isOpen) return
+        this.#stopReadAll?.()
+        this.#stopReadAll = undefined
+        void this.markAllRead()
+      })
+      return
+    }
     const before = this.unreadItems.map(item => item.resource)
     const hidden = this.hiddenUnread
     const at = this.#now()

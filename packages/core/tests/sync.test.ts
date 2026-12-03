@@ -196,6 +196,97 @@ describe('SyncClient', () => {
     expect(await new WriteQueue(await openDovetailDB()).writes()).toEqual([])
   })
 
+  it('waits in stop() for each queue read, so the host can close the database', async () => {
+    const server = new FakeServer()
+    const db = await openDovetailDB()
+    let busy = 0
+    // A queue whose reads take one macrotask, and that counts the reads in progress.
+    const queue = new Proxy(new WriteQueue(db), {
+      get(target, key) {
+        const value = Reflect.get(target, key) as unknown
+        if (typeof value !== 'function') return value
+        return async (...args: unknown[]) => {
+          busy++
+          try {
+            await new Promise<void>(resolve => setImmediate(resolve))
+            return await (value as (...a: unknown[]) => Promise<unknown>).apply(target, args)
+          } finally {
+            busy--
+          }
+        }
+      },
+    })
+    const connection = new Connection({
+      transport: () => server.hub.connect(),
+      clock: server.clock,
+      network: server.network,
+    })
+    const client = new SyncClient({
+      connection,
+      sink: new MemorySink(),
+      queue,
+      locks: new FakeLocks(),
+      channel: undefined,
+      clock: server.clock,
+    })
+    await client.start()
+    connection.connect()
+    await settle(server.clock)
+    // The open and the state listeners start a drain and a refresh. Stop at once.
+    server.network.set('offline')
+    server.network.set('online')
+    await client.stop()
+    expect(busy).toBe(0)
+    db.close()
+    await settle(server.clock)
+  })
+
+  it('does not start a backoff sleep after stop()', async () => {
+    const server = new FakeServer({ onWrite: () => 'none' })
+    let open = () => {}
+    const gate = new Promise<void>(resolve => (open = resolve))
+    // `attempted` waits until the test opens the gate, so stop() comes during it.
+    const queue = new Proxy(new WriteQueue(await openDovetailDB()), {
+      get(target, key) {
+        const value = Reflect.get(target, key) as unknown
+        if (typeof value !== 'function') return value
+        if (key !== 'attempted') return value.bind(target)
+        return async (id: string) => {
+          await gate
+          return target.attempted(id)
+        }
+      },
+    })
+    const connection = new Connection({
+      transport: () => server.hub.connect(),
+      clock: server.clock,
+      network: server.network,
+      ackTimeout: 1000,
+    })
+    const client = new SyncClient({
+      connection,
+      sink: new MemorySink(),
+      queue,
+      locks: new FakeLocks(),
+      channel: undefined,
+      clock: server.clock,
+      random: () => 1,
+      backoff: { base: 10_000, max: 10_000 },
+    })
+    await client.start()
+    connection.connect()
+    await settle(server.clock)
+    await client.write('note:1', edit('1', 'A'))
+    await settle(server.clock, 1000)
+    let stopped = false
+    const stopping = client.stop().then(() => (stopped = true))
+    open()
+    await settle(server.clock)
+    expect(stopped).toBe(true)
+    await stopping
+    connection.close()
+  })
+
   it('maps a temporary id to the server id in the writes that wait for it', async () => {
     const { server, clock, client, sink } = await setup({
       onWrite: op =>
@@ -309,6 +400,39 @@ describe('SyncClient in two tabs', () => {
     expect(o.server.sent('write')).toHaveLength(1)
     expect(b.client.state.queued).toBe(0)
     expect(b.sink.title('1')).toBe('From B')
+  })
+
+  it('shows the write of a follower in the leader and in the other tabs', async () => {
+    const o = origin()
+    const a = await o.tab()
+    const b = await o.tab()
+    const c = await o.tab()
+    open = o.tabs
+    await settle(o.clock)
+    await b.client.write('note:1', edit('1', 'From B'))
+    await settle(o.clock)
+    expect(a.sink.title('1')).toBe('From B')
+    expect(c.sink.title('1')).toBe('From B')
+  })
+
+  it('shows the ack document of a follower write in the leader and in the other tabs', async () => {
+    const o = origin({
+      onWrite: () => ({
+        ack: true,
+        document: { data: { type: 'note', id: '41', attributes: { title: 'Server' } } },
+      }),
+    })
+    const a = await o.tab()
+    const b = await o.tab()
+    const c = await o.tab()
+    open = o.tabs
+    await settle(o.clock)
+    await b.client.write('note:1', edit('tmp-1', 'New'))
+    await settle(o.clock)
+    for (const tab of [a, b, c]) {
+      expect(tab.sink.title('41')).toBe('Server')
+      expect(tab.sink.records.has('note:tmp-1')).toBe(false)
+    }
   })
 
   it('tells the follower about a reject, so it rolls back', async () => {

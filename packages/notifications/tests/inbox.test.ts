@@ -127,6 +127,23 @@ describe('NotificationInbox', () => {
     expect(inbox.unread).toBe(0)
   })
 
+  it('marks all as read offline: it queues the loaded items, and sends the request when online', async () => {
+    for (let i = 0; i < 4; i++) await w.notify('commented', `n${i}`)
+    const { inbox, client } = await w.tab({ pageSize: 2 })
+    w.network.set('offline')
+    await settle(w.clock)
+    await inbox.markAllRead()
+    expect(inbox.unread).toBe(0)
+    expect(inbox.state).not.toBe('error')
+    expect(client.state.queued).toBe(2)
+    expect(await w.server.notifications.unreadCount('u1')).toBe(4)
+    w.network.set('online')
+    await settle(w.clock, 1000)
+    expect(client.state.queued).toBe(0)
+    expect(await w.server.notifications.unreadCount('u1')).toBe(0)
+    expect(inbox.unread).toBe(0)
+  })
+
   it('records an error when a page does not load, and loads again on retry', async () => {
     await w.notify()
     let fail = true

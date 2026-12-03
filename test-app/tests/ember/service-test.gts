@@ -7,6 +7,7 @@ import { ember } from '@harnessed-ts/ember'
 import type { StoreOp } from '@dovetail-ts/protocol'
 import { AvatarStack, LivePresence, Presence } from '@dovetail-ts/ember'
 import { AvatarStackHarness } from '@dovetail-ts/test-support'
+import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { ana, ben, setupRetries, world } from './world.ts'
 
 const note = (title: string) => ({ data: { type: 'note', id: '1', attributes: { title } } })
@@ -58,6 +59,32 @@ module('Ember | the dovetail service', function (hooks) {
     await stack.names.should.deep.equal(['Ben', 'Ana'])
     page.open = false
     await stack.names.should.deep.equal(['Ben'])
+    w.destroy()
+  })
+
+  test('sends a doc edit that comes before the session starts', async function () {
+    const w = world()
+    const dovetail = await w.configure(this.owner, ana)
+    const doc = dovetail.doc({}, 'note:1', yjsEngine())
+    doc.handle.map('fields').set('title', 'Early')
+    const bens = w.peerDoc('note:1')
+    // Not a component test: it reads the document of the peer, and throws at the timeout.
+    await waitUntil(() => bens.handle.map('fields').get('title') === 'Early')
+    w.destroy()
+  })
+
+  test('closes its IndexedDB database when it is destroyed', async function () {
+    const w = world()
+    const dovetail = await w.configure(this.owner, ana)
+    destroy(dovetail)
+    await settled()
+    // An open connection blocks the delete of its database.
+    const result = await new Promise<string>(resolve => {
+      const request = indexedDB.deleteDatabase(w.dbName)
+      request.onblocked = () => resolve('blocked')
+      request.onsuccess = () => resolve('deleted')
+    })
+    if (result !== 'deleted') throw new Error(`The delete of the database was ${result}.`)
     w.destroy()
   })
 })

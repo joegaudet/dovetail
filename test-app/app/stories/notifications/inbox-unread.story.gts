@@ -1,5 +1,5 @@
 import { Inbox } from '@dovetail-ts/notifications'
-import { demo } from 'test-app/tests/notifications/demo'
+import { demo } from './demo'
 import { SEED } from './seed'
 
 const { inbox } = demo({ seed: SEED })

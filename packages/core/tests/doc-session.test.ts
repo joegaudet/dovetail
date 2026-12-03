@@ -23,7 +23,11 @@ function world(engine: DocEngine) {
     peer.onMessage(message => sent.push(message))
     server.accept(peer)
   })
-  const client = async (storage: DocStorage = new MemoryDocStorage(), held = false) => {
+  const client = async (
+    storage: DocStorage = new MemoryDocStorage(),
+    held = false,
+    before?: (session: DocSession) => void,
+  ) => {
     const connection = new Connection({
       transport: () => hub.connect(),
       clock,
@@ -45,6 +49,7 @@ function world(engine: DocEngine) {
       storage,
       clock,
     })
+    before?.(session)
     await session.start()
     connection.connect()
     const map = session.handle.map('fields')
@@ -83,6 +88,30 @@ describe.each([
     const b = await w.client()
     await settle(w.clock)
     expect(b.map.get('title')).toBe('Plan')
+  })
+
+  it('keeps a local edit that comes before start(), and sends it', async () => {
+    const w = world(engine)
+    const storage = new MemoryDocStorage()
+    const a = await w.client(storage, false, session => {
+      session.handle.map('fields').set('title', 'Early')
+    })
+    await settle(w.clock)
+    const b = await w.client()
+    await settle(w.clock)
+    expect(b.map.get('title')).toBe('Early')
+    expect(a.session.synced).toBe(true)
+  })
+
+  it('stores a local edit that comes before start() until the server has it', async () => {
+    const w = world(engine)
+    w.network.set('offline')
+    const storage = new MemoryDocStorage()
+    await w.client(storage, false, session => {
+      session.handle.map('fields').set('title', 'Early')
+    })
+    await settle(w.clock)
+    expect(await storage.load('note:1', 'body')).toHaveLength(1)
   })
 
   it('skips the empty step 2 of a document that the server does not have', async () => {

@@ -233,10 +233,16 @@ export class OptimisticLedger {
   /**
    * The server accepted the write `id`. `document` is the server state of the record, when the
    * server sent it. A new id in it maps the temporary id of the change to the server id.
+   * When this ledger has no pending change `id` (the write of another tab), `document`, or
+   * else `op`, applies as a server op. The server does not feed a write back to its sender.
    */
-  ack(id: string, document?: JsonApiDocument): void {
+  ack(id: string, document?: JsonApiDocument, op?: StoreOp): void {
     const change = this.#take(id)
-    if (!change) return
+    if (!change) {
+      if (document) this.receive({ op: 'upsert', document })
+      else if (op) this.receive(op)
+      return
+    }
     const keys = new Set(refsOf(change.op).map(keyOf))
     if (document) {
       this.#mapIds(change.op, document)

@@ -57,11 +57,32 @@ export default class Inbox extends Component<InboxSignature> {
     this.tab = value === 'all' ? 'all' : 'unread'
   }
 
-  markRead = (item: NotificationItem): void => void this.inbox.markRead(item.id)
-  archive = (item: NotificationItem): void => void this.inbox.archive(item.id)
+  markRead = (item: NotificationItem, event: Event): void => {
+    if (this.tab === 'unread') this.#keepFocus(event)
+    void this.inbox.markRead(item.id)
+  }
+
+  archive = (item: NotificationItem, event: Event): void => {
+    this.#keepFocus(event)
+    void this.inbox.archive(item.id)
+  }
   markAllRead = (): void => void this.inbox.markAllRead()
   loadMore = (): void => void this.inbox.loadMore()
   retry = (): void => void this.inbox.retry()
+
+  /**
+   * The row of the pressed button goes from the list. The focus goes first to the first button
+   * of the next row, or of the row before, or to the selected tab. Those stay in the page.
+   */
+  #keepFocus(event: Event): void {
+    const row = (event.currentTarget as HTMLElement).closest('li')
+    const section = row?.closest('section')
+    if (!row || !section) return
+    const next = row.nextElementSibling ?? row.previousElementSibling
+    const target =
+      next?.querySelector('button') ?? section.querySelector('[role="tab"][aria-selected="true"]')
+    if (target instanceof HTMLElement) target.focus()
+  }
 
   <template>
     <section

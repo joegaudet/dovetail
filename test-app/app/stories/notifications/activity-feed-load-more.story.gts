@@ -1,6 +1,6 @@
 // The notifications of the inbox as a feed. Older pages load when "Load older" becomes visible.
 import { ActivityFeed, notificationActivity } from '@dovetail-ts/notifications'
-import { NAMES, demo } from 'test-app/tests/notifications/demo'
+import { NAMES, demo } from './demo'
 import { SEED } from './seed'
 
 const { inbox } = demo({ seed: SEED, inbox: { pageSize: 2 } })

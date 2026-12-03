@@ -25,12 +25,9 @@ sink.
   pending writes and does not overwrite them.
 - A mark read or an archive sends the full notification with the changed time, because
   `parseMessage` checks each notification resource in full.
-- The server does not feed a write back to the connection that sent it. When the leader tab
-  sends the write of another tab, the leader gets only the ack, and its ledger has no pending
-  change with that id. So the inbox listens to the acks of the connection, and applies each
-  notification of an ack document as a server state. For a write of the leader itself, this
-  has no effect. Core has the same gap for all other record types: the leader tab does not
-  show a write that another tab made. A fix for all records belongs in `SyncClient`.
+- The server does not feed a write back to the connection that sent it. `SyncClient` applies
+  the ack of the write of another tab as a server op in the leader and in the other tabs
+  (ADR 0020). So the inbox does not listen to the acks itself.
 
 **The unread count.** The count is the unread items that are loaded, plus the unread items on
 the server that are not loaded (`meta.unread` of the last page, minus the loaded unread items).
@@ -40,7 +37,10 @@ notification that is older than the loaded pages is not added to the list. The i
 count from the server again.
 
 **Mark all as read** uses the HTTP endpoint. It shows at once and rolls back when the request
-fails. It does not queue offline, because the protocol has no message for it. `inbox.retry()` sends the
+fails. The protocol has no message for it. So offline (the connection is not online), the inbox
+queues a mark read for each loaded unread item, and sends the request when the connection opens
+again. The request covers the unread items that are not loaded. The wait for the request is in
+memory: after a reload, only the queued mark reads stay. `inbox.retry()` sends the
 request that failed last again (a page, the count or mark all as read).
 
 **Arguments, not a service.** Each component takes the inbox (and the toast bridge the client)
@@ -70,7 +70,9 @@ the view.
 ## Consequences
 
 The host builds the inbox before the `SyncClient`, and calls `inbox.connect(client)` after it.
-`@ember-joinery/test-support` is not a dependency, so `ToastBridgeHarness` reads the Joinery
-`Toaster` by its roles and does not extend a Joinery harness. `test-app` has no dependency on
-`@dovetail-ts/server`, so its notification demo imports the server source by a relative path
-until the maintainer adds the dependency.
+`@ember-joinery/test-support` 1.1.0 is on npm and has a `ToasterHarness`. That harness extends
+the Joinery `Harness` class (sync getters on `@ember/test-helpers`), not a Harnessed
+`ComponentHarness`. A Dovetail harness extends `DovetailHarness` and also runs on jsdom, so
+`ToastBridgeHarness` does not extend it. It reads the Joinery `Toaster` by its roles. The
+notification demo is in `test-app/app/stories/notifications/demo.ts` and runs on `inPageServer()` of
+`@dovetail-ts/server/browser` (ADR 0020).
