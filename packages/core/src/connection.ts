@@ -233,6 +233,7 @@ export class Connection implements ConnectionHost {
   #feeds = new Map<string, Set<(message: FeedMessage) => void>>()
   #joins = new Map<string, Set<() => void>>()
   #holds = new Map<string, number>()
+  #holderListeners = new Set<(room: string) => void>()
   #states = new Set<(state: ConnectionState) => void>()
   #nextId = 1
   #heartbeat: unknown
@@ -339,6 +340,7 @@ export class Connection implements ConnectionHost {
     const count = this.#holds.get(room) ?? 0
     this.#holds.set(room, count + 1)
     if (count === 0) this.join(room).catch(() => {})
+    this.#holdersChanged(room)
     let released = false
     return () => {
       if (released) return
@@ -346,11 +348,30 @@ export class Connection implements ConnectionHost {
       const left = (this.#holds.get(room) ?? 1) - 1
       if (left > 0) {
         this.#holds.set(room, left)
-        return
+      } else {
+        this.#holds.delete(room)
+        this.leave(room).catch(() => {})
       }
-      this.#holds.delete(room)
-      this.leave(room).catch(() => {})
+      this.#holdersChanged(room)
     }
+  }
+
+  /** The number of holders of `room` (`retain` calls that are not released). */
+  holders(room: string): number {
+    return this.#holds.get(room) ?? 0
+  }
+
+  /**
+   * Calls `listener` with the room after each change of its holders. A hold does not always
+   * send a message, so this is the only signal of the change. Returns a function that stops it.
+   */
+  onHoldersChange(listener: (room: string) => void): () => void {
+    this.#holderListeners.add(listener)
+    return () => this.#holderListeners.delete(listener)
+  }
+
+  #holdersChanged(room: string): void {
+    for (const listener of [...this.#holderListeners]) listener(room)
   }
 
   /**

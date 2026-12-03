@@ -13,9 +13,18 @@ export class InspectorHarness extends DovetailHarness {
     return this.elementBy(testId('dovetail-inspector-transition')).texts()
   }
 
-  /** Each room of the connection, with its feed cursor: `note:1 @ 3` (or `note:1`). */
+  /**
+   * Each room of the connection, with its feed cursor and its holders: `note:1 @ 3 (2 holders)`
+   * (or `note:1 (1 holder)`).
+   */
   async rooms(): Promise<string[]> {
     return this.elementBy(testId('dovetail-inspector-room')).texts()
+  }
+
+  /** The number of holders of each room (`Connection.holders`), in the order of `rooms()`. */
+  async holders(): Promise<number[]> {
+    const rooms = await this.elementBy(testId('dovetail-inspector-room')).all()
+    return Promise.all(rooms.map(async room => Number(await room.attribute('data-holders'))))
   }
 
   /** The number of writes in the queue. */

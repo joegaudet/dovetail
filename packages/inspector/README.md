@@ -38,8 +38,8 @@ it is destroyed. The history starts when the panel renders, and it keeps the las
 transitions.
 
 The connection does not list its presence rooms and its doc sessions, so give them as arguments.
-The connection also does not show the number of holders of a room. The panel shows each room with
-its last feed cursor.
+The panel shows each room with its last feed cursor and its number of holders
+(`Connection.holders`): `note:1 @ c3 (2 holders)`.
 
 ## The model
 
@@ -57,7 +57,7 @@ The connection is a Switchyard statechart. To see the live chart, use `<Switchya
 ## Tests
 
 `InspectorHarness` of `@dovetail-ts/test-support` reads the panel: `state()`, `history()`,
-`rooms()`, `queued()`, `deadLetters()`, `errors()`, `peers()` and `docs()`.
+`rooms()`, `holders()`, `queued()`, `deadLetters()`, `errors()`, `peers()` and `docs()`.
 
 ```ts
 const inspector = new InspectorHarness(ember())

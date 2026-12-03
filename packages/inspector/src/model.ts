@@ -5,10 +5,11 @@ import type { Connection, PresencePeer, PresenceState, SyncState } from '@doveta
 import { readConnection, transitionLog } from '@dovetail-ts/integrations/switchyard'
 import type { ConnectionSnapshot, ConnectionTransition } from '@dovetail-ts/integrations/switchyard'
 
-/** A room of the connection, with its last feed cursor. */
+/** A room of the connection, with its last feed cursor and its number of holders. */
 export interface InspectorRoom {
   room: string
   cursor: string | undefined
+  holders: number
 }
 
 /** The peers of one presence room. */
@@ -101,9 +102,20 @@ export class InspectorModel implements InspectorSnapshot {
   }
 
   #follow(connection: Connection, sources: InspectorSources): void {
+    // The cursor of a join comes after the `ack` listeners, so the model reads again on the join.
+    const followed = new Set<string>()
     const read = () => {
+      for (const room of connection.rooms) {
+        if (followed.has(room)) continue
+        followed.add(room)
+        this.#stops.push(connection.onJoin(room, read))
+      }
       this.connection = readConnection(connection)
-      this.rooms = connection.rooms.map(room => ({ room, cursor: connection.cursor(room) }))
+      this.rooms = connection.rooms.map(room => ({
+        room,
+        cursor: connection.cursor(room),
+        holders: connection.holders(room),
+      }))
     }
     read()
     const log = transitionLog(connection, {
@@ -117,6 +129,7 @@ export class InspectorModel implements InspectorSnapshot {
       // The rooms change with a join or a leave (an ack), and the cursors with a feed.
       connection.onMessage('ack', read),
       connection.onMessage('feed', read),
+      connection.onHoldersChange(read),
     )
   }
 

@@ -51,7 +51,12 @@ describe('InspectorModel', () => {
     const release = connection.retain('note:1')
     connection.connect()
     expect(model.connection?.state).toBe('connecting')
-    expect(model.rooms).toEqual([{ room: 'note:1', cursor: undefined }])
+    expect(model.rooms).toEqual([{ room: 'note:1', cursor: undefined, holders: 1 }])
+    // A second holder sends nothing on the wire, but the count changes.
+    const second = connection.retain('note:1')
+    expect(model.rooms).toEqual([{ room: 'note:1', cursor: undefined, holders: 2 }])
+    second()
+    expect(model.rooms).toEqual([{ room: 'note:1', cursor: undefined, holders: 1 }])
     connection.close()
     expect(model.history).toEqual([
       { event: 'connect', from: 'idle', to: 'connecting', at: 1 },

@@ -44,6 +44,8 @@ The members:
 - `retain(room)` joins a room and gives a release function. The connection leaves the room
   when the last holder releases it. Use it, not `join` and `leave`, when more than one part of
   an app uses a room.
+- `holders(room)` gives the number of holders of a room (the `retain` calls that are not
+  released). `onHoldersChange(listener)` runs with the room after each change.
 - `join(room, since?)` and `leave(room)`. After a reconnect, the connection joins each room
   again with the last feed cursor.
 - `write(id, room, op)` gives `{ status: 'ack' }` or `{ status: 'reject' }`.

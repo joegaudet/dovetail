@@ -38,8 +38,8 @@ export const online: InspectorSnapshot = {
     { event: 'opened', from: 'connecting', to: 'open', at: 120 },
   ],
   rooms: [
-    { room: 'note:1', cursor: '42' },
-    { room: 'board:1', cursor: undefined },
+    { room: 'note:1', cursor: '42', holders: 2 },
+    { room: 'board:1', cursor: undefined, holders: 1 },
   ],
   sync: sync(0),
   presence: [{ room: 'board:1', peers: [peer('Ben', 'online'), peer('Cy', 'away')] }],
