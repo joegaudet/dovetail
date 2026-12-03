@@ -540,6 +540,9 @@ importers:
       '@dovetail-ts/core':
         specifier: workspace:*
         version: link:../core
+      '@dovetail-ts/integrations':
+        specifier: workspace:*
+        version: link:../integrations
       '@ember-joinery/ember':
         specifier: ^1.0.1
         version: 1.0.1(@babel/core@7.29.16(supports-color@7.2.0))(@glimmer/component@2.2.1)(@glint/template@1.11.1)(@switchyard-ts/graph@0.5.0(@switchyard-ts/core@0.5.0(@real-enums/core@2.3.0)))(ember-resources@7.1.0(@glimmer/component@2.2.1)(@glint/template@1.11.1))(ember-source@7.3.1(@glimmer/component@2.2.1)(supports-color@7.2.0))(supports-color@7.2.0)
@@ -615,6 +618,9 @@ importers:
         version: link:../protocol
     devDependencies:
       '@benchdog-ts/client':
+        specifier: ^0.4.0
+        version: 0.4.0
+      '@benchdog-ts/core':
         specifier: ^0.4.0
         version: 0.4.0
       '@millwork-ts/core':
