@@ -49,6 +49,14 @@ module('Ember | <Dovetail::AvatarStack>', function (hooks) {
     w.destroy()
   })
 
+  test('hides the label on the screen without host CSS, and keeps it as the name', async function () {
+    const two = crowd('Ben')
+    await render(<template><AvatarStack @presence={{two}} /></template>)
+    const stack = new AvatarStackHarness(ember())
+    await stack.labels.should.deep.equal(['Ana (you), online', 'Ben, online'])
+    await stack.labelSizes.should.deep.equal(['1x1', '1x1'])
+  })
+
   test('shows an overflow count after the maximum', async function () {
     const many = crowd('Ben', 'Cy', 'Di', 'Ed', 'Flo')
     await render(<template><AvatarStack @presence={{many}} @max={{3}} /></template>)

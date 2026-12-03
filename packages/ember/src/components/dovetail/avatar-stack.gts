@@ -5,6 +5,7 @@ import type { PresenceSource } from '../../live.ts'
 import { initials, people } from '../../people.ts'
 import type { Person } from '../../people.ts'
 import { dotColor } from '../../-private/status-dot.gts'
+import { VISUALLY_HIDDEN } from '../../-private/visually-hidden.ts'
 
 export interface AvatarStackSignature {
   Args: {
@@ -63,7 +64,9 @@ export default class AvatarStack extends Component<AvatarStackSignature> {
             >
               {{! The name and the status are the text of the button, so the name that a
                   screen reader reads and the text are the same. }}
-              <span class='sr-only' data-test-dovetail-avatar-label>{{label person}}</span>
+              <span style={{VISUALLY_HIDDEN}} data-test-dovetail-avatar-label>{{label
+                  person
+                }}</span>
               <Avatar aria-hidden='true' as |a|>
                 {{#if person.avatarUrl}}
                   <a.Image @src={{person.avatarUrl}} alt='' />

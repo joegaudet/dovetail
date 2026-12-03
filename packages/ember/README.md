@@ -120,6 +120,8 @@ Import a component from `@dovetail-ts/ember`, or use its classic name
 - The status components are live regions (`role="status"`). The typing indicator stays in the
   page when it is empty, so a screen reader reads each change.
 - Each avatar is a button: the name shows in a tooltip on hover and on keyboard focus.
+- The components hide their screen reader text (the avatar labels, the count of
+  `DeadLetters`) with an inline style. The host needs no `.sr-only` class and no addon CSS.
 
 ### The editor
 
