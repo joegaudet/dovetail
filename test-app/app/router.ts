@@ -6,4 +6,7 @@ export default class Router extends EmberRouter {
   rootURL = config.rootURL
 }
 
-Router.map(function () {})
+Router.map(function () {
+  // The live demo of the marketing page (M9). The site loads it in an iframe at demo/#/demo.
+  this.route('demo')
+})
