@@ -10,12 +10,13 @@ import type {
 import { FakeClock, FakeHub, NetworkSwitch } from '../../test-support/src/index.ts'
 
 /**
- * Runs the promise jobs and the due timers of the fake clock until nothing more happens. The
+ * Runs the promise jobs, the IndexedDB requests and the due timers of the fake clock until nothing more happens. The
  * FakeHub opens with promises, and the clock runs its timers only on `tick`.
  */
 export async function settle(clock: FakeClock, ms = 0): Promise<void> {
-  for (let i = 0; i < 50; i++) {
-    await new Promise<void>(resolve => queueMicrotask(resolve))
+  for (let i = 0; i < 30; i++) {
+    // A real macrotask: the fake IndexedDB answers in one.
+    await new Promise<void>(resolve => setImmediate(resolve))
     clock.tick(0)
   }
   if (ms > 0) {

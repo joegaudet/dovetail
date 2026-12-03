@@ -1,0 +1,317 @@
+// The sync client: the optimistic ledger, the offline queue and the connection together
+// (ADR 0004, ADR 0005). Each tab has one. The leader tab (Web Locks) drains the queue, and
+// tells the other tabs about each answer over a BroadcastChannel.
+import type { JsonApiDocument, JsonApiError, StoreOp } from '@dovetail-ts/protocol'
+import { backoffDelay } from './backoff'
+import type { BackoffOptions, Timers } from './backoff'
+import { NetworkError, ProtocolError } from './connection'
+import type { Connection } from './connection'
+import type { DeadLetter } from './db'
+import { OptimisticLedger, tempIdMapping } from './ledger'
+import type { LedgerError, StoreSink } from './ledger'
+import type { WriteQueue } from './queue'
+import { browserChannel, browserLocks } from './tabs'
+import type { ChannelLike, LockManagerLike } from './tabs'
+
+export interface SyncClientOptions {
+  connection: Connection
+  /** Where the records go: `storeSink(store)` of `@dovetail-ts/warp-drive`. */
+  sink: StoreSink
+  /** The write queue: `new WriteQueue(await openDovetailDB())`. */
+  queue: WriteQueue
+  /** The Web Locks that choose the leader tab. The default is `navigator.locks`. */
+  locks?: LockManagerLike
+  /** The channel to the other tabs. The default is a BroadcastChannel named `dovetail`. */
+  channel?: ChannelLike
+  /** The name of the leader lock. The default is `dovetail-queue`. */
+  lockName?: string
+  /** The timers of the retry backoff. The default is the global scope. */
+  clock?: Timers
+  random?: () => number
+  backoff?: BackoffOptions
+}
+
+/** The state that the UI shows. It does not depend on a framework: wrap it to make it reactive. */
+export interface SyncState {
+  /** The state of the connection: `idle`, `connecting`, `open`, `reconnecting`, `offline` or `closed`. */
+  connection: string
+  /** True when the device is online. */
+  online: boolean
+  /** True when this tab drains the queue. */
+  leader: boolean
+  /** The number of writes in the queue, of all tabs. */
+  queued: number
+  /** The writes that the server rejected. The UI can retry or discard each one. */
+  deadLetters: DeadLetter[]
+  /** The rejected local changes of this tab, which rolled back. */
+  errors: readonly LedgerError[]
+}
+
+/** The messages between tabs. */
+type TabMessage =
+  | { type: 'changed' }
+  | { type: 'ack'; id: string; document?: JsonApiDocument }
+  | { type: 'reject'; id: string; status: number; errors: JsonApiError[] }
+  | { type: 'discarded'; ids: string[] }
+
+/**
+ * Sends local writes through the optimistic ledger and the offline queue, and puts the store
+ * feed of the subscribed rooms in the store.
+ */
+export class SyncClient {
+  readonly ledger: OptimisticLedger
+  readonly connection: Connection
+  #state: SyncState
+  readonly #options: SyncClientOptions
+  readonly #queue: WriteQueue
+  readonly #channel: ChannelLike | undefined
+  readonly #clock: Timers
+  #listeners = new Set<(state: SyncState) => void>()
+  #stops: (() => void)[] = []
+  #leader = false
+  #stopped = false
+  #release: (() => void) | undefined
+  #draining: Promise<void> | undefined
+  #again = false
+  #wake: (() => void) | undefined
+
+  constructor(options: SyncClientOptions) {
+    this.#options = options
+    this.connection = options.connection
+    this.#queue = options.queue
+    this.#channel = 'channel' in options ? options.channel : browserChannel('dovetail')
+    this.#clock = options.clock ?? globalThis
+    this.ledger = new OptimisticLedger(options.sink)
+    this.#state = {
+      connection: this.connection.state.value,
+      online: this.connection.isOnline,
+      leader: false,
+      queued: 0,
+      deadLetters: [],
+      errors: [],
+    }
+  }
+
+  /** The current state. */
+  get state(): SyncState {
+    return this.#state
+  }
+
+  /** Calls `listener` after each change of the state. Returns a function that stops it. */
+  onChange(listener: (state: SyncState) => void): () => void {
+    this.#listeners.add(listener)
+    return () => this.#listeners.delete(listener)
+  }
+
+  /**
+   * Applies the queued writes of an earlier page again, and asks for the leader lock. Call it
+   * once, before the first write.
+   */
+  async start(): Promise<void> {
+    for (const write of await this.#queue.writes()) this.ledger.apply(write.id, write.op)
+    this.#channel?.addEventListener('message', event =>
+      this.#onTabMessage(event.data as TabMessage),
+    )
+    this.#stops.push(
+      this.connection.onStateChange(() => {
+        void this.#refresh()
+        this.#drain()
+      }),
+      this.ledger.onChange(() => void this.#refresh()),
+    )
+    const locks = this.#options.locks ?? browserLocks()
+    void locks.request(
+      this.#options.lockName ?? 'dovetail-queue',
+      () =>
+        new Promise<void>(release => {
+          if (this.#stopped) return release()
+          this.#leader = true
+          this.#release = release
+          void this.#refresh()
+          this.#drain()
+        }),
+    )
+    await this.#refresh()
+  }
+
+  /** Stops this tab: it gives the leader lock to another tab, and stops the listeners. */
+  stop(): void {
+    this.#stopped = true
+    this.#leader = false
+    this.#release?.()
+    this.#wake?.()
+    for (const stop of this.#stops.splice(0)) stop()
+    this.#channel?.close()
+    // shortcut: a send in flight ends on its own; stop() does not wait, because a join can wait
+    // for a reconnect that never comes. Wait for it if a host closes the database after stop().
+  }
+
+  /**
+   * Applies `op` at once, and puts it in the queue for `room`. Resolves with the id of the
+   * write when the queue has it.
+   */
+  async write(room: string, op: StoreOp): Promise<string> {
+    const id = globalThis.crypto.randomUUID()
+    this.ledger.apply(id, op)
+    await this.#queue.add({ id, room, op })
+    await this.#changed()
+    return id
+  }
+
+  /** Joins `room` and puts its store feed in the store. Returns a function that leaves it. */
+  subscribe(room: string): () => void {
+    const stop = this.connection.onFeed(room, message => {
+      for (const op of message.ops) this.ledger.receive(op)
+    })
+    this.connection.join(room).catch(() => {})
+    return () => {
+      stop()
+      void this.connection.leave(room)
+    }
+  }
+
+  /** Sends a dead letter again. Its change applies again at once. */
+  async retry(id: string): Promise<void> {
+    const write = await this.#queue.retry(id)
+    if (!write) return
+    this.ledger.dismiss(id)
+    this.ledger.apply(id, write.op)
+    await this.#changed()
+  }
+
+  /** Removes a dead letter, and the queued writes that depend on it. Their changes roll back. */
+  async discard(id: string): Promise<void> {
+    const ids = await this.#queue.discard(id)
+    this.#discarded(ids)
+    this.#post({ type: 'discarded', ids })
+    await this.#changed()
+  }
+
+  #discarded(ids: string[]): void {
+    for (const id of ids) {
+      this.ledger.discard(id)
+      this.ledger.dismiss(id)
+    }
+  }
+
+  /** The queue changed: tell the other tabs, update the state, and drain. */
+  async #changed(): Promise<void> {
+    this.#post({ type: 'changed' })
+    this.#drain()
+    await this.#refresh()
+  }
+
+  #post(message: TabMessage): void {
+    this.#channel?.postMessage(message)
+  }
+
+  #onTabMessage(message: TabMessage): void {
+    if (this.#stopped) return
+    switch (message.type) {
+      case 'ack':
+        this.ledger.ack(message.id, message.document)
+        break
+      case 'reject':
+        this.ledger.reject(message.id, message.status, message.errors)
+        break
+      case 'discarded':
+        this.#discarded(message.ids)
+        break
+      case 'changed':
+        this.#drain()
+        break
+    }
+    void this.#refresh()
+  }
+
+  async #refresh(): Promise<void> {
+    if (this.#stopped) return
+    const [writes, deadLetters] = await Promise.all([
+      this.#queue.writes(),
+      this.#queue.deadLetters(),
+    ])
+    this.#state = {
+      connection: this.connection.state.value,
+      online: this.connection.isOnline,
+      leader: this.#leader,
+      queued: writes.length,
+      deadLetters,
+      errors: [...this.ledger.errors],
+    }
+    for (const listener of [...this.#listeners]) listener(this.#state)
+  }
+
+  #drain(): void {
+    if (!this.#leader || this.#stopped) return
+    if (this.#draining) {
+      this.#again = true
+      return
+    }
+    this.#draining = this.#loop().finally(() => {
+      this.#draining = undefined
+      if (this.#again) {
+        this.#again = false
+        this.#drain()
+      }
+    })
+  }
+
+  /** Sends the ready writes one by one, in order, while this tab leads and the connection is open. */
+  async #loop(): Promise<void> {
+    while (this.#leader && !this.#stopped && this.connection.isOpen) {
+      const write = await this.#queue.next()
+      if (!write) return
+      try {
+        await this.connection.join(write.room)
+        const result = await this.connection.write(write.id, write.room, write.op)
+        if (result.status === 'ack') {
+          const document = result.ack.document
+          await this.#queue.remove(write.id)
+          const mapping = document ? tempIdMapping(write.op, document) : undefined
+          if (mapping) await this.#queue.remap(new Map([mapping]))
+          this.ledger.ack(write.id, document)
+          this.#post({ type: 'ack', id: write.id, ...(document ? { document } : {}) })
+        } else {
+          const { status, errors } = result.reject
+          await this.#rejected(write.id, status, errors)
+        }
+      } catch (error) {
+        if (error instanceof ProtocolError) {
+          await this.#rejected(write.id, 403, [
+            { status: '403', code: error.code, detail: error.message },
+          ])
+        } else if (error instanceof NetworkError) {
+          await this.#queue.attempted(write.id)
+          // A closed connection drains again when it opens. An open one waits for the backoff.
+          if (!this.connection.isOpen) return
+          await this.#sleep(
+            backoffDelay(write.attempts, this.#options.backoff, this.#options.random),
+          )
+          continue
+        } else {
+          throw error
+        }
+      }
+      this.#post({ type: 'changed' })
+      await this.#refresh()
+    }
+  }
+
+  async #rejected(id: string, status: number, errors: JsonApiError[]): Promise<void> {
+    await this.#queue.deadLetter(id, status, errors)
+    this.ledger.reject(id, status, errors)
+    this.#post({ type: 'reject', id, status, errors })
+  }
+
+  #sleep(ms: number): Promise<void> {
+    return new Promise(resolve => {
+      const timer = this.#clock.setTimeout(done, ms)
+      const clock = this.#clock
+      function done() {
+        clock.clearTimeout(timer)
+        resolve()
+      }
+      this.#wake = done
+    })
+  }
+}

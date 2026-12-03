@@ -32,7 +32,8 @@ interface Change {
   op: StoreOp
 }
 
-const keyOf = (ref: ResourceIdentifier) => `${ref.type}:${ref.id}`
+/** The key of a record: `type:id`. */
+export const keyOf = (ref: ResourceIdentifier) => `${ref.type}:${ref.id}`
 
 /** The resources of a document: the primary data and the included resources. */
 function resourcesOf(document: JsonApiDocument): Resource[] {
@@ -41,8 +42,37 @@ function resourcesOf(document: JsonApiDocument): Resource[] {
 }
 
 /** The records that an op changes. */
-function refsOf(op: StoreOp): ResourceIdentifier[] {
+export function refsOf(op: StoreOp): ResourceIdentifier[] {
   return op.op === 'delete' ? [op.ref] : resourcesOf(op.document)
+}
+
+/** The records that an op changes or points to with a relationship. */
+export function referencesOf(op: StoreOp): ResourceIdentifier[] {
+  if (op.op === 'delete') return [op.ref]
+  return resourcesOf(op.document).flatMap(resource => [
+    resource,
+    ...Object.values(resource.relationships ?? {}).flatMap(rel =>
+      Array.isArray(rel.data) ? rel.data : rel.data ? [rel.data] : [],
+    ),
+  ])
+}
+
+/**
+ * The temporary id that an ack gives a server id: `[type:temporaryId, serverId]`. It is there
+ * when the write is the upsert of one resource, and the ack document has one resource of the
+ * same type with another id.
+ */
+export function tempIdMapping(
+  op: StoreOp,
+  document: JsonApiDocument,
+): [string, string] | undefined {
+  if (op.op !== 'upsert' || Array.isArray(op.document.data) || Array.isArray(document.data)) {
+    return undefined
+  }
+  const local = op.document.data
+  const server = document.data
+  if (!local || !server || local.type !== server.type || local.id === server.id) return undefined
+  return [keyOf(local), server.id]
 }
 
 /** `patch` on top of `base`: the attributes and the relationships merge, field by field. */
@@ -214,6 +244,15 @@ export class OptimisticLedger {
     this.#changed()
   }
 
+  /** Drops the pending write `id` with no error, for example a discarded write. It rolls back. */
+  discard(id: string): void {
+    const change = this.#take(id)
+    if (!change) return
+    for (const ref of refsOf(change.op)) this.#render(keyOf(ref))
+    this.#collect()
+    this.#changed()
+  }
+
   /** Removes the error of the write `id` from the list. */
   dismiss(id: string): void {
     const before = this.#errors.length
@@ -228,16 +267,16 @@ export class OptimisticLedger {
 
   /** Maps the temporary id of a create to the id that the server gave in its ack. */
   #mapIds(op: StoreOp, document: JsonApiDocument): void {
-    if (op.op !== 'upsert' || Array.isArray(op.document.data) || Array.isArray(document.data)) {
-      return
-    }
-    const local = op.document.data
-    const server = document.data
-    if (!local || !server || local.type !== server.type || local.id === server.id) return
-    const temporary = keyOf(local)
-    this.#ids.set(temporary, server.id)
+    const mapping = tempIdMapping(op, document)
+    if (!mapping) return
+    const [temporary, serverId] = mapping
+    this.#ids.set(temporary, serverId)
     this.#base.delete(temporary)
-    this.#sink.apply({ op: 'delete', ref: { type: local.type, id: local.id } })
+    const split = temporary.indexOf(':')
+    this.#sink.apply({
+      op: 'delete',
+      ref: { type: temporary.slice(0, split), id: temporary.slice(split + 1) },
+    })
     for (const change of this.#pending) change.op = remapOp(change.op, this.#ids)
   }
 

@@ -358,6 +358,8 @@ export class Connection implements ConnectionHost {
         if (this.machine.can.dropped) this.machine.dropped()
       })
       const welcome = new Promise<void>((resolve, reject) => (this.#welcome = { resolve, reject }))
+      // A teardown can reject it before the await below. The await still sees the rejection.
+      welcome.catch(() => {})
       await transport.open()
       if (signal.aborted) return
       transport.send({
