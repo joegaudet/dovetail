@@ -1,2 +1,8 @@
-/** The name of this package. The real exports come in a later milestone. */
-export const PACKAGE_NAME = '@dovetail-ts/ember'
+export { default as DovetailService } from './services/dovetail.ts'
+export type { DocOptions, DovetailConfig, PresenceTimings } from './services/dovetail.ts'
+export { LiveDoc, LivePresence } from './live.ts'
+export type { PresenceSource } from './live.ts'
+export { connectionLabel, connectionStatus } from './status.ts'
+export type { ConnectionStatus } from './status.ts'
+export { default as ConnectionBadge } from './components/dovetail/connection-badge.gts'
+export type { ConnectionBadgeSignature } from './components/dovetail/connection-badge.gts'

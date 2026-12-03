@@ -6,7 +6,15 @@ const addon = new Addon({ srcDir: 'src', destDir: 'dist' })
 export default {
   output: addon.output(),
   plugins: [
-    addon.publicEntrypoints(['index.js']),
+    addon.publicEntrypoints([
+      'index.js',
+      'editor.js',
+      'components/**/*.js',
+      'services/**/*.js',
+      'helpers/**/*.js',
+    ]),
+    // `<Dovetail::AvatarStack>`, the `dovetail` service and the helpers resolve in the host app.
+    addon.appReexports(['components/**/*.js', 'services/**/*.js', 'helpers/**/*.js']),
     addon.dependencies(),
     babel({ extensions: ['.js', '.gjs', '.ts', '.gts'], babelHelpers: 'bundled' }),
     addon.gjs(),

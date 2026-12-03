@@ -412,9 +412,18 @@ importers:
       '@dovetail-ts/core':
         specifier: workspace:*
         version: link:../core
+      '@dovetail-ts/crdt':
+        specifier: workspace:*
+        version: link:../crdt
+      '@dovetail-ts/crdt-yjs':
+        specifier: workspace:*
+        version: link:../crdt-yjs
       '@dovetail-ts/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@dovetail-ts/tiptap':
+        specifier: workspace:*
+        version: link:../tiptap
       '@dovetail-ts/warp-drive':
         specifier: workspace:*
         version: link:../warp-drive
@@ -464,6 +473,24 @@ importers:
       '@rollup/plugin-babel':
         specifier: ^7.1.0
         version: 7.2.0(@babel/core@7.29.16(supports-color@7.2.0))(rollup@4.69.3)(supports-color@7.2.0)
+      '@tiptap/core':
+        specifier: ^3.35.1
+        version: 3.35.1(@tiptap/pm@3.35.1)
+      '@tiptap/extension-collaboration':
+        specifier: ^3.35.1
+        version: 3.35.1(@tiptap/core@3.35.1(@tiptap/pm@3.35.1))(@tiptap/pm@3.35.1)(@tiptap/y-tiptap@3.3.1(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.0)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33)
+      '@tiptap/extension-collaboration-caret':
+        specifier: ^3.35.1
+        version: 3.35.1(@tiptap/core@3.35.1(@tiptap/pm@3.35.1))(@tiptap/pm@3.35.1)(@tiptap/y-tiptap@3.3.1(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.0)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))
+      '@tiptap/pm':
+        specifier: ^3.35.1
+        version: 3.35.1
+      '@tiptap/starter-kit':
+        specifier: ^3.35.1
+        version: 3.35.1
+      '@tiptap/y-tiptap':
+        specifier: ^3.3.1
+        version: 3.3.1(prosemirror-model@1.25.13)(prosemirror-state@1.4.4)(prosemirror-view@1.44.0)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       babel-plugin-ember-template-compilation:
         specifier: ^4.0.1
         version: 4.0.2
@@ -476,6 +503,9 @@ importers:
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
+      yjs:
+        specifier: ^13.6.33
+        version: 13.6.33
 
   packages/hocuspocus:
     dependencies:
