@@ -1,0 +1,150 @@
+# Node server
+
+`@dovetail-ts/server` is the Node server of Dovetail: rooms, relay, presence, the store feed,
+notifications and the auth hooks. It is on Hono and `ws`. It passes the conformance suite over
+WebSocket and SSE.
+
+## Start a server
+
+```ts
+import { createDovetailServer, listen } from '@dovetail-ts/server'
+
+const server = createDovetailServer({
+  authenticate: async token => users.findByToken(token), // { id } or null
+  authorize: async (user, room, action) => canAccess(user, room, action), // 'join' | 'write'
+  handleWrite: async ({ user, room, op }) => {
+    const document = await save(user, op)
+    return document
+      ? { ok: true, document }
+      : { ok: false, status: 422, errors: [{ title: 'Invalid' }] }
+  },
+})
+const { url, close } = await listen(server, { port: 3000, path: '/dovetail' })
+```
+
+`listen(server, { port, hostname, path })` serves the routes on Node with `ws`, and gives
+`{ port, url, close() }`.
+
+## The hooks
+
+`createDovetailServer(options)` gives a `DovetailServer`. Its options are the hooks and the
+stores:
+
+| Option             | Default           | What it does                                                             |
+| ------------------ | ----------------- | ------------------------------------------------------------------------ |
+| `authenticate`     | none (user null)  | `(token) => user \| null`. Null refuses the `hello`.                     |
+| `authorize`        | allow             | `(user, room, action) => boolean`, for each join and each write.         |
+| `handleWrite`      | ack, feed the op  | `({ user, session, room, op }) => WriteResult`.                          |
+| `docs`             | memory            | A `DocPersistence`: the doc updates of each document, as base64.         |
+| `mergeUpdates`     | none              | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2.    |
+| `notifications`    | memory            | A `NotificationStore`.                                                   |
+| `limits`           | protocol defaults | The limits of `parseMessage`, `maxRooms` (100) and `feedHistory` (1000). |
+| `awarenessTimeout` | 30000 ms          | The time after which an awareness state with no update goes.             |
+| `clock`            | the system clock  | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                 |
+| `onError`          | none              | Gets each exception of a hook. The client gets a safe `internal` error.  |
+
+Each hook can return a promise. The type parameter of `createDovetailServer<User>` is the type of
+your user: `authenticate` gives it, and the other hooks get it.
+
+### handleWrite
+
+`handleWrite` gives a `WriteResult`:
+
+- `{ ok: true }`: the server acks the write, and feeds the op to the other members of the room.
+- `{ ok: true, document }`: the server acks the write with the document, and feeds the document.
+  The writer rebases its local changes on it.
+- `{ ok: false, status, errors }`: the server rejects the write with a 4xx status and JSON:API
+  errors. The client rolls the change back, and the write goes to the dead letters.
+
+## Push changes from your code
+
+| Method                    | What it does                                                                                                         |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `accept(transport)`       | Serves one connection: a `ServerTransport` (a `TextSocket`, or the server end of a `FakeHub`).                       |
+| `publish(room, document)` | Sends a JSON:API document to the store feed of a room. Gives the cursor.                                             |
+| `remove(room, ref)`       | Sends the delete of one record. Gives the cursor.                                                                    |
+| `notify(userId, payload)` | Makes, stores and sends a notification. `payload`: `verb`, `actor`, `target`, and an optional `id` and `attributes`. |
+| `markRead(userId, id)`    | Sets `readAt`, and feeds the change to the per-user room.                                                            |
+| `archive(userId, id)`     | Sets `archivedAt`, and feeds the change.                                                                             |
+| `markAllRead(userId)`     | Marks each unread notification as read. Gives the count.                                                             |
+| `authenticate(token)`     | The user of a token, with the hook. Null on a refusal or an error.                                                   |
+| `notifications`           | The `NotificationStore`.                                                                                             |
+| `close()`                 | Closes each connection.                                                                                              |
+
+```ts
+server.publish('note:1', { data: { type: 'note', id: '1', attributes: { title: 'Plan' } } })
+server.remove('note:1', { type: 'note', id: '2' })
+await server.notify('u2', {
+  verb: 'commented',
+  actor: { type: 'user', id: 'u1' },
+  target: { type: 'note', id: '1' },
+})
+```
+
+Call `publish` when a record changes outside Dovetail, for example in a job or in another API.
+
+## Persistence
+
+The default stores keep their data in memory. The data goes when the process stops. For a real
+app, give your own stores:
+
+- `DocPersistence`: `append(room, doc, update)` and `load(room, doc)`. The updates are base64
+  strings, in the order of `append`. The server does not read them.
+- `NotificationStore`: `add`, `get`, `list`, `update`, `markAllRead` and `unreadCount`, for each
+  user.
+
+The server answers a `doc-sync` step 1 with one step 2 for each stored update, in order. With
+`mergeUpdates` (for example `Y.mergeUpdates` for Yjs), it sends one merged update.
+
+## The HTTP routes
+
+`dovetailRoutes(server)` gives a Hono app. Mount it in your own Hono app to add your own routes:
+
+| Route                          | What it does                                                                          |
+| ------------------------------ | ------------------------------------------------------------------------------------- |
+| `GET /ws`                      | The WebSocket endpoint. It needs the `ws` server of `listen` or of your `serve` call. |
+| `GET /sse`                     | The SSE stream. Its first event is `open` with `{ connection }`.                      |
+| `POST /sse/:connection`        | One client frame. The answer is 202. The body limit is `maxMessageBytes`.             |
+| `GET /notifications`           | A page of the notifications of the user of `Authorization: Bearer <token>`.           |
+| `POST /notifications/read-all` | Marks each unread notification as read. The answer is `{ meta: { updated } }`.        |
+
+```ts
+import { serve } from '@hono/node-server'
+import { Hono } from 'hono'
+import { WebSocketServer } from 'ws'
+import { dovetailRoutes } from '@dovetail-ts/server'
+
+const app = new Hono().route('/dovetail', dovetailRoutes(server))
+serve({
+  fetch: app.fetch,
+  port: 3000,
+  websocket: {
+    server: new WebSocketServer({ noServer: true, maxPayload: server.limits.maxMessageBytes }),
+  },
+})
+```
+
+The routes set no CORS headers. Serve the app and the server from one origin, or use a proxy.
+
+## The server rules
+
+- The server handles the messages of one connection one at a time, in order.
+- A join gets its `ack` first, with the cursor of the room. When the join has `since`, the feed
+  after that cursor comes next. The server sends no presence state at a join.
+- A relay (`doc-update`, `awareness`, the feed of a write) does not go back to its sender.
+- After a `leave`, a disconnect or an awareness timeout, the other members get `awareness` with
+  `state: null`, when that client sent an awareness state.
+- A user can join only the own per-user room. A write of a notification to that room changes only
+  `readAt`, `seenAt` and `archivedAt`.
+
+## In a browser
+
+`@dovetail-ts/server/browser` has no Node HTTP code and no `ws`. It exports
+`createDovetailServer`, `DovetailServer`, the memory stores, and `inPageServer(options)`: a server
+core and the client transports of the same page. Demos and stories run a full server with it.
+Read [Test support](../testing/test-support.md).
+
+## PartyKit
+
+A PartyServer connection has `send(text)` and `close(code, reason)`, so a `TextSocket` can wrap
+it, and `server.accept` serves it. The README of `@dovetail-ts/partykit` shows the party.

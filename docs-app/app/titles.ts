@@ -1,20 +1,16 @@
 /** Words the sidebar spells in capitals. */
 const ACRONYMS: Record<string, string> = {
-  api: 'API',
-  cli: 'CLI',
+  crdt: 'CRDT',
 }
 
 /** Names with a spelling of their own. */
 const NAMES: Record<string, string> = {
-  next: 'Next.js',
-  nestjs: 'NestJS',
-  openfeature: 'OpenFeature',
+  'co-edit': 'Co-Edit',
 }
 
 /**
- * A page or section's name in the sidebar, in title case, as in the sibling guides:
- * `browser-client` → "Browser Client", `next` → "Next.js". A section's `index` page is its
- * "Overview".
+ * A page or section's name in the sidebar, in title case: `store-feed` → "Store Feed",
+ * `crdt-engines` → "CRDT Engines". A section's `index` page is its "Overview".
  */
 export function title(name: string): string {
   const bare = name.replace(/\.(g[jt]s\.)?md$/, '')

@@ -2,17 +2,21 @@ import { module, test } from 'qunit'
 import { title } from 'docs-app/titles'
 
 module('Unit | title', function () {
-  test('names read in title case, as in the sibling guides', function (assert) {
+  test('names read in title case', function (assert) {
     assert.strictEqual(title('getting-started'), 'Getting Started')
-    assert.strictEqual(title('browser-client'), 'Browser Client')
-    assert.strictEqual(title('audit-log.md'), 'Audit Log')
+    assert.strictEqual(title('store-feed.md'), 'Store Feed')
+    assert.strictEqual(title('auth-hooks.md'), 'Auth Hooks')
   })
 
   test('some names keep their own spelling', function (assert) {
-    assert.strictEqual(title('next.md'), 'Next.js')
-    assert.strictEqual(title('nestjs'), 'NestJS')
-    assert.strictEqual(title('openfeature'), 'OpenFeature')
-    assert.strictEqual(title('admin-api'), 'Admin API')
+    assert.strictEqual(title('crdt-engines.md'), 'CRDT Engines')
+    assert.strictEqual(title('co-edit.md'), 'Co-Edit')
+    assert.strictEqual(title('node-server.md'), 'Node Server')
+  })
+
+  test('the Benchdog names are gone', function (assert) {
+    assert.strictEqual(title('next.md'), 'Next')
+    assert.strictEqual(title('openfeature'), 'Openfeature')
   })
 
   test("a section's index page is its overview", function (assert) {
