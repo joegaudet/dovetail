@@ -75,6 +75,8 @@ The shared contracts that M0 made:
   (`await h.badge.state.should.equal('offline')`). They do not use `assert.*`, `expect(...)` or
   raw DOM queries. Unit tests of plain logic use Vitest `expect`.
 - Each component has Jig stories in `test-app/app/stories/<package>/`.
+- The live demo of the marketing page (M9) is a route of `test-app`. `pnpm demo:build` builds
+  it with `DOVETAIL_DEMO=1` into `docs/site/demo/`, and `pnpm site:build` runs it.
 - Components use Joinery components and tokens.
 - `protocol` has no runtime dependency, and imports nothing from Ember.
 - Commit on each gate pass. Stage explicit paths. Do not push.

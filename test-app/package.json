@@ -13,13 +13,15 @@
     "start": "vite",
     "typecheck": "ember-tsc --noEmit",
     "test": "NODE_ENV=development vite build --mode development && testem ci --port 0",
-    "build:jig": "JIG_BUILD=1 vite build"
+    "build:jig": "JIG_BUILD=1 vite build",
+    "build:demo": "DOVETAIL_DEMO=1 vite build --outDir ../docs/site/demo --emptyOutDir"
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
     "@babel/plugin-transform-runtime": "^7.29.7",
     "@babel/plugin-transform-typescript": "^7.29.7",
     "@babel/runtime": "^7.29.7",
+    "@benchdog-ts/client": "^0.4.0",
     "@dovetail-ts/core": "workspace:*",
     "@dovetail-ts/crdt": "workspace:*",
     "@dovetail-ts/crdt-automerge": "workspace:*",
@@ -64,8 +66,19 @@
     "@jig-ts/ember": "0.2.0",
     "@jig-ts/test": "0.2.0",
     "@jig-ts/vite": "0.2.0",
+    "@millwork-ts/core": "^1.0.0",
+    "@millwork-ts/warp-drive": "^1.0.0",
     "@rollup/plugin-babel": "^7.1.0",
+    "@switchyard-ts/core": "0.5.0",
+    "@switchyard-ts/ember": "0.5.0",
+    "@switchyard-ts/graph": "0.5.0",
+    "@tiptap/core": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
     "@types/qunit": "^2.19.14",
+    "@warp-drive/core": "^5.9.1",
+    "@warp-drive/json-api": "^5.9.1",
+    "@warp-drive/legacy": "^5.9.1",
     "axe-core": "^4.14.0",
     "babel-plugin-ember-template-compilation": "^4.0.1",
     "decorator-transforms": "^2.4.0",
@@ -76,11 +89,13 @@
     "ember-modifier": "^4.3.0",
     "ember-qunit": "^9.2.0",
     "ember-resolver": "^13.2.0",
+    "ember-resources": "^7.1.0",
     "ember-source": "~7.3.0",
     "qunit": "^2.26.0",
     "qunit-dom": "^3.6.0",
     "testem": "^3.21.0",
     "typescript": "~6.0.3",
-    "vite": "^8.3.4"
+    "vite": "^8.3.4",
+    "yjs": "^13.6.33"
   }
 }

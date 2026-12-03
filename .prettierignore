@@ -11,6 +11,7 @@ docs-app/dist/
 docs/site/guide/
 docs/site/stories/
 docs/site/joinery/
+docs/site/demo/
 docs/site/404.html
 # The gems have their own formatter (rubocop).
 ruby/

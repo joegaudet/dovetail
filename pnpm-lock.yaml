@@ -101,27 +101,72 @@ importers:
       '@babel/runtime':
         specifier: ^7.29.15
         version: 7.29.16
+      '@benchdog-ts/client':
+        specifier: ^0.4.0
+        version: 0.4.0
       '@dovetail-ts/core':
         specifier: workspace:*
         version: link:../packages/core
+      '@dovetail-ts/crdt':
+        specifier: workspace:*
+        version: link:../packages/crdt
+      '@dovetail-ts/crdt-automerge':
+        specifier: workspace:*
+        version: link:../packages/crdt-automerge
+      '@dovetail-ts/crdt-loro':
+        specifier: workspace:*
+        version: link:../packages/crdt-loro
       '@dovetail-ts/crdt-yjs':
         specifier: workspace:*
         version: link:../packages/crdt-yjs
       '@dovetail-ts/ember':
         specifier: workspace:*
         version: link:../packages/ember
+      '@dovetail-ts/hocuspocus':
+        specifier: workspace:*
+        version: link:../packages/hocuspocus
+      '@dovetail-ts/inspector':
+        specifier: workspace:*
+        version: link:../packages/inspector
+      '@dovetail-ts/integrations':
+        specifier: workspace:*
+        version: link:../packages/integrations
+      '@dovetail-ts/liveblocks':
+        specifier: workspace:*
+        version: link:../packages/liveblocks
+      '@dovetail-ts/neon':
+        specifier: workspace:*
+        version: link:../packages/neon
       '@dovetail-ts/notifications':
         specifier: workspace:*
         version: link:../packages/notifications
+      '@dovetail-ts/partykit':
+        specifier: workspace:*
+        version: link:../packages/partykit
       '@dovetail-ts/protocol':
         specifier: workspace:*
         version: link:../packages/protocol
+      '@dovetail-ts/supabase':
+        specifier: workspace:*
+        version: link:../packages/supabase
       '@dovetail-ts/test-support':
         specifier: workspace:*
         version: link:../packages/test-support
       '@dovetail-ts/tiptap':
         specifier: workspace:*
         version: link:../packages/tiptap
+      '@dovetail-ts/transport-cable':
+        specifier: workspace:*
+        version: link:../packages/transport-cable
+      '@dovetail-ts/transport-sse':
+        specifier: workspace:*
+        version: link:../packages/transport-sse
+      '@dovetail-ts/transport-ws':
+        specifier: workspace:*
+        version: link:../packages/transport-ws
+      '@dovetail-ts/warp-drive':
+        specifier: workspace:*
+        version: link:../packages/warp-drive
       '@ember-joinery/ember':
         specifier: ^1.0.1
         version: 1.0.1(@babel/core@7.29.16(supports-color@7.2.0))(@glimmer/component@2.2.1)(@glint/template@1.11.1)(@switchyard-ts/graph@0.5.0(@switchyard-ts/core@0.5.0(@real-enums/core@2.3.0)))(ember-resources@7.1.0(@glimmer/component@2.2.1)(@glint/template@1.11.1))(ember-source@7.3.1(@glimmer/component@2.2.1)(supports-color@7.2.0))(supports-color@7.2.0)
@@ -182,15 +227,48 @@ importers:
       '@harnessed-ts/should':
         specifier: ^0.10.0
         version: 0.10.0(@babel/core@7.29.16(supports-color@7.2.0))(@babel/plugin-proposal-decorators@7.29.7(@babel/core@7.29.16(supports-color@7.2.0))(supports-color@7.2.0))(@babel/plugin-transform-class-static-block@7.29.14(@babel/core@7.29.16(supports-color@7.2.0))(supports-color@7.2.0))(@babel/plugin-transform-typescript@7.29.16(@babel/core@7.29.16(supports-color@7.2.0))(supports-color@7.2.0))(esbuild@0.27.7)(typescript@6.0.3)
+      '@millwork-ts/core':
+        specifier: ^1.0.0
+        version: 1.0.0
+      '@millwork-ts/warp-drive':
+        specifier: ^1.0.0
+        version: 1.0.0(@millwork-ts/core@1.0.0)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))
       '@rollup/plugin-babel':
         specifier: ^7.1.0
         version: 7.2.0(@babel/core@7.29.16(supports-color@7.2.0))(rollup@4.69.3)(supports-color@7.2.0)
       '@shikijs/rehype':
         specifier: ^3.20.0
         version: 3.23.0
+      '@switchyard-ts/core':
+        specifier: 0.5.0
+        version: 0.5.0(@real-enums/core@2.3.0)
+      '@switchyard-ts/ember':
+        specifier: 0.5.0
+        version: 0.5.0(@babel/core@7.29.16(supports-color@7.2.0))(@switchyard-ts/core@0.5.0(@real-enums/core@2.3.0))(@switchyard-ts/graph@0.5.0(@switchyard-ts/core@0.5.0(@real-enums/core@2.3.0)))(ember-resources@7.1.0(@glimmer/component@2.2.1)(@glint/template@1.11.1))(ember-source@7.3.1(@glimmer/component@2.2.1)(supports-color@7.2.0))
+      '@switchyard-ts/graph':
+        specifier: 0.5.0
+        version: 0.5.0(@switchyard-ts/core@0.5.0(@real-enums/core@2.3.0))
+      '@tiptap/core':
+        specifier: ^3.35.1
+        version: 3.35.1(@tiptap/pm@3.35.1)
+      '@tiptap/pm':
+        specifier: ^3.35.1
+        version: 3.35.1
+      '@tiptap/starter-kit':
+        specifier: ^3.35.1
+        version: 3.35.1
       '@types/qunit':
         specifier: ^2.19.14
         version: 2.19.14
+      '@warp-drive/core':
+        specifier: ^5.9.1
+        version: 5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0)
+      '@warp-drive/json-api':
+        specifier: ^5.9.1
+        version: 5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))(supports-color@7.2.0)
+      '@warp-drive/legacy':
+        specifier: ^5.9.1
+        version: 5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))(@warp-drive/utilities@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))(supports-color@7.2.0))(supports-color@7.2.0)
       axe-core:
         specifier: ^4.14.0
         version: 4.14.1
@@ -221,6 +299,9 @@ importers:
       ember-resolver:
         specifier: ^13.2.0
         version: 13.2.0
+      ember-resources:
+        specifier: ^7.1.0
+        version: 7.1.0(@glimmer/component@2.2.1)(@glint/template@1.11.1)
       ember-source:
         specifier: ~7.3.1
         version: 7.3.1(@glimmer/component@2.2.1)(supports-color@7.2.0)
@@ -245,6 +326,9 @@ importers:
       vite:
         specifier: ^8.3.8
         version: 8.4.1(@types/node@26.6.11)(esbuild@0.27.7)(terser@5.51.4)(yaml@2.9.1)
+      yjs:
+        specifier: ^13.6.33
+        version: 13.6.33
 
   packages/conformance:
     dependencies:
@@ -429,9 +513,15 @@ importers:
       '@switchyard-ts/ember':
         specifier: 0.5.0
         version: 0.5.0(@babel/core@7.29.16(supports-color@7.2.0))(@switchyard-ts/core@0.5.0(@real-enums/core@2.3.0))(@switchyard-ts/graph@0.5.0(@switchyard-ts/core@0.5.0(@real-enums/core@2.3.0)))(ember-resources@7.1.0(@glimmer/component@2.2.1)(@glint/template@1.11.1))(ember-source@7.3.1(@glimmer/component@2.2.1)(supports-color@7.2.0))
+      '@switchyard-ts/graph':
+        specifier: 0.5.0
+        version: 0.5.0(@switchyard-ts/core@0.5.0(@real-enums/core@2.3.0))
       decorator-transforms:
         specifier: ^2.4.0
         version: 2.4.0(@babel/core@7.29.16(supports-color@7.2.0))
+      ember-resources:
+        specifier: ^7.1.0
+        version: 7.1.0(@glimmer/component@2.2.1)(@glint/template@1.11.1)
     devDependencies:
       '@babel/core':
         specifier: ^7.29.7
@@ -812,6 +902,9 @@ importers:
       '@babel/runtime':
         specifier: ^7.29.7
         version: 7.29.16
+      '@benchdog-ts/client':
+        specifier: ^0.4.0
+        version: 0.4.0
       '@dovetail-ts/core':
         specifier: workspace:*
         version: link:../packages/core
@@ -944,12 +1037,45 @@ importers:
       '@jig-ts/vite':
         specifier: 0.2.0
         version: 0.2.0(vite@8.4.1(@types/node@26.6.11)(esbuild@0.27.7)(terser@5.51.4)(yaml@2.9.1))
+      '@millwork-ts/core':
+        specifier: ^1.0.0
+        version: 1.0.0
+      '@millwork-ts/warp-drive':
+        specifier: ^1.0.0
+        version: 1.0.0(@millwork-ts/core@1.0.0)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))
       '@rollup/plugin-babel':
         specifier: ^7.1.0
         version: 7.2.0(@babel/core@7.29.16(supports-color@7.2.0))(rollup@4.69.3)(supports-color@7.2.0)
+      '@switchyard-ts/core':
+        specifier: 0.5.0
+        version: 0.5.0(@real-enums/core@2.3.0)
+      '@switchyard-ts/ember':
+        specifier: 0.5.0
+        version: 0.5.0(@babel/core@7.29.16(supports-color@7.2.0))(@switchyard-ts/core@0.5.0(@real-enums/core@2.3.0))(@switchyard-ts/graph@0.5.0(@switchyard-ts/core@0.5.0(@real-enums/core@2.3.0)))(ember-resources@7.1.0(@glimmer/component@2.2.1)(@glint/template@1.11.1))(ember-source@7.3.1(@glimmer/component@2.2.1)(supports-color@7.2.0))
+      '@switchyard-ts/graph':
+        specifier: 0.5.0
+        version: 0.5.0(@switchyard-ts/core@0.5.0(@real-enums/core@2.3.0))
+      '@tiptap/core':
+        specifier: ^3.35.1
+        version: 3.35.1(@tiptap/pm@3.35.1)
+      '@tiptap/pm':
+        specifier: ^3.35.1
+        version: 3.35.1
+      '@tiptap/starter-kit':
+        specifier: ^3.35.1
+        version: 3.35.1
       '@types/qunit':
         specifier: ^2.19.14
         version: 2.19.14
+      '@warp-drive/core':
+        specifier: ^5.9.1
+        version: 5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0)
+      '@warp-drive/json-api':
+        specifier: ^5.9.1
+        version: 5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))(supports-color@7.2.0)
+      '@warp-drive/legacy':
+        specifier: ^5.9.1
+        version: 5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))(@warp-drive/utilities@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))(supports-color@7.2.0))(supports-color@7.2.0)
       axe-core:
         specifier: ^4.14.0
         version: 4.14.1
@@ -980,6 +1106,9 @@ importers:
       ember-resolver:
         specifier: ^13.2.0
         version: 13.2.0
+      ember-resources:
+        specifier: ^7.1.0
+        version: 7.1.0(@glimmer/component@2.2.1)(@glint/template@1.11.1)
       ember-source:
         specifier: ~7.3.0
         version: 7.3.1(@glimmer/component@2.2.1)(supports-color@7.2.0)
@@ -998,6 +1127,9 @@ importers:
       vite:
         specifier: ^8.3.4
         version: 8.4.1(@types/node@26.6.11)(esbuild@0.27.7)(terser@5.51.4)(yaml@2.9.1)
+      yjs:
+        specifier: ^13.6.33
+        version: 13.6.33
 
 packages:
 
@@ -3486,6 +3618,22 @@ packages:
   '@warp-drive/core@5.9.1':
     resolution: {integrity: sha512-7HJ6G4+mmTjya8+qOh31KDWQ2uELuwcOtRGDVE7qTzhOzDiFpAMbK87LlK+5I+tw++NqKfriA1X3DbquCoxMVQ==}
 
+  '@warp-drive/json-api@5.9.1':
+    resolution: {integrity: sha512-pzAs7rtYHg4idgONBjdPIf4HMJHMxTqn4WMHUkUQbCB4lOsNyvlDLKFSXTuclP6odqfGJVgkqlr4CLDK0Nbdww==}
+    peerDependencies:
+      '@warp-drive/core': 5.9.1
+
+  '@warp-drive/legacy@5.9.1':
+    resolution: {integrity: sha512-OtQuzBFsMt54Es+xsoWIxgEM6+NN0VW1Ta5/WYcxJ9hpAJIq80L6+Ras02jxAUtDukuEA5OON83dsMhh8FEJYg==}
+    peerDependencies:
+      '@warp-drive/core': 5.9.1
+      '@warp-drive/utilities': 5.9.1
+
+  '@warp-drive/utilities@5.9.1':
+    resolution: {integrity: sha512-3ECkyc3K6pdfzxBrMUDHHT6zAoS0eTL7mNy9F5FYqL0cfsQI0YR+gV0lvJFLK4zPaxm1OVwGoMohFPGrMHiUaA==}
+    peerDependencies:
+      '@warp-drive/core': 5.9.1
+
   '@xmldom/xmldom@0.9.12':
     resolution: {integrity: sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A==}
     engines: {node: '>=14.6'}
@@ -4051,6 +4199,10 @@ packages:
   clone@2.1.2:
     resolution: {integrity: sha512-3Pe/CF1Nn94hyhIYpjtiLhdCoEoz0DqQ+988E9gmeEdQZlojxnOb74wctFyuwWQHzqyf9X7C7MG8juUpqBJT8w==}
     engines: {node: '>=0.8'}
+
+  code-error-fragment@0.0.230:
+    resolution: {integrity: sha512-cadkfKp6932H8UkhzE/gcUqhRMNf8jHzkAN7+5Myabswaghu4xABTgPHDCjW+dBAJxj/SpkTYokpzDqY4pCzQw==}
+    engines: {node: '>= 4'}
 
   codemirror-lang-glimdown@2.0.5:
     resolution: {integrity: sha512-+85Sopy2iRAPt0sUcEWtDPztFsNWkYvoOhm1mzaqvnRh3muoHBHrlSqc/DCqIl4+yM1tFJ+CiTIEI1ntjnLBxw==}
@@ -5108,6 +5260,10 @@ packages:
   function-bind@1.1.2:
     resolution: {integrity: sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA==}
 
+  fuse.js@7.5.0:
+    resolution: {integrity: sha512-sQtrEfA+ez/3G0cCZecF70oqpCRttCexYUG4mUrtWL49ULUzUyxokt5kyqwtKzj1270RaKih+hcP3qLcumccow==}
+    engines: {node: '>=10'}
+
   gensync@1.0.0-beta.2:
     resolution: {integrity: sha512-3hN7NaskYvMDLQY55gnW3NQ+mesEAepTqlg+VEbj7zzqEMBVNhzcGYYeqFo/TlYz6eQiFcp1HcsCZO+nGgS8zg==}
     engines: {node: '>=6.9.0'}
@@ -5211,6 +5367,9 @@ packages:
 
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
+
+  grapheme-splitter@1.0.4:
+    resolution: {integrity: sha512-bzh50DW9kTPM00T8y4o8vQg89Di9oLJVLW/KaOGIXJWP/iqCN6WKYkbNOF04vFLJhwcpYUh9ydh/+5vpOqV4YQ==}
 
   growly@1.3.0:
     resolution: {integrity: sha512-+xGQY0YyAWCnqy7Cd++hc2JqMYzlm0dG30Jd0beaA64sROr8C4nt8Yc9V5Ro3avlSUDTN0ulqP/VBKi1/lLygw==}
@@ -5634,6 +5793,10 @@ packages:
   json-stable-stringify@1.3.0:
     resolution: {integrity: sha512-qtYiSSFlwot9XHtF9bD9c7rwKjr+RecWT//ZnPvSmEjpV5mmPOCN4j8UjY5hbjNkOwZ/jQv3J6R1/pL7RwgMsg==}
     engines: {node: '>= 0.4'}
+
+  json-to-ast@2.1.0:
+    resolution: {integrity: sha512-W9Lq347r8tA1DfMvAGn9QNcgYm4Wm7Yc+k8e6vezpMnRT+NHbtlxgNBXRVjXe9YM6eTn6+p/MKOlV/aABJcSnQ==}
+    engines: {node: '>= 4'}
 
   json5@2.2.3:
     resolution: {integrity: sha512-XmOWe7eyHYH14cLdVPoyg+GOH3rYX++KpzrylJwSW98t3Nk+U8XOl8FWKOgwtzdb8lXGf6zYwDUzeHMWfxasyg==}
@@ -10920,6 +11083,36 @@ snapshots:
       - '@glint/template'
       - supports-color
 
+  '@warp-drive/json-api@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))(supports-color@7.2.0)':
+    dependencies:
+      '@embroider/macros': 1.21.4(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0)
+      '@warp-drive/core': 5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0)
+      fuse.js: 7.5.0
+      json-to-ast: 2.1.0
+    transitivePeerDependencies:
+      - '@babel/core'
+      - '@glint/template'
+      - supports-color
+
+  '@warp-drive/legacy@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))(@warp-drive/utilities@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))(supports-color@7.2.0))(supports-color@7.2.0)':
+    dependencies:
+      '@embroider/macros': 1.21.4(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0)
+      '@warp-drive/core': 5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0)
+      '@warp-drive/utilities': 5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))(supports-color@7.2.0)
+    transitivePeerDependencies:
+      - '@babel/core'
+      - '@glint/template'
+      - supports-color
+
+  '@warp-drive/utilities@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))(supports-color@7.2.0)':
+    dependencies:
+      '@embroider/macros': 1.21.4(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0)
+      '@warp-drive/core': 5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0)
+    transitivePeerDependencies:
+      - '@babel/core'
+      - '@glint/template'
+      - supports-color
+
   '@xmldom/xmldom@0.9.12': {}
 
   abbrev@1.1.1: {}
@@ -11644,6 +11837,8 @@ snapshots:
   clone@1.0.4: {}
 
   clone@2.1.2: {}
+
+  code-error-fragment@0.0.230: {}
 
   codemirror-lang-glimdown@2.0.5(@codemirror/autocomplete@6.20.4)(@codemirror/lang-css@6.3.1)(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.2):
     dependencies:
@@ -12966,6 +13161,8 @@ snapshots:
 
   function-bind@1.1.2: {}
 
+  fuse.js@7.5.0: {}
+
   gensync@1.0.0-beta.2: {}
 
   get-caller-file@2.0.5: {}
@@ -13087,6 +13284,8 @@ snapshots:
   gopd@1.2.0: {}
 
   graceful-fs@4.2.12: {}
+
+  grapheme-splitter@1.0.4: {}
 
   growly@1.3.0: {}
 
@@ -13582,6 +13781,11 @@ snapshots:
       isarray: 2.0.5
       jsonify: 0.0.1
       object-keys: 1.1.1
+
+  json-to-ast@2.1.0:
+    dependencies:
+      code-error-fragment: 0.0.230
+      grapheme-splitter: 1.0.4
 
   json5@2.2.3: {}
 

@@ -7,6 +7,8 @@
 //
 // Each step must pass. The script stops at the first step that fails and prints a summary.
 import { spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 export const STEPS = [
   ['format', 'pnpm format:check'],
@@ -58,4 +60,4 @@ function main() {
   process.exit(failed ? 1 : 0)
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main()
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()

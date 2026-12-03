@@ -20,6 +20,8 @@ test-app/dist-jig/
 docs/site/stories/
 # Copied in by `pnpm site:css`.
 docs/site/joinery/
+# Built by `pnpm demo:build`: the live demo of the marketing page.
+docs/site/demo/
 
 # Ruby
 ruby/*/.bundle/

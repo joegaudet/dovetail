@@ -15,7 +15,7 @@ import { gzipSync } from 'node:zlib'
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
 
 /** The folders that the Pages build writes into docs/site. They are not in git. */
-export const BUILT = ['guide/', 'stories/', 'joinery/']
+export const BUILT = ['guide/', 'stories/', 'joinery/', 'demo/']
 
 /** The values of an attribute, without code blocks, whose text can look like markup. */
 export const attributes = (text, name) =>

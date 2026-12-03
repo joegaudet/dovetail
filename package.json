@@ -26,9 +26,10 @@
     "guide:build": "pnpm --filter docs-app build",
     "stories:build": "pnpm --filter test-app build:jig",
     "site:css": "node scripts/site-css.mjs",
-    "site:build": "pnpm site:css && pnpm stories:build && rm -rf docs/site/stories && cp -R test-app/dist-jig docs/site/stories",
+    "site:build": "pnpm site:css && pnpm demo:build && pnpm stories:build && rm -rf docs/site/stories && cp -R test-app/dist-jig docs/site/stories",
     "site:check": "node scripts/site-links.mjs",
-    "site:serve": "node scripts/site-links.mjs --serve"
+    "site:serve": "node scripts/site-links.mjs --serve",
+    "demo:build": "pnpm --filter test-app build:demo"
   },
   "devDependencies": {
     "@babel/core": "^7.29.16",

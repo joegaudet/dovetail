@@ -4,6 +4,8 @@ import { babel } from '@rollup/plugin-babel'
 import { jig } from '@jig-ts/vite'
 
 export default defineConfig({
+  // The demo of the marketing page (`pnpm demo:build`) is served from joegaudet.com/dovetail/demo/.
+  base: process.env.DOVETAIL_DEMO ? '/dovetail/demo/' : '/',
   plugins: [
     // The stories page: `pnpm start` serves it at /jig/, `pnpm build:jig` builds it to dist-jig.
     jig(),

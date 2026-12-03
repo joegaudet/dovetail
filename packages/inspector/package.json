@@ -52,7 +52,9 @@
     "@embroider/addon-shim": "^1.10.3",
     "@switchyard-ts/core": "0.5.0",
     "@switchyard-ts/ember": "0.5.0",
-    "decorator-transforms": "^2.4.0"
+    "@switchyard-ts/graph": "0.5.0",
+    "decorator-transforms": "^2.4.0",
+    "ember-resources": "^7.1.0"
   },
   "peerDependencies": {
     "@glimmer/component": ">= 2.0.0",
