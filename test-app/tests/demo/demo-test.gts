@@ -23,6 +23,9 @@ import { a11yAuditChecked } from '../helpers/a11y-audit-checked.ts'
 
 let runs = 0
 
+// The test page has its own <main>, so the route audit reads the demo, not the whole document.
+const DEMO = '#ember-testing .demo'
+
 /** The harnesses of one pane: each one finds its component only in that pane. */
 function pane(name: 'ana' | 'ben') {
   const scope = [testId(`demo-pane-${name}`)]
@@ -109,6 +112,24 @@ module('Demo | the two panes of the marketing page', function (hooks) {
     ])
   })
 
+  test('a second demo with the same database prefix connects, as in a second tab', async function () {
+    const first = demo!
+    // The first demo holds its databases open, as a first tab does.
+    await first.ready
+    const second = createDemo({ dbPrefix: first.dbPrefix })
+    try {
+      await render(<template><TwoPanes @demo={{second}} /></template>)
+      await pane('ana').badge.state.should.equal('online')
+      await pane('ben').badge.state.should.equal('online')
+      first.ben.setOnline(false)
+      await first.ben.comment('Still queues')
+      await render(<template><TwoPanes @demo={{first}} /></template>)
+      await pane('ben').badge.queued.should.equal(1)
+    } finally {
+      await second.destroy()
+    }
+  })
+
   test('passes axe in the light and the dark theme', async function () {
     const { ana } = await start()
     await ana.badge.state.should.equal('online')
@@ -133,6 +154,33 @@ module('Demo | the demo route', function (hooks) {
     await pane('ana').badge.state.should.equal('online')
     await pane('ben').badge.state.should.equal('online')
     // Leave the route, so that it stops the demo and deletes its databases.
+    await visit('/')
+  })
+
+  test('the route passes axe in the light and the dark theme, with each state on screen', async function () {
+    await visit('/demo')
+    const ana = pane('ana')
+    const ben = pane('ben')
+    await ben.badge.state.should.equal('online')
+    const model = (this.owner.lookup('route:demo') as { currentModel: Demo }).currentModel
+    await model.ana.comment('Can you check the intro?')
+    await ben.inbox.unread.should.equal('1')
+    model.ben.setOnline(false)
+    await ben.badge.state.should.equal('offline')
+    await model.ben.comment('Later today')
+    await ben.badge.text.should.equal('Offline · 1 queued')
+    await ben.sync.text.should.equal('Offline: 1 change waits')
+    await ana.badge.state.should.equal('online')
+    await a11yAuditChecked(DEMO)
+    const root = document.documentElement
+    const dark = root.classList.contains('dark')
+    root.classList.toggle('dark', !dark)
+    try {
+      await transitionsDone()
+      await a11yAuditChecked(DEMO)
+    } finally {
+      root.classList.toggle('dark', dark)
+    }
     await visit('/')
   })
 })

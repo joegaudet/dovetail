@@ -154,7 +154,6 @@ export class DemoPane {
   }
 
   async #start(dbName: string): Promise<SyncClient> {
-    await deleteDatabase(dbName)
     const db = await openDovetailDB(dbName)
     this.#db = db
     const client = new SyncClient({
@@ -249,6 +248,8 @@ export interface Demo {
   ana: DemoPane
   ben: DemoPane
   server: DovetailServer
+  /** The prefix of the IndexedDB names of the panes. */
+  dbPrefix: string
   /** Resolves when both panes are connected. */
   ready: Promise<unknown>
   destroy(): Promise<void>
@@ -276,12 +277,17 @@ export function createDemo({ dbPrefix = 'dovetail-demo' }: DemoOptions = {}): De
       return { ok: true }
     },
   })
-  const ana = new DemoPane(ANA, page.server, page.connect, `${dbPrefix}-ana`)
-  const ben = new DemoPane(BEN, page.server, page.connect, `${dbPrefix}-ben`)
+  // A new name for each demo: a second tab cannot open (or delete) the databases of the first.
+  // shortcut: a tab that closes before `destroy()` leaves its two small databases behind; clean
+  // up old `dovetail-demo-*` databases at start if that becomes a problem.
+  const id = globalThis.crypto.randomUUID()
+  const ana = new DemoPane(ANA, page.server, page.connect, `${dbPrefix}-${id}-ana`)
+  const ben = new DemoPane(BEN, page.server, page.connect, `${dbPrefix}-${id}-ben`)
   return {
     ana,
     ben,
     server: page.server,
+    dbPrefix,
     ready: Promise.all([ana.ready, ben.ready]),
     async destroy() {
       await Promise.all([ana.destroy(), ben.destroy()])
