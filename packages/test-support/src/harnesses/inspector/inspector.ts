@@ -32,12 +32,12 @@ export class InspectorHarness extends DovetailHarness {
     return Number(await this.self.attribute('data-queued'))
   }
 
-  /** Each dead letter: `Save note 1: The title is empty`. */
+  /** Each dead letter: `upsert note 1 (422): The title is empty`. */
   async deadLetters(): Promise<string[]> {
     return this.elementBy(testId('dovetail-inspector-dead-letter')).texts()
   }
 
-  /** Each ledger error: `w1 422: No`. */
+  /** Each ledger error: `upsert note 1 (422): The title is empty`. */
   async errors(): Promise<string[]> {
     return this.elementBy(testId('dovetail-inspector-error')).texts()
   }
