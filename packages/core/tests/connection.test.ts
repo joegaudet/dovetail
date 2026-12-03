@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { SUPPORTED_VERSIONS } from '@dovetail-ts/protocol'
-import type { FeedMessage } from '@dovetail-ts/protocol'
+import type { FeedMessage, StoreOp } from '@dovetail-ts/protocol'
 import { Connection, ConnectionState, NetworkError } from '../src/index.ts'
 import type { ConnectionOptions } from '../src/index.ts'
 import { FakeServer, settle } from './helpers.ts'
@@ -348,5 +348,83 @@ describe('Connection writes', () => {
     server.push({ type: 'error', ref: 'w1', code: 'rate-limited', message: 'slow down' })
     await settle(clock)
     expect(await caught).toBeInstanceOf(NetworkError)
+  })
+})
+
+describe('Connection timeouts and heartbeat', () => {
+  const op: StoreOp = { op: 'delete', ref: { type: 'note', id: '1' } }
+
+  it('fails a write with a NetworkError when no answer comes in the ack timeout', async () => {
+    const { clock, connection } = setup({ onWrite: () => 'none' }, { ackTimeout: 5000 })
+    connection.connect()
+    await settle(clock)
+    const caught = connection.write('w1', 'note:1', op).catch((error: unknown) => error)
+    await settle(clock, 4999)
+    let done = false
+    void caught.then(() => (done = true))
+    await settle(clock)
+    expect(done).toBe(false)
+    await settle(clock, 1)
+    expect(await caught).toBeInstanceOf(NetworkError)
+    expect(connection.state).toBe(ConnectionState.Open)
+  })
+
+  it('does not let the timer of a first send fail a resend with the same id', async () => {
+    let answer: 'none' | 'ack' = 'none'
+    const { clock, connection } = setup(
+      { onWrite: () => (answer === 'none' ? 'none' : { ack: true }) },
+      { ackTimeout: 5000 },
+    )
+    connection.connect()
+    await settle(clock)
+    const first = connection.write('w1', 'note:1', op).catch((error: unknown) => error)
+    await settle(clock, 5000)
+    expect(await first).toBeInstanceOf(NetworkError)
+    answer = 'ack'
+    const second = connection.write('w1', 'note:1', op)
+    await settle(clock)
+    await expect(second).resolves.toEqual({ status: 'ack', ack: { type: 'ack', ref: 'w1' } })
+  })
+
+  it('resolves ping when the pong comes', async () => {
+    const { server, clock, connection } = setup()
+    connection.connect()
+    await settle(clock)
+    const pong = connection.ping()
+    await settle(clock)
+    await expect(pong).resolves.toBeUndefined()
+    expect(server.sent('ping')).toHaveLength(1)
+  })
+
+  it('sends a ping after each heartbeat interval while open', async () => {
+    const { server, clock, connection } = setup({}, { heartbeatInterval: 10_000 })
+    connection.connect()
+    await settle(clock)
+    expect(server.sent('ping')).toHaveLength(0)
+    await settle(clock, 10_000)
+    expect(server.sent('ping')).toHaveLength(1)
+    await settle(clock, 10_000)
+    expect(server.sent('ping')).toHaveLength(2)
+    expect(connection.state).toBe(ConnectionState.Open)
+  })
+
+  it('goes to Reconnecting when a heartbeat gets no pong in the ack timeout', async () => {
+    const { server, clock, connection } = setup({}, { heartbeatInterval: 10_000, ackTimeout: 2000 })
+    connection.connect()
+    await settle(clock)
+    server.options.ignorePing = true
+    await settle(clock, 10_000)
+    expect(connection.state).toBe(ConnectionState.Open)
+    await settle(clock, 2000)
+    expect(connection.state).toBe(ConnectionState.Reconnecting)
+  })
+
+  it('stops the heartbeat when the connection closes', async () => {
+    const { server, clock, connection } = setup({}, { heartbeatInterval: 10_000 })
+    connection.connect()
+    await settle(clock)
+    connection.close()
+    await settle(clock, 30_000)
+    expect(server.sent('ping')).toHaveLength(0)
   })
 })
