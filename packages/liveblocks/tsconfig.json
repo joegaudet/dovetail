@@ -14,6 +14,9 @@
     },
     {
       "path": "../crdt"
+    },
+    {
+      "path": "../crdt-yjs"
     }
   ]
 }

@@ -45,6 +45,8 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
+    "@dovetail-ts/crdt-loro": "workspace:*",
+    "@dovetail-ts/crdt-yjs": "workspace:*",
     "tsup": "^8.5.1"
   },
   "publishConfig": {
