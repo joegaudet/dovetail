@@ -60,12 +60,13 @@ export function world(options: WorldOptions = {}) {
       owner: Owner,
       user: PresenceUser = ana,
       presence: PresenceTimings = {},
+      storeSink: StoreSink = sink,
     ): Promise<DovetailService> {
       const dovetail = owner.lookup('service:dovetail') as DovetailService
       await dovetail.configure({
         transport: () => hub.connect(),
         user,
-        sink,
+        sink: storeSink,
         dbName,
         connection: { network: clientNetwork },
         sync: { locks: LOCAL_LOCKS, channel: undefined },

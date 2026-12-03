@@ -5,6 +5,7 @@ import { ember } from '@harnessed-ts/ember'
 import { Editor } from '@dovetail-ts/ember/editor'
 import { EditorHarness } from '@dovetail-ts/test-support'
 import { ana, ben, setupRetries, world } from './world.ts'
+import { LiveRoom, ana as storyAna, ben as storyBen } from 'test-app/stories/ember/fixtures'
 
 module('Ember | <Dovetail::Editor>', function (hooks) {
   setupRenderingTest(hooks)
@@ -30,5 +31,27 @@ module('Ember | <Dovetail::Editor>', function (hooks) {
     await anas.content.should.contain('Hello from Ben')
     await anas.carets.should.deep.equal(['Ben'])
     w.destroy()
+  })
+})
+
+module('Ember | the editor story room', function (hooks) {
+  setupRenderingTest(hooks)
+  setupRetries(hooks)
+
+  test('syncs two editors over the in-page transport of the stories', async function () {
+    const live = new LiveRoom()
+    const first = live.doc('note:1')
+    const second = live.doc('note:1')
+    await render(
+      <template>
+        <Editor @doc={{first}} @user={{storyAna}} @label="First" />
+        <Editor @doc={{second}} @user={{storyBen}} @label="Second" />
+      </template>,
+    )
+    await new EditorHarness(ember()).first().type('Hello from Ana')
+    const other = new EditorHarness(ember()).nth(1)
+    await other.content.should.contain('Hello from Ana')
+    await other.carets.should.deep.equal(['Ana Lima'])
+    live.destroy()
   })
 })
