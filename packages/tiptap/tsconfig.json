@@ -13,6 +13,12 @@
       "path": "../crdt"
     },
     {
+      "path": "../crdt-automerge"
+    },
+    {
+      "path": "../crdt-loro"
+    },
+    {
       "path": "../crdt-yjs"
     }
   ]

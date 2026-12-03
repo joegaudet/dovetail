@@ -102,13 +102,13 @@ Yjs is the reference engine and has all features. Loro and Automerge get each fe
 their ProseMirror binding supports it. M6 verifies each cell against the current docs with
 context7. The guide shows the final matrix. We do not promise parity.
 
-| Feature         | Yjs (`y-prosemirror`)      | Loro (`loro-prosemirror`)     | Automerge (`@automerge/prosemirror`) |
-| --------------- | -------------------------- | ----------------------------- | ------------------------------------ |
-| Tiptap binding  | Yes                        | Verify in M6                  | Verify in M6                         |
-| Remote cursors  | Yes                        | Verify in M6                  | Verify in M6                         |
-| Per-user undo   | Yes (`UndoManager` origin) | Verify in M6                  | Verify in M6                         |
-| Version history | Yes (snapshots)            | Verify in M6 (native history) | Verify in M6 (native history)        |
-| Comment anchors | Yes (relative positions)   | Verify in M6 (cursors)        | Verify in M6 (marks or cursors)      |
+| Feature         | Yjs (`y-prosemirror`)      | Loro (`loro-prosemirror`)                              | Automerge (`@automerge/prosemirror`)                                         |
+| --------------- | -------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Tiptap binding  | Yes                        | Yes (`loroBinding`, `@dovetail-ts/tiptap/loro`)        | No: `@automerge/prosemirror` 0.2 makes its own schema, not the Tiptap schema |
+| Remote cursors  | Yes                        | Yes (the caret plugin of `loro-prosemirror`)           | No: no Tiptap binding                                                        |
+| Per-user undo   | Yes (`UndoManager` origin) | Yes (Loro `UndoManager`: local changes, not by origin) | No: Automerge has no undo manager                                            |
+| Version history | Yes (snapshots)            | Yes (native: frontiers, `forkAt`, diff)                | Yes (native: heads, `view`), engine API only                                 |
+| Comment anchors | Yes (relative positions)   | Yes (Loro cursors)                                     | Yes (Automerge cursors), engine API only                                     |
 
 Tiptap's own comments and history extensions are paid cloud features. Dovetail builds its
 own versions on the `DocEngine` interface, so they work with every engine that supports them.

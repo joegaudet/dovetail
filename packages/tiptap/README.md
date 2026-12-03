@@ -11,7 +11,8 @@ Part of [Dovetail](https://joegaudet.com/dovetail/). Not released yet.
 import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
-import { createDovetail, yjsBinding } from '@dovetail-ts/tiptap'
+import { createDovetail } from '@dovetail-ts/tiptap'
+import { yjsBinding } from '@dovetail-ts/tiptap/yjs'
 
 const handle = yjsEngine().create()
 const dovetail = createDovetail({
@@ -86,6 +87,27 @@ feature:
 
 ## Bindings
 
-A binding (`EditorBinding`) connects the editor to the documents of one engine. `yjsBinding`
-uses the Tiptap extensions `@tiptap/extension-collaboration` and
-`@tiptap/extension-collaboration-caret`, on `@tiptap/y-tiptap`.
+A binding (`EditorBinding`) connects the editor to the documents of one engine. Each binding
+has its own entry, so an app installs only the libraries of its engine:
+
+| Entry                      | Binding       | Install these peer dependencies                                                                                                |
+| -------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `@dovetail-ts/tiptap/yjs`  | `yjsBinding`  | `@dovetail-ts/crdt-yjs`, `yjs`, `@tiptap/y-tiptap`, `@tiptap/extension-collaboration`, `@tiptap/extension-collaboration-caret` |
+| `@dovetail-ts/tiptap/loro` | `loroBinding` | `@dovetail-ts/crdt-loro`, `loro-crdt`, `loro-prosemirror`                                                                      |
+
+The main entry `@dovetail-ts/tiptap` has no engine code. It needs only `@tiptap/core` and
+`@tiptap/pm`. The engine libraries are optional peer dependencies.
+
+- `yjsBinding` uses the Tiptap extensions `@tiptap/extension-collaboration` and
+  `@tiptap/extension-collaboration-caret`, on `@tiptap/y-tiptap`.
+- `loroBinding` uses the sync, undo and caret plugins of `loro-prosemirror`. Its carets have the
+  `ProseMirror-loro-cursor` and `loro-selection` classes. The plugins start after a timeout, so
+  wait one task before the first edit. Start a new document on one peer only, and load it on
+  the other peers before they start an editor. `loro-prosemirror` imports the `prosemirror-*`
+  packages, not `@tiptap/pm`: make sure that the app has one copy of each, or ProseMirror
+  gives "Applying a mismatched transaction".
+- Automerge has no binding: `@automerge/prosemirror` makes its own schema, and it cannot use the
+  schema of a Tiptap editor. `createDovetail` gives a `CapabilityError` for an Automerge
+  document.
+
+The capability matrix is in the README of each engine package.

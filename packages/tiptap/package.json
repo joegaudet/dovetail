@@ -24,6 +24,14 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./yjs": {
+      "types": "./dist/yjs.d.ts",
+      "default": "./dist/yjs.js"
+    },
+    "./loro": {
+      "types": "./dist/loro.d.ts",
+      "default": "./dist/loro.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -38,27 +46,60 @@
     "prepack": "node ../../scripts/legal-files.mjs . && tsup"
   },
   "dependencies": {
-    "@automerge/prosemirror": "^0.2.0",
-    "@dovetail-ts/crdt": "workspace:*",
-    "@dovetail-ts/crdt-yjs": "workspace:*",
-    "@tiptap/extension-collaboration": "^3.35.1",
-    "@tiptap/extension-collaboration-caret": "^3.35.1",
-    "@tiptap/y-tiptap": "^3.3.1",
-    "loro-prosemirror": "^0.4.4",
-    "y-prosemirror": "^1.3.7",
-    "yjs": "^13.6.33"
+    "@dovetail-ts/crdt": "workspace:*"
   },
   "peerDependencies": {
+    "@dovetail-ts/crdt-loro": "workspace:*",
+    "@dovetail-ts/crdt-yjs": "workspace:*",
     "@tiptap/core": "^3.0.0",
-    "@tiptap/pm": "^3.0.0"
+    "@tiptap/extension-collaboration": "^3.35.1",
+    "@tiptap/extension-collaboration-caret": "^3.35.1",
+    "@tiptap/pm": "^3.0.0",
+    "@tiptap/y-tiptap": "^3.3.1",
+    "loro-crdt": "^1.19.1",
+    "loro-prosemirror": "^0.4.4",
+    "yjs": "^13.6.33"
+  },
+  "peerDependenciesMeta": {
+    "@dovetail-ts/crdt-loro": {
+      "optional": true
+    },
+    "@dovetail-ts/crdt-yjs": {
+      "optional": true
+    },
+    "@tiptap/extension-collaboration": {
+      "optional": true
+    },
+    "@tiptap/extension-collaboration-caret": {
+      "optional": true
+    },
+    "@tiptap/y-tiptap": {
+      "optional": true
+    },
+    "loro-crdt": {
+      "optional": true
+    },
+    "loro-prosemirror": {
+      "optional": true
+    },
+    "yjs": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@dovetail-ts/crdt-automerge": "workspace:*",
     "@dovetail-ts/crdt-loro": "workspace:*",
+    "@dovetail-ts/crdt-yjs": "workspace:*",
     "@tiptap/core": "^3.35.1",
+    "@tiptap/extension-collaboration": "^3.35.1",
+    "@tiptap/extension-collaboration-caret": "^3.35.1",
     "@tiptap/pm": "^3.35.1",
     "@tiptap/starter-kit": "^3.35.1",
-    "tsup": "^8.5.1"
+    "@tiptap/y-tiptap": "^3.3.1",
+    "loro-crdt": "^1.19.1",
+    "loro-prosemirror": "^0.4.4",
+    "tsup": "^8.5.1",
+    "yjs": "^13.6.33"
   },
   "publishConfig": {
     "access": "public"

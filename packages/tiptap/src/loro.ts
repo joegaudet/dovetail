@@ -1,0 +1,222 @@
+// The Loro binding. It uses the ProseMirror plugins of `loro-prosemirror` (ADR 0012e).
+import { Extension } from '@tiptap/core'
+import type { Node } from '@tiptap/pm/model'
+import type { EditorState } from '@tiptap/pm/state'
+import { Cursor, LoroList, LoroText, UndoManager } from 'loro-crdt'
+import type { ContainerID, LoroDoc } from 'loro-crdt'
+import {
+  CHILDREN_KEY,
+  createNodeFromLoroObj,
+  CursorEphemeralStore,
+  LoroEphemeralCursorPlugin,
+  LoroSyncPlugin,
+  loroSyncPluginKey,
+  LoroUndoPlugin,
+  redo,
+  undo,
+} from 'loro-prosemirror'
+import type { LoroDocType, LoroNode, LoroNodeMapping } from 'loro-prosemirror'
+import { LoroDocHandle } from '@dovetail-ts/crdt-loro'
+import type { DocHandle } from '@dovetail-ts/crdt'
+import type { EditorBinding } from './binding'
+
+function loroHandle(handle: DocHandle): LoroDocHandle {
+  if (handle instanceof LoroDocHandle) return handle
+  throw new Error('The loro binding needs a document of @dovetail-ts/crdt-loro.')
+}
+
+/** The Loro state of the editor, or null before the plugin starts. */
+function syncState(state: EditorState) {
+  const sync = loroSyncPluginKey.getState(state)
+  return sync?.mapping.size ? { doc: sync.doc, mapping: sync.mapping } : null
+}
+
+/** The awareness field of the Loro carets: the bytes of a `CursorEphemeralStore` update. */
+const CURSOR_FIELD = 'loroCursor'
+
+/** The binding of `@dovetail-ts/crdt-loro` documents. */
+export const loroBinding: EditorBinding = {
+  engine: 'loro',
+
+  extensions({ handle, field, user, cursors }) {
+    const { doc, awareness } = loroHandle(handle)
+    // The plugins take a document of the `doc` root map. The binding gives them the map `field`.
+    const loroDoc = doc as unknown as LoroDocType
+    const containerId = doc.getMap(field).id
+    const store = new CursorEphemeralStore(doc.peerIdStr)
+    const stops: (() => void)[] = []
+
+    return [
+      Extension.create({
+        name: 'loroCollaboration',
+
+        addProseMirrorPlugins() {
+          // The undo of this user. It does not undo the threads and versions (`dovetail:` maps).
+          const undoManager = new UndoManager(doc, { excludeOriginPrefixes: ['dovetail:'] })
+          const plugins = [
+            LoroSyncPlugin({ doc: loroDoc, containerId }),
+            LoroUndoPlugin({ doc, undoManager }),
+          ]
+          if (cursors) {
+            plugins.push(
+              LoroEphemeralCursorPlugin(store, { user: { name: user.name, color: user.color } }),
+            )
+          }
+          return plugins
+        },
+
+        addCommands() {
+          return {
+            // The Loro plugins dispatch the change, so Tiptap must not dispatch its transaction.
+            undo:
+              () =>
+              ({ state, tr, dispatch }) => {
+                tr.setMeta('preventDispatch', true)
+                return undo(state, dispatch)
+              },
+            redo:
+              () =>
+              ({ state, tr, dispatch }) => {
+                tr.setMeta('preventDispatch', true)
+                return redo(state, dispatch)
+              },
+          }
+        },
+
+        addKeyboardShortcuts() {
+          return {
+            'Mod-z': () => this.editor.commands.undo(),
+            'Shift-Mod-z': () => this.editor.commands.redo(),
+            'Mod-y': () => this.editor.commands.redo(),
+          }
+        },
+
+        onCreate() {
+          if (!cursors) return
+          // Dovetail awareness carries JSON, so the carets go in it as the bytes of the store.
+          awareness.setLocalStateField('user', { ...user })
+          stops.push(
+            store.subscribeLocalUpdates(bytes =>
+              awareness.setLocalStateField(CURSOR_FIELD, [...bytes]),
+            ),
+            awareness.onChange(change => {
+              if (change.local) return
+              const states = awareness.getStates()
+              for (const id of [...change.added, ...change.updated]) {
+                const bytes = states.get(id)?.[CURSOR_FIELD]
+                if (Array.isArray(bytes) && bytes.every(byte => typeof byte === 'number')) {
+                  store.apply(Uint8Array.from(bytes))
+                }
+              }
+            }),
+          )
+        },
+
+        onDestroy() {
+          for (const stop of stops.splice(0)) stop()
+          store.destroy()
+        },
+      }),
+    ]
+  },
+
+  anchor(state, pos) {
+    const sync = syncState(state)
+    if (!sync) throw new Error('The editor has no Loro content yet.')
+    const cursor = absolutePositionToCursor(state.doc, pos, sync.doc, sync.mapping)
+    if (!cursor) throw new Error(`No Loro position for ${pos}.`)
+    return [...cursor.encode()]
+  },
+
+  resolve(state, anchor) {
+    const sync = syncState(state)
+    if (!sync || !Array.isArray(anchor)) return null
+    const bytes = Uint8Array.from(anchor.filter((byte): byte is number => typeof byte === 'number'))
+    return cursorToAbsolutePosition(Cursor.decode(bytes), sync.doc, sync.mapping)
+  },
+
+  content(handle, field, schema) {
+    const { doc } = loroHandle(handle)
+    return createNodeFromLoroObj(
+      schema,
+      doc.getMap(field) as unknown as LoroNode,
+      new Map(),
+    ).toJSON()
+  },
+
+  isRemote(transaction) {
+    const meta = transaction.getMeta(loroSyncPluginKey) as { type?: string } | undefined
+    return meta?.type === 'non-local-updates' || meta?.type === 'update-state'
+  },
+}
+
+// The two functions below come from `loro-prosemirror` 0.4.4 (`src/cursor/common.ts`, MIT
+// license). The package does not export them.
+
+function containerOf(mapping: LoroNodeMapping, node: Node): ContainerID | undefined {
+  for (const [id, value] of mapping) if (value === node) return id
+  return undefined
+}
+
+function absolutePositionToCursor(
+  root: Node,
+  pos: number,
+  doc: LoroDoc,
+  mapping: LoroNodeMapping,
+): Cursor | undefined {
+  const resolved = root.resolve(pos)
+  const id = containerOf(mapping, resolved.node(resolved.depth))
+  if (!id) return undefined
+  const children = (doc.getMap(id) as unknown as LoroNode).get(CHILDREN_KEY)
+  if (children.length === 0) return children.getCursor(0)
+  let index = resolved.parentOffset
+  for (let childIndex = 0; index >= 0 && childIndex < children.length;) {
+    const child = children.get(childIndex)
+    childIndex += 1
+    if (child instanceof LoroText) return child.getCursor(index)
+    // An embed (an image or a rule) takes one position.
+    if (index === 0 && childIndex < children.length) index += 1
+    index -= 1
+  }
+  return undefined
+}
+
+function cursorToAbsolutePosition(
+  cursor: Cursor,
+  doc: LoroDoc,
+  mapping: LoroNodeMapping,
+): number | null {
+  const containerId = cursor.containerId()
+  let index = -1
+  let target: ContainerID
+  let node: LoroNode | undefined
+  if (containerId.endsWith('List')) {
+    const list = doc.getContainerById(containerId)
+    const parent = list instanceof LoroList ? list.parent() : undefined
+    if (!parent) return null
+    target = parent.id
+    node = parent.parent()?.parent() as LoroNode | undefined
+    index = 0
+  } else {
+    const position = doc.getCursorPos(cursor)
+    if (!position) return null
+    const text = doc.getText(containerId)
+    index += position.offset
+    target = text.id
+    node = text.parent()?.parent() as LoroNode | undefined
+  }
+  while (node) {
+    const children = node.get(CHILDREN_KEY)
+    if (!(children instanceof LoroList)) return null
+    for (const child of children.toArray() as LoroNode[]) {
+      if (child.id === target) break
+      const mapped = mapping.get(child.id)
+      if (mapped === undefined) return null
+      for (const each of Array.isArray(mapped) ? mapped : [mapped]) index += each.nodeSize
+    }
+    target = node.id
+    node = node.parent()?.parent() as LoroNode | undefined
+    index += 1
+  }
+  return index
+}

@@ -1,0 +1,356 @@
+// The shared tests of a DocEngine. Each engine package runs them with a fixture that edits the
+// text of its documents, because DocHandle has no content API.
+import { afterEach, describe, expect, it } from 'vitest'
+import { applySyncStep, CapabilityError, MemoryDocStorage, syncStep1 } from '../src/index.ts'
+import type { DocEngine, DocHandle, EngineCapabilities } from '../src/index.ts'
+
+export const REMOTE = 'remote'
+
+/** An engine that makes documents of the type `H`. */
+export interface EngineOf<H extends DocHandle> extends DocEngine {
+  create(): H
+  load(snapshot: Uint8Array): H
+}
+
+export interface EngineFixture<H extends DocHandle = DocHandle> {
+  /** Makes the engine. `now` is the clock of the version dates. */
+  engine(options: { now: () => number }): EngineOf<H>
+  /** The capabilities that the engine must report. */
+  capabilities: EngineCapabilities
+  /** Inserts `text` at `index` in the `body` text, as a change with `origin`. */
+  insert(handle: H, index: number, text: string, origin?: unknown): void
+  /** Deletes `length` characters at `index` in the `body` text. */
+  delete(handle: H, index: number, length: number): void
+  /** The `body` text. */
+  text(handle: H): string
+}
+
+/** Sends each local update of `a` to `b`, and back. Returns a function that stops it. */
+export function pipe(a: DocHandle, b: DocHandle): () => void {
+  const stopA = a.onUpdate((update, origin) => {
+    if (origin !== REMOTE) b.applyUpdate(update, REMOTE)
+  })
+  const stopB = b.onUpdate((update, origin) => {
+    if (origin !== REMOTE) a.applyUpdate(update, REMOTE)
+  })
+  return () => {
+    stopA()
+    stopB()
+  }
+}
+
+/** The two steps of the protocol sync, in both directions. */
+export function sync(a: DocHandle, b: DocHandle): void {
+  for (const [from, to] of [
+    [a, b],
+    [b, a],
+  ] as const) {
+    const answer = applySyncStep(to, syncStep1(from))
+    if (answer) applySyncStep(from, answer, REMOTE)
+  }
+}
+
+/** Runs the shared tests for the engine of `fixture`. */
+export function engineSuite<H extends DocHandle>(fixture: EngineFixture<H>): void {
+  const open: DocHandle[] = []
+  let now = 0
+  const engine = () => fixture.engine({ now: () => now })
+  const { insert, text } = fixture
+
+  afterEach(() => {
+    for (const handle of open.splice(0)) handle.destroy()
+  })
+
+  /** A new document with an empty `body` text. */
+  function make(): H {
+    const handle = engine().create()
+    insert(handle, 0, '')
+    open.push(handle)
+    return handle
+  }
+
+  /** A second peer of `a`: it starts from the snapshot of `a`, so both share the root types. */
+  function peer(a: H): H {
+    const handle = engine().load(a.snapshot())
+    open.push(handle)
+    return handle
+  }
+
+  describe('the engine', () => {
+    it('reports its capabilities', () => {
+      expect(engine().capabilities).toEqual(fixture.capabilities)
+    })
+
+    it('loads a document from a snapshot', () => {
+      const a = make()
+      insert(a, 0, 'hello')
+      const b = peer(a)
+      expect(text(b)).toBe('hello')
+      expect(b.engine.name).toBe(a.engine.name)
+    })
+
+    it('converges two documents through a pipe', () => {
+      const a = make()
+      const b = peer(a)
+      pipe(a, b)
+      insert(a, 0, 'abc')
+      insert(b, 3, 'def')
+      expect(text(a)).toBe('abcdef')
+      expect(text(b)).toBe('abcdef')
+    })
+
+    it('converges with the doc-sync steps', () => {
+      const a = make()
+      const b = peer(a)
+      insert(a, 0, 'left ')
+      insert(b, 0, 'right')
+      sync(a, b)
+      expect(text(a)).toBe(text(b))
+      expect(text(a)).toContain('left')
+      expect(text(a)).toContain('right')
+      // A second sync sends nothing new and changes nothing.
+      sync(a, b)
+      expect(text(a)).toBe(text(b))
+    })
+
+    it('merges offline edits later through DocStorage', async () => {
+      const storage = new MemoryDocStorage()
+      const a = make()
+      const b = peer(a)
+      const stop = pipe(a, b)
+      insert(a, 0, 'shared ')
+      stop()
+
+      // A is offline: its local updates wait in the storage.
+      const pending: Promise<void>[] = []
+      a.onUpdate((update, origin) => {
+        if (origin !== REMOTE) pending.push(storage.append('note:1', 'body', update))
+      })
+      insert(a, 7, 'offline')
+      insert(b, 0, 'online ')
+      await Promise.all(pending)
+
+      // Online again: send the stored updates, sync, and clear the storage.
+      for (const update of await storage.load('note:1', 'body')) b.applyUpdate(update, REMOTE)
+      await storage.clear('note:1', 'body')
+      sync(a, b)
+
+      expect(text(a)).toBe(text(b))
+      expect(text(a)).toContain('offline')
+      expect(text(a)).toContain('online')
+    })
+
+    it('gives the origin of a merged update to onUpdate', () => {
+      const a = make()
+      const b = peer(a)
+      const origins: unknown[] = []
+      b.onUpdate((_update, origin) => origins.push(origin))
+      insert(a, 0, 'x')
+      b.applyUpdate(a.encodeUpdate(b.encodeStateVector()), REMOTE)
+      expect(origins).toContain(REMOTE)
+    })
+
+    it('keeps shared maps in the document', () => {
+      const a = make()
+      const b = peer(a)
+      pipe(a, b)
+      const seen: [string[], unknown][] = []
+      b.map('dovetail:threads').onChange((keys, origin) => seen.push([keys, origin]))
+      a.map('dovetail:threads').set('t1', { body: 'Fix', resolved: false, tags: ['a', 1] })
+      expect(b.map('dovetail:threads').get('t1')).toEqual({
+        body: 'Fix',
+        resolved: false,
+        tags: ['a', 1],
+      })
+      expect(b.map('dovetail:threads').entries()).toEqual([
+        ['t1', { body: 'Fix', resolved: false, tags: ['a', 1] }],
+      ])
+      expect(b.map('dovetail:comments').entries()).toEqual([])
+      a.map('dovetail:threads').delete('t1')
+      expect(b.map('dovetail:threads').get('t1')).toBeUndefined()
+      expect(seen).toEqual([
+        [['t1'], REMOTE],
+        [['t1'], REMOTE],
+      ])
+    })
+
+    it('keeps the keys that two offline peers write to one map', () => {
+      const a = make()
+      const b = peer(a)
+      a.map('dovetail:comments').set('t1/c1', 'From Ann')
+      b.map('dovetail:comments').set('t1/c2', 'From Bob')
+      sync(a, b)
+      for (const handle of [a, b]) {
+        expect(
+          handle
+            .map('dovetail:comments')
+            .entries()
+            .map(([key]) => key)
+            .sort(),
+        ).toEqual(['t1/c1', 't1/c2'])
+      }
+    })
+  })
+
+  describe('awareness', () => {
+    it('sends the local state and applies remote states', () => {
+      const a = make()
+      const b = make()
+      const changes: unknown[] = []
+      a.awareness.onChange(change => {
+        changes.push(change)
+        if (change.local) b.awareness.applyRemoteState('s-a', a.awareness.getLocalState())
+      })
+      a.awareness.setLocalStateField('user', { id: 'u1', name: 'Ann' })
+      expect(changes).toEqual([
+        { added: [], updated: [a.awareness.clientId], removed: [], local: true },
+      ])
+      expect(b.awareness.getStates().get('s-a')).toEqual({ user: { id: 'u1', name: 'Ann' } })
+
+      const seen: unknown[] = []
+      b.awareness.onChange(change => seen.push(change))
+      b.awareness.applyRemoteState('s-a', { user: { id: 'u1', name: 'Ann' }, typing: true })
+      b.awareness.applyRemoteState('s-a', null)
+      b.awareness.applyRemoteState('s-a', null)
+      expect(seen).toEqual([
+        { added: [], updated: ['s-a'], removed: [], local: false },
+        { added: [], updated: [], removed: ['s-a'], local: false },
+      ])
+      expect([...b.awareness.getStates().keys()]).toEqual([b.awareness.clientId])
+    })
+
+    it('removes the local client with a null state', () => {
+      const a = make()
+      const seen: unknown[] = []
+      a.awareness.onChange(change => seen.push(change))
+      a.awareness.setLocalState(null)
+      expect(a.awareness.getLocalState()).toBeNull()
+      expect(a.awareness.getStates().size).toBe(0)
+      expect(seen).toEqual([
+        { added: [], updated: [], removed: [a.awareness.clientId], local: true },
+      ])
+    })
+  })
+
+  describe('undo scopes', () => {
+    if (!fixture.capabilities.undo) {
+      it('are absent', () => {
+        expect(make().undoScope).toBeUndefined()
+      })
+      return
+    }
+
+    it('undo the local changes, not the changes of peers', () => {
+      const a = make()
+      const b = peer(a)
+      pipe(a, b)
+      const mine = a.undoScope?.('me')
+      if (!mine) throw new Error('No undo scope.')
+      insert(a, 0, 'mine ', 'me')
+      insert(b, 0, 'theirs ')
+      expect(mine.canUndo).toBe(true)
+      expect(mine.undo()).toBe(true)
+      expect(text(a)).toBe('theirs ')
+      expect(text(b)).toBe('theirs ')
+      expect(mine.canRedo).toBe(true)
+      expect(mine.redo()).toBe(true)
+      expect(text(b)).toContain('mine')
+      mine.destroy()
+    })
+
+    // The Tiptap features write the maps without an origin, after an edit of the user.
+    it('do not undo a later write to a shared map', () => {
+      const a = make()
+      const mine = a.undoScope?.('me')
+      if (!mine) throw new Error('No undo scope.')
+      insert(a, 0, 'text', 'me')
+      a.map('dovetail:threads').set('t1', { id: 't1' })
+      expect(mine.undo()).toBe(true)
+      expect(text(a)).toBe('')
+      expect(a.map('dovetail:threads').get('t1')).toEqual({ id: 't1' })
+      mine.destroy()
+    })
+  })
+
+  describe('relative positions', () => {
+    if (!fixture.capabilities.commentAnchors) {
+      it('are absent', () => {
+        expect(make().relativePosition).toBeUndefined()
+      })
+      return
+    }
+
+    it('follow edits before them', () => {
+      const a = make()
+      const b = peer(a)
+      pipe(a, b)
+      insert(a, 0, 'hello world')
+      const position = a.relativePosition?.('body', 6)
+      if (!position) throw new Error('No relative position.')
+      insert(b, 0, '>> ')
+      expect(a.absolutePosition?.(position)).toBe(9)
+      expect(b.absolutePosition?.(position)).toBe(9)
+    })
+  })
+
+  describe('versions', () => {
+    if (!fixture.capabilities.history) {
+      it('are absent', () => {
+        const handle = make()
+        expect(handle.versions).toBeUndefined()
+        expect(() => {
+          if (!handle.versions) throw new CapabilityError(handle.engine.name, 'history')
+        }).toThrow(CapabilityError)
+      })
+      return
+    }
+
+    it('creates, lists, opens and restores versions that sync', () => {
+      now = Date.parse('2026-12-03T10:00:00.000Z')
+      const a = make()
+      const b = peer(a)
+      pipe(a, b)
+      insert(a, 0, 'first draft')
+      a.map('dovetail:threads').set('t1', { body: 'keep me' })
+      const versionsA = a.versions
+      const versionsB = b.versions
+      if (!versionsA || !versionsB) throw new Error('No versions.')
+      let changed = 0
+      versionsB.onChange(() => changed++)
+
+      const v1 = versionsA.create({ name: 'Draft', by: 'u1' })
+      expect(v1).toEqual({
+        id: v1.id,
+        name: 'Draft',
+        createdAt: '2026-12-03T10:00:00.000Z',
+        by: 'u1',
+      })
+      expect(versionsB.list()).toEqual([v1])
+      expect(changed).toBe(1)
+
+      now += 1000
+      fixture.delete(b, 0, 6)
+      insert(b, 5, ' and more')
+      a.map('dovetail:threads').set('t2', { body: 'new thread' })
+      const v2 = versionsB.create()
+      expect(v2.name).toBe('Version 2')
+      expect(versionsA.list().map(v => v.id)).toEqual([v1.id, v2.id])
+
+      const preview = versionsA.open(v1.id)
+      expect(text(preview as H)).toBe('first draft')
+      preview.destroy()
+      expect(text(a)).toBe('draft and more')
+
+      versionsB.restore(v1.id, 'restore')
+      expect(text(a)).toBe('first draft')
+      expect(text(b)).toBe('first draft')
+      expect(a.map('dovetail:threads').get('t1')).toEqual({ body: 'keep me' })
+      expect(a.map('dovetail:threads').get('t2')).toEqual({ body: 'new thread' })
+      expect(versionsA.list()).toHaveLength(2)
+    })
+
+    it('throws a clear error for a version that does not exist', () => {
+      expect(() => make().versions?.open('nope')).toThrow('No version "nope"')
+    })
+  })
+}
