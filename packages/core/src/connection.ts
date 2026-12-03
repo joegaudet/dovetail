@@ -1,0 +1,531 @@
+// The connection to a Dovetail server. Its life cycle is a Switchyard statechart (plan M1):
+// Idle, Connecting, Open, Reconnecting (backoff with jitter), Offline and Closed.
+import { Machine, State, invoke, not, onEntry, transition } from '@switchyard-ts/core'
+import { SUPPORTED_VERSIONS, negotiateVersion, userRoom } from '@dovetail-ts/protocol'
+import type {
+  AckMessage,
+  ClientMessage,
+  ClientTransport,
+  ErrorCode,
+  ErrorMessage,
+  FeedMessage,
+  RejectMessage,
+  ServerMessage,
+  StoreOp,
+} from '@dovetail-ts/protocol'
+import { backoffDelay } from './backoff'
+import type { BackoffOptions, Timers } from './backoff'
+import { browserNetwork } from './network'
+import type { NetworkSignal } from './network'
+
+/** The states of a connection. */
+export class ConnectionState extends State {
+  declare private readonly brand: never
+  static Idle = ConnectionState.of('idle')
+  static Connecting = ConnectionState.of('connecting')
+  static Open = ConnectionState.of('open')
+  static Reconnecting = ConnectionState.of('reconnecting')
+  static Offline = ConnectionState.of('offline')
+  static Closed = ConnectionState.of('closed')
+}
+
+const S = ConnectionState
+
+/** The connection cannot send now, or it closed before the answer. The caller can retry. */
+export class NetworkError extends Error {
+  override name = 'NetworkError'
+  constructor(
+    message: string,
+    /** The protocol error code, when the server sent one. */
+    readonly code?: ErrorCode,
+  ) {
+    super(message)
+  }
+}
+
+/** The server refused a request with a protocol error. */
+export class ProtocolError extends Error {
+  override name = 'ProtocolError'
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+/** The answer to a write: an ack, or a reject with a 4xx status. */
+export type WriteResult =
+  { status: 'ack'; ack: AckMessage } | { status: 'reject'; reject: RejectMessage }
+
+export interface ConnectionOptions {
+  /**
+   * Makes a new transport for each attempt. A transport cannot open again after it closes, so
+   * the connection takes a factory: `() => new WebSocketTransport(url)`.
+   */
+  transport: () => ClientTransport
+  /** The host auth hook (ADR 0007). The connection calls it before each attempt. */
+  getToken?: () => string | undefined | Promise<string | undefined>
+  /** The online state of the device. The default is the browser `online` and `offline` events. */
+  network?: NetworkSignal
+  /** The timers of the backoff. The default is the global scope. */
+  clock?: Timers
+  /** The source of the jitter. The default is `Math.random`. */
+  random?: () => number
+  backoff?: BackoffOptions
+  /** Joins the per-user room (`user:<id>`) of the user of the welcome, for notifications. */
+  joinUserRoom?: boolean
+  /** The name and the version of the client, for the hello. */
+  client?: { name: string; version: string }
+}
+
+/** The statechart of the connection. The connection does the work in its hooks. */
+export class ConnectionMachine extends Machine<ConnectionState> {
+  /** The number of failed attempts since the last open. */
+  attempt = 0
+
+  constructor(readonly host: ConnectionHost) {
+    super()
+  }
+
+  get isOnline(): boolean {
+    return this.host.isOnline
+  }
+
+  @transition({ from: [S.Idle, S.Closed], to: S.Connecting, guard: 'isOnline' })
+  @transition({ from: [S.Idle, S.Closed], to: S.Offline, guard: not('isOnline') })
+  connect() {}
+
+  @transition({ from: S.Connecting, to: S.Open })
+  opened() {
+    this.attempt = 0
+  }
+
+  @transition({ from: [S.Connecting, S.Open], to: S.Reconnecting, guard: 'isOnline' })
+  @transition({ from: [S.Connecting, S.Open], to: S.Offline, guard: not('isOnline') })
+  dropped() {}
+
+  /** A fatal error, as no common protocol version. The connection does not retry. */
+  @transition({ from: S.Connecting, to: S.Closed })
+  failed() {}
+
+  @transition({ from: S.Reconnecting, to: S.Connecting })
+  retry() {
+    this.attempt++
+  }
+
+  @transition({ from: [S.Connecting, S.Open, S.Reconnecting], to: S.Offline })
+  offline() {}
+
+  @transition({ from: S.Offline, to: S.Connecting })
+  online() {}
+
+  @transition({ to: S.Closed })
+  close() {}
+
+  @invoke(S.Connecting)
+  handshake(signal: AbortSignal): Promise<void> {
+    return this.host.handshake(signal)
+  }
+
+  @invoke(S.Reconnecting)
+  wait(): () => void {
+    return this.host.schedule(() => this.retry(), this.attempt)
+  }
+
+  @onEntry(S.Open)
+  enterOpen() {
+    this.host.enterOpen()
+  }
+
+  @onEntry(S.Reconnecting)
+  enterReconnecting() {
+    this.host.teardown()
+  }
+
+  @onEntry(S.Offline)
+  enterOffline() {
+    this.host.teardown()
+  }
+
+  @onEntry(S.Closed)
+  enterClosed() {
+    this.host.teardown()
+  }
+}
+
+/** What the statechart asks of the connection. */
+export interface ConnectionHost {
+  readonly isOnline: boolean
+  handshake(signal: AbortSignal): Promise<void>
+  /** Runs `retry` after the backoff delay of `attempt`. Returns a function that cancels it. */
+  schedule(retry: () => void, attempt: number): () => void
+  enterOpen(): void
+  teardown(): void
+}
+
+class Fatal extends Error {
+  constructor(readonly error: { code: ErrorCode; message: string }) {
+    super(error.message)
+  }
+}
+
+interface Pending {
+  resolve(message: AckMessage | RejectMessage): void
+  reject(error: Error): void
+}
+
+interface RoomEntry {
+  cursor: string | undefined
+  joined: boolean
+  waiters: { resolve(): void; reject(error: Error): void }[]
+}
+
+type Listener<T extends ServerMessage['type']> = (
+  message: Extract<ServerMessage, { type: T }>,
+) => void
+
+/** The error codes that the client cannot fix by a retry. They become a reject. */
+const REJECT_STATUS: Partial<Record<ErrorCode, number>> = {
+  'invalid-message': 400,
+  forbidden: 403,
+  'too-large': 413,
+}
+
+/**
+ * A connection to a Dovetail server over any transport. It sends the hello with the token of
+ * the host, negotiates the version, joins rooms again after each reconnect, and gives each
+ * message to its subscribers.
+ */
+export class Connection implements ConnectionHost {
+  readonly machine: ConnectionMachine
+  /** The session id of the last welcome. */
+  session: string | undefined
+  /** The protocol version of the last welcome. */
+  version: number | undefined
+  /** The user of the last welcome. */
+  user: { id: string } | undefined
+  /** The last protocol error from the server. */
+  error: { code: ErrorCode; message: string } | undefined
+
+  readonly #options: ConnectionOptions
+  readonly #network: NetworkSignal
+  readonly #clock: Timers
+  #transport: ClientTransport | undefined
+  #welcome: { resolve(): void; reject(error: Error): void } | undefined
+  #pending = new Map<string, Pending>()
+  #rooms = new Map<string, RoomEntry>()
+  #listeners = new Map<string, Set<(message: ServerMessage) => void>>()
+  #feeds = new Map<string, Set<(message: FeedMessage) => void>>()
+  #states = new Set<(state: ConnectionState) => void>()
+  #nextId = 1
+
+  constructor(options: ConnectionOptions) {
+    this.#options = options
+    this.#network = options.network ?? browserNetwork()
+    this.#clock = options.clock ?? globalThis
+    this.machine = new ConnectionMachine(this)
+    let last = this.machine.state
+    this.machine.subscribe(machine => {
+      if (machine.state === last) return
+      last = machine.state
+      for (const listener of [...this.#states]) listener(last)
+    })
+    this.#network.subscribe(() => this.#networkChanged())
+  }
+
+  /** The current state. */
+  get state(): ConnectionState {
+    return this.machine.state
+  }
+
+  /** The number of failed attempts since the last open. */
+  get attempt(): number {
+    return this.machine.attempt
+  }
+
+  get isOnline(): boolean {
+    return this.#network.isOnline
+  }
+
+  /** True when the connection can send. */
+  get isOpen(): boolean {
+    return this.machine.matches(S.Open)
+  }
+
+  /** The rooms that the connection joins, also after a reconnect. */
+  get rooms(): string[] {
+    return [...this.#rooms.keys()]
+  }
+
+  /** The last feed cursor of `room`. */
+  cursor(room: string): string | undefined {
+    return this.#rooms.get(room)?.cursor
+  }
+
+  /** Starts the connection. It opens when the network is online. */
+  connect(): void {
+    if (this.machine.can.connect) this.machine.connect()
+  }
+
+  /** Closes the connection. It does not reconnect until the next `connect()`. */
+  close(): void {
+    this.machine.close()
+  }
+
+  /** Calls `listener` on each change of the state. Returns a function that stops it. */
+  onStateChange(listener: (state: ConnectionState) => void): () => void {
+    this.#states.add(listener)
+    return () => this.#states.delete(listener)
+  }
+
+  /** Calls `listener` for each message of the type `type`. Returns a function that stops it. */
+  onMessage<T extends ServerMessage['type']>(type: T, listener: Listener<T>): () => void {
+    const set = this.#listeners.get(type) ?? new Set()
+    // The dispatch gives each listener only the messages of its type.
+    const wrapped = listener as (message: ServerMessage) => void
+    set.add(wrapped)
+    this.#listeners.set(type, set)
+    return () => set.delete(wrapped)
+  }
+
+  /** Calls `listener` for each store feed message of `room`. Returns a function that stops it. */
+  onFeed(room: string, listener: (message: FeedMessage) => void): () => void {
+    const set = this.#feeds.get(room) ?? new Set()
+    set.add(listener)
+    this.#feeds.set(room, set)
+    return () => set.delete(listener)
+  }
+
+  /**
+   * Joins `room`, now and after each reconnect, with the last feed cursor (or `since`). Resolves
+   * when the server acks the join.
+   */
+  join(room: string, since?: string): Promise<void> {
+    let entry = this.#rooms.get(room)
+    if (!entry) {
+      entry = { cursor: since, joined: false, waiters: [] }
+      this.#rooms.set(room, entry)
+      if (this.isOpen) this.#sendJoin(room, entry)
+    }
+    if (entry.joined) return Promise.resolve()
+    const waiting = entry
+    return new Promise((resolve, reject) => waiting.waiters.push({ resolve, reject }))
+  }
+
+  /** Leaves `room`. Resolves when the server acks, or at once when the connection is not open. */
+  async leave(room: string): Promise<void> {
+    const entry = this.#rooms.get(room)
+    if (!entry) return
+    this.#rooms.delete(room)
+    for (const waiter of entry.waiters) waiter.reject(new NetworkError(`left ${room}`))
+    if (this.isOpen) await this.#request({ type: 'leave', id: this.#id(), room })
+  }
+
+  /** Sends a message. Throws a NetworkError when the connection is not open. */
+  send(message: ClientMessage): void {
+    if (!this.isOpen || !this.#transport) throw new NetworkError('the connection is not open')
+    this.#transport.send(message)
+  }
+
+  /**
+   * Sends a write with the id `id`. Resolves with the ack or the reject. Rejects with a
+   * NetworkError when the connection is not open, closes before the answer, or the server
+   * sends an error that a retry can fix.
+   */
+  async write(id: string, room: string, op: StoreOp): Promise<WriteResult> {
+    const answer = await this.#request({ type: 'write', id, room, op })
+    return answer.type === 'ack'
+      ? { status: 'ack', ack: answer }
+      : { status: 'reject', reject: answer }
+  }
+
+  // The hooks of the statechart.
+
+  /** @internal */
+  async handshake(signal: AbortSignal): Promise<void> {
+    try {
+      const token = await this.#options.getToken?.()
+      if (signal.aborted) return
+      const transport = this.#options.transport()
+      this.#transport = transport
+      transport.onMessage(message => {
+        if (this.#transport === transport) this.#receive(message)
+      })
+      transport.onClose(() => {
+        if (this.#transport !== transport) return
+        this.#transport = undefined
+        if (this.machine.can.dropped) this.machine.dropped()
+      })
+      const welcome = new Promise<void>((resolve, reject) => (this.#welcome = { resolve, reject }))
+      await transport.open()
+      if (signal.aborted) return
+      transport.send({
+        type: 'hello',
+        versions: [...SUPPORTED_VERSIONS],
+        ...(token === undefined ? {} : { token }),
+        ...(this.#options.client ? { client: this.#options.client } : {}),
+      })
+      await welcome
+      if (!signal.aborted) this.machine.opened()
+    } catch (error) {
+      if (signal.aborted) return
+      if (error instanceof Fatal) {
+        this.error = error.error
+        this.machine.failed()
+      } else {
+        this.machine.dropped()
+      }
+    } finally {
+      this.#welcome = undefined
+    }
+  }
+
+  /** @internal */
+  schedule(retry: () => void, attempt: number): () => void {
+    const delay = backoffDelay(attempt, this.#options.backoff, this.#options.random)
+    const id = this.#clock.setTimeout(retry, delay)
+    return () => this.#clock.clearTimeout(id)
+  }
+
+  /** @internal */
+  enterOpen(): void {
+    for (const [room, entry] of this.#rooms) this.#sendJoin(room, entry)
+    const user = this.user
+    if (this.#options.joinUserRoom && user) void this.join(userRoom(user.id)).catch(() => {})
+  }
+
+  /** @internal */
+  teardown(): void {
+    const transport = this.#transport
+    this.#transport = undefined
+    if (transport?.isOpen) transport.close(1000, 'closed by the client')
+    this.#welcome?.reject(new NetworkError('the connection closed'))
+    for (const pending of this.#pending.values()) {
+      pending.reject(new NetworkError('the connection closed before the answer'))
+    }
+    this.#pending.clear()
+    for (const entry of this.#rooms.values()) entry.joined = false
+  }
+
+  #networkChanged(): void {
+    if (this.#network.isOnline) {
+      if (this.machine.matches(S.Offline)) this.machine.online()
+    } else if (this.machine.can.offline) {
+      this.machine.offline()
+    }
+  }
+
+  #receive(message: ServerMessage): void {
+    if (this.#welcome) this.#handshakeMessage(message)
+    else if (
+      (message.type === 'ack' || message.type === 'reject') &&
+      this.#pending.has(message.ref)
+    ) {
+      this.#settle(message.ref, pending => pending.resolve(message))
+    } else if (message.type === 'error') {
+      this.#error(message)
+    } else if (message.type === 'feed') {
+      const entry = this.#rooms.get(message.room)
+      if (entry) entry.cursor = message.cursor
+      for (const listener of [...(this.#feeds.get(message.room) ?? [])]) listener(message)
+    }
+    for (const listener of [...(this.#listeners.get(message.type) ?? [])]) listener(message)
+  }
+
+  #handshakeMessage(message: ServerMessage): void {
+    const welcome = this.#welcome
+    if (!welcome) return
+    if (message.type === 'welcome') {
+      if (negotiateVersion([message.version], SUPPORTED_VERSIONS) === null) {
+        welcome.reject(
+          new Fatal({
+            code: 'unsupported-version',
+            message: `the server chose version ${message.version}, which this client does not know`,
+          }),
+        )
+        return
+      }
+      this.session = message.session
+      this.version = message.version
+      this.user = message.user
+      this.error = undefined
+      welcome.resolve()
+    } else if (message.type === 'error') {
+      this.error = { code: message.code, message: message.message }
+      // An unsupported version is fatal. Other errors (as `unauthorized`) retry with a new token.
+      welcome.reject(
+        message.code === 'unsupported-version'
+          ? new Fatal(this.error)
+          : new NetworkError(message.message, message.code),
+      )
+    }
+  }
+
+  #error(message: ErrorMessage): void {
+    this.error = { code: message.code, message: message.message }
+    if (message.ref !== undefined && this.#pending.has(message.ref)) {
+      const ref = message.ref
+      const status = REJECT_STATUS[message.code]
+      this.#settle(ref, pending =>
+        status === undefined
+          ? pending.reject(new NetworkError(message.message, message.code))
+          : pending.resolve({
+              type: 'reject',
+              ref,
+              status,
+              errors: [{ status: String(status), code: message.code, detail: message.message }],
+            }),
+      )
+    } else if (message.code === 'unauthorized') {
+      // The token expired: close, so the reconnect asks the host for a new token.
+      this.#transport?.close(4001, 'unauthorized')
+    }
+  }
+
+  #settle(ref: string, run: (pending: Pending) => void): void {
+    const pending = this.#pending.get(ref)
+    if (!pending) return
+    this.#pending.delete(ref)
+    run(pending)
+  }
+
+  #sendJoin(room: string, entry: RoomEntry): void {
+    const since = entry.cursor
+    this.#request({
+      type: 'join',
+      id: this.#id(),
+      room,
+      ...(since === undefined ? {} : { since }),
+    }).then(
+      answer => {
+        if (this.#rooms.get(room) !== entry) return
+        if (answer.type === 'reject') {
+          const error = new ProtocolError('forbidden', answer.errors[0]?.detail ?? 'join refused')
+          for (const waiter of entry.waiters.splice(0)) waiter.reject(error)
+          return
+        }
+        if (answer.cursor !== undefined) entry.cursor = answer.cursor
+        entry.joined = true
+        for (const waiter of entry.waiters.splice(0)) waiter.resolve()
+      },
+      // A drop: the next open joins again.
+      () => {},
+    )
+  }
+
+  #request(message: Extract<ClientMessage, { id: string }>): Promise<AckMessage | RejectMessage> {
+    if (!this.isOpen || !this.#transport) {
+      return Promise.reject(new NetworkError('the connection is not open'))
+    }
+    const transport = this.#transport
+    return new Promise((resolve, reject) => {
+      this.#pending.set(message.id, { resolve, reject })
+      transport.send(message)
+    })
+  }
+
+  #id(): string {
+    return `r${this.#nextId++}`
+  }
+}
