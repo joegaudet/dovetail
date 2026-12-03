@@ -662,6 +662,12 @@ importers:
       '@babel/runtime':
         specifier: ^7.29.7
         version: 7.29.16
+      '@dovetail-ts/server':
+        specifier: workspace:*
+        version: link:../server
+      '@dovetail-ts/test-support':
+        specifier: workspace:*
+        version: link:../test-support
       '@ember/library-tsconfig':
         specifier: ^3.0.0
         version: 3.0.0
