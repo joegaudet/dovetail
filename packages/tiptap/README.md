@@ -1,5 +1,91 @@
 # @dovetail-ts/tiptap
 
-Collaboration, cursors, per-user undo, history and comments for Tiptap 3.
+Collaboration, remote carets, per-user undo, version history, comment threads and activity
+events for Tiptap 3. It works on a `DocEngine` of Dovetail that has a binding.
 
 Part of [Dovetail](https://joegaudet.com/dovetail/). Not released yet.
+
+## Add it to an editor
+
+```ts
+import { Editor } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import { yjsEngine } from '@dovetail-ts/crdt-yjs'
+import { createDovetail, yjsBinding } from '@dovetail-ts/tiptap'
+
+const handle = yjsEngine().create()
+const dovetail = createDovetail({
+  handle,
+  binding: yjsBinding,
+  user: { id: 'u1', name: 'Ann', color: '#ff6b00' },
+  onActivity: event => feed.push(event),
+})
+
+const editor = new Editor({
+  element,
+  // The CRDT has its own undo, so turn off the undo of StarterKit.
+  extensions: [StarterKit.configure({ undoRedo: false }), dovetail.extension],
+})
+```
+
+Make one `createDovetail` for each editor. Sync `handle` with the peers through a transport (the
+`doc-sync`, `doc-update` and `awareness` messages). This package does not send messages.
+
+## The features
+
+| Feature         | API                                                                          |
+| --------------- | ---------------------------------------------------------------------------- |
+| Collaboration   | The content of the editor is in the `default` root type of the document.     |
+| Remote carets   | The caret and the selection of each peer, with the name and color of `user`. |
+| Per-user undo   | `dovetail.undo()` and `dovetail.redo()` change only the edits of this user.  |
+| Version history | `dovetail.versions`: `create`, `list`, `preview`, `restore`, `subscribe`.    |
+| Comment threads | `dovetail.threads`: `create`, `reply`, `resolve`, `reopen`, `list`, ….       |
+| Activity events | `onActivity` gets `edited`, `commented` and `restored` events.               |
+
+### Version history
+
+- `versions.create(name?)` keeps the content now as a version. The versions are in the
+  document, so each peer sees them.
+- `versions.list()` gives the timeline, the oldest version first.
+- `versions.preview(id)` gives the content of a version as Tiptap JSON. The document does not
+  change. Show it in a second editor with `editable: false`.
+- `versions.restore(id)` makes the content equal to the version, as an edit of this user. The
+  anchors of threads in text that did not change stay.
+
+### Comment threads
+
+- `threads.create(body)` starts a thread on the selection of the editor. Select some text first.
+- The anchor of a thread follows the edits of all users. `threads.list()` gives `from` and `to`,
+  the positions of the anchor now. They are null when the editor cannot find the anchor.
+- `threads.reply(id, body)`, `threads.resolve(id)` and `threads.reopen(id)` change a thread.
+  Each reply has its own key in the document, so two replies at the same time both stay.
+- `threads.subscribe(listener)` tells you about each change, also the changes of peers.
+- The editor shows each open thread with the `dovetail-comment` class and a `data-thread-id`
+  attribute. Give the class a style.
+
+### Activity events
+
+Each event has a `verb`, an `actor` (the user id) and a `createdAt` date, as a notification has.
+
+- `edited`: a local edit. At most one event in each minute.
+- `commented`: a new thread or a reply, with `threadId` and `commentId`.
+- `restored`: a restore of a version, with `versionId`.
+
+Edits of peers do not make events. Each user sends the events of their own actions.
+
+## Capabilities
+
+`dovetail.capabilities` is the `capabilities` object of the engine. Check it before you show a
+feature:
+
+- No `tiptap`: `createDovetail` throws a `CapabilityError`.
+- No `cursors`: the editor shows no remote carets.
+- No `undo`: `undo()` and `redo()` do nothing and give `false`.
+- No `history`: the `versions` methods throw a `CapabilityError`.
+- No `commentAnchors`: the `threads` methods throw a `CapabilityError`.
+
+## Bindings
+
+A binding (`EditorBinding`) connects the editor to the documents of one engine. `yjsBinding`
+uses the Tiptap extensions `@tiptap/extension-collaboration` and
+`@tiptap/extension-collaboration-caret`, on `@tiptap/y-tiptap`.
