@@ -48,6 +48,7 @@
   },
   "devDependencies": {
     "@warp-drive/core": "^5.9.1",
+    "@warp-drive/json-api": "^5.9.1",
     "tsup": "^8.5.1"
   },
   "publishConfig": {
