@@ -355,12 +355,18 @@ export class Connection implements ConnectionHost {
 
   /**
    * Calls `listener` after each join ack of `room`: the first join and each join after a
-   * reconnect. Returns a function that stops it.
+   * reconnect. When the room is joined now, it also calls it once, in a microtask. Returns a
+   * function that stops it.
    */
   onJoin(room: string, listener: () => void): () => void {
     const set = this.#joins.get(room) ?? new Set()
     set.add(listener)
     this.#joins.set(room, set)
+    if (this.isOpen && this.#rooms.get(room)?.joined) {
+      queueMicrotask(() => {
+        if (set.has(listener) && this.isOpen && this.#rooms.get(room)?.joined) listener()
+      })
+    }
     return () => set.delete(listener)
   }
 

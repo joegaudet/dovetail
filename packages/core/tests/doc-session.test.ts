@@ -23,7 +23,7 @@ function world(engine: DocEngine) {
     peer.onMessage(message => sent.push(message))
     server.accept(peer)
   })
-  const client = async (storage: DocStorage = new MemoryDocStorage()) => {
+  const client = async (storage: DocStorage = new MemoryDocStorage(), held = false) => {
     const connection = new Connection({
       transport: () => hub.connect(),
       clock,
@@ -31,6 +31,12 @@ function world(engine: DocEngine) {
       random: () => 1,
       backoff: { base: 100, max: 1000 },
     })
+    if (held) {
+      // Another part of the app (the store feed) already joined the room.
+      connection.retain('note:1')
+      connection.connect()
+      await settle(clock)
+    }
     const session = new DocSession({
       connection,
       room: 'note:1',
@@ -164,6 +170,29 @@ describe.each([
     const session = a.connection.session ?? ''
     expect(b.session.handle.awareness.getStates().get(session)).toEqual({ user: { id: 'u1' } })
     expect(a.session.handle.awareness.getStates().get(b.connection.session ?? '')).toEqual({})
+    await a.session.destroy()
+    await settle(w.clock)
+    expect(b.session.handle.awareness.getStates().has(session)).toBe(false)
+  })
+
+  it('syncs on a room that another holder joined before', async () => {
+    const w = world(engine)
+    const a = await w.client(new MemoryDocStorage(), true)
+    const b = await w.client()
+    await settle(w.clock)
+    expect(a.session.synced).toBe(true)
+    a.map.set('title', 'Plan')
+    await settle(w.clock)
+    expect(b.map.get('title')).toBe('Plan')
+  })
+
+  it('removes its awareness state when it stops on a room that stays held', async () => {
+    const w = world(engine)
+    const a = await w.client(new MemoryDocStorage(), true)
+    const b = await w.client()
+    await settle(w.clock)
+    const session = a.connection.session ?? ''
+    expect(b.session.handle.awareness.getStates().has(session)).toBe(true)
     await a.session.destroy()
     await settle(w.clock)
     expect(b.session.handle.awareness.getStates().has(session)).toBe(false)

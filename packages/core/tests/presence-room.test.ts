@@ -151,6 +151,18 @@ describe('PresenceRoom', () => {
     ])
   })
 
+  it('shows the peers of a room that another holder joined before', async () => {
+    const w = world()
+    const connection = w.connect()
+    connection.retain('board:1')
+    await settle(w.clock)
+    const a = new PresenceRoom({ connection, room: 'board:1', user: ann, clock: w.clock })
+    const b = w.room(bob)
+    await settle(w.clock)
+    expect(a.state.peers.map(p => p.user)).toEqual([bob])
+    expect(b.presence.state.peers.map(p => p.user)).toEqual([ann])
+  })
+
   it('removes a peer that leaves', async () => {
     const w = world()
     const a = w.room(ann)

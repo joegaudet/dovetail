@@ -78,8 +78,16 @@ export function linkAwareness(
   ]
 
   return () => {
-    live = false
     clock.clearTimeout(timer)
+    // The room can stay joined for another holder, so tell the others that this state is gone.
+    if (live) {
+      try {
+        connection.send({ type: 'awareness', room, state: null })
+      } catch {
+        // The connection closed. The server removed the state.
+      }
+    }
+    live = false
     for (const stop of stops) stop()
     dropRemote()
   }
