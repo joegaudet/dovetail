@@ -45,6 +45,7 @@ await server.notify('u2', {
 | `awarenessTimeout` | 30000 ms          | The time after which an awareness state with no update goes.             |
 | `clock`            | the system clock  | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                 |
 | `onError`          | none              | Gets each exception of a hook. The client gets a safe `internal` error.  |
+| `onSessionEnd`     | none              | Called once when a connection closes, with `{ id, user, rooms }`.        |
 
 A user can join only the own per-user room (`user:<id>`), whatever `authorize` answers.
 

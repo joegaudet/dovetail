@@ -213,7 +213,10 @@ const dovetail = createDovetailServer({
 
 - The `authorize` hook must let a user join and write only the `lattice:` rooms of the docs
   that the user can open.
-- The Dovetail server has no hook for the end of a session. Call `bridge.close(room)` when a
-  client goes, or the Lattice presence timeout removes the client.
+- Give the server `onSessionEnd: session => bridge.onSessionEnd(session)`. When a connection
+  closes, the bridge closes the Lattice connection of each client room of that session, as the
+  Lattice socket server does. It does not close a connection that a newer session uses. A
+  reconnect then makes a new Lattice connection, and the client joins again with its seq.
+  `bridge.close(room)` closes one client room.
 - A message is one Dovetail message, so a snapshot must be smaller than `maxMessageBytes`
   (default 1 MB).
