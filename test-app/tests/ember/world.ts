@@ -3,7 +3,7 @@
 import type Owner from '@ember/owner'
 import { Connection, LOCAL_LOCKS, PresenceRoom } from '@dovetail-ts/core'
 import type { NetworkSignal, PresenceUser, StoreSink } from '@dovetail-ts/core'
-import type { DovetailService } from '@dovetail-ts/ember'
+import type { DovetailService, PresenceTimings } from '@dovetail-ts/ember'
 import type { StoreOp } from '@dovetail-ts/protocol'
 import { FakeHub, NetworkSwitch } from '@dovetail-ts/test-support'
 import { configure } from '@harnessed-ts/core'
@@ -53,7 +53,11 @@ export function world(options: WorldOptions = {}) {
     server,
     dbName,
     /** Configures the `dovetail` service of `owner` for `user`, and waits until it is ready. */
-    async configure(owner: Owner, user: PresenceUser = ana): Promise<DovetailService> {
+    async configure(
+      owner: Owner,
+      user: PresenceUser = ana,
+      presence: PresenceTimings = {},
+    ): Promise<DovetailService> {
       const dovetail = owner.lookup('service:dovetail') as DovetailService
       await dovetail.configure({
         transport: () => hub.connect(),
@@ -62,14 +66,15 @@ export function world(options: WorldOptions = {}) {
         dbName,
         connection: { network: clientNetwork },
         sync: { locks: LOCAL_LOCKS, channel: undefined },
+        presence,
       })
       return dovetail
     },
     /** A second user in the same page: a plain connection and a presence room. */
-    peer(user: PresenceUser, room: string) {
+    peer(user: PresenceUser, room: string, timings: PresenceTimings = {}) {
       const connection = new Connection({ transport: () => hub.connect(), network: clientNetwork })
       connection.connect()
-      const presence = new PresenceRoom({ connection, room, user })
+      const presence = new PresenceRoom({ ...timings, connection, room, user })
       cleanups.push(() => {
         presence.destroy()
         connection.close()

@@ -13,8 +13,8 @@ export default {
       'services/**/*.js',
       'helpers/**/*.js',
     ]),
-    // `<Dovetail::AvatarStack>`, the `dovetail` service and the helpers resolve in the host app.
-    addon.appReexports(['components/**/*.js', 'services/**/*.js', 'helpers/**/*.js']),
+    // `<Dovetail::AvatarStack>`, and the `dovetail` service resolve in the host app.
+    addon.appReexports(['components/**/*.js', 'services/**/*.js']),
     addon.dependencies(),
     babel({ extensions: ['.js', '.gjs', '.ts', '.gts'], babelHelpers: 'bundled' }),
     addon.gjs(),
