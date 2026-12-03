@@ -303,6 +303,11 @@ export function latticeServerBridge<W extends WriteLike>(
     status,
     errors: [{ status: String(status), title }],
   })
+  // A function, not a method: the server calls the hooks with no receiver.
+  const close = (room: string) => {
+    conns.get(room)?.conn.close()
+    conns.delete(room)
+  }
   return {
     async handleWrite(write) {
       const { op, room } = write
@@ -324,11 +329,8 @@ export function latticeServerBridge<W extends WriteLike>(
       return { ok: true }
     },
     onSessionEnd({ id, rooms }) {
-      for (const room of rooms) if (conns.get(room)?.session === id) this.close(room)
+      for (const room of rooms) if (conns.get(room)?.session === id) close(room)
     },
-    close(room) {
-      conns.get(room)?.conn.close()
-      conns.delete(room)
-    },
+    close,
   }
 }

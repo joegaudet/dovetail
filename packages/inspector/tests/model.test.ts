@@ -43,7 +43,7 @@ function fakeSync(state: Partial<SyncState> = {}) {
 }
 
 describe('InspectorModel', () => {
-  it('follows the connection: its state, its history and its rooms', () => {
+  it('follows the connection: its state, its history and its rooms', async () => {
     const connection = connectionFor()
     let now = 0
     const model = new InspectorModel({ connection, now: () => ++now })
@@ -54,8 +54,10 @@ describe('InspectorModel', () => {
     expect(model.rooms).toEqual([{ room: 'note:1', cursor: undefined, holders: 1 }])
     // A second holder sends nothing on the wire, but the count changes.
     const second = connection.retain('note:1')
+    await Promise.resolve()
     expect(model.rooms).toEqual([{ room: 'note:1', cursor: undefined, holders: 2 }])
     second()
+    await Promise.resolve()
     expect(model.rooms).toEqual([{ room: 'note:1', cursor: undefined, holders: 1 }])
     connection.close()
     expect(model.history).toEqual([

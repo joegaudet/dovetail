@@ -219,6 +219,29 @@ describe('the end of a session', () => {
     expect(ended).toEqual([{ id: c.session, user: { id: 'ana' }, rooms: ['note:1', 'note:2'] }])
   })
 
+  it('calls onSessionEnd after the frames of the session that are still in work', async () => {
+    const order: string[] = []
+    let allow: (ok: boolean) => void = () => {}
+    const { hub } = setup({
+      authorize: (_user, _room, action) =>
+        action === 'join' || new Promise<boolean>(resolve => (allow = resolve)),
+      handleWrite: () => {
+        order.push('write')
+        return { ok: true }
+      },
+      onSessionEnd: () => void order.push('end'),
+    })
+    const c = await joined(hub, 'note:1')
+    c.send({ type: 'write', id: 'w1', room: 'note:1', op: note('A') })
+    await new Promise(r => setTimeout(r, 0))
+    c.transport.close()
+    await new Promise(r => setTimeout(r, 0))
+    expect(order).toEqual([])
+    allow(true)
+    await new Promise(r => setTimeout(r, 0))
+    expect(order).toEqual(['write', 'end'])
+  })
+
   it('sends an exception of onSessionEnd to onError', async () => {
     const onError = vi.fn()
     const { hub } = setup({

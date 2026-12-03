@@ -1,6 +1,9 @@
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
 import { render, waitUntil } from '@ember/test-helpers'
+import Component from '@glimmer/component'
+import type Owner from '@ember/owner'
+import type { Connection } from '@dovetail-ts/core'
 import { ember } from '@harnessed-ts/ember'
 import { DocSession } from '@dovetail-ts/core'
 import { MemoryDocStorage } from '@dovetail-ts/crdt'
@@ -50,6 +53,29 @@ module('Inspector | <DovetailInspector>', function (hooks) {
       'online: offline → connecting',
       'opened: connecting → open',
     ])
+    w.destroy()
+  })
+
+  test('shows a hold that a component takes in its render, after the panel', async function () {
+    const w = world()
+    const dovetail = await w.configure(this.owner)
+    await waitUntil(() => dovetail.connection?.isOpen)
+    const connection = dovetail.connection!
+    // A component that holds a room from its constructor, in the same render as the panel.
+    class Holder extends Component<{ Args: { connection: Connection } }> {
+      constructor(owner: Owner, args: { connection: Connection }) {
+        super(owner, args)
+        args.connection.retain('note:9')
+      }
+    }
+    await render(
+      <template>
+        <DovetailInspector @dovetail={{dovetail}} />
+        <Holder @connection={{connection}} />
+      </template>,
+    )
+    const inspector = new InspectorHarness(ember())
+    await inspector.holders.should.deep.equal([1])
     w.destroy()
   })
 

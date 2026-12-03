@@ -129,7 +129,8 @@ export class InspectorModel implements InspectorSnapshot {
       // The rooms change with a join or a leave (an ack), and the cursors with a feed.
       connection.onMessage('ack', read),
       connection.onMessage('feed', read),
-      connection.onHoldersChange(read),
+      // A component can take a hold in a render that already read the model, so read later.
+      connection.onHoldersChange(() => queueMicrotask(read)),
     )
   }
 

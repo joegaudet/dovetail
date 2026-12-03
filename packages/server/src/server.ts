@@ -183,12 +183,12 @@ export class DovetailServer<U extends User = User> {
       if (!this.#sessions.delete(session)) return
       const rooms = [...session.rooms]
       for (const room of rooms) this.#leave(session, room)
-      const { onSessionEnd, onError } = this.#options
-      if (!onSessionEnd) return
+      if (!this.#options.onSessionEnd) return
       const info = { id: session.id, user: session.user, rooms }
-      Promise.resolve()
-        .then(() => onSessionEnd(info))
-        .catch(error => onError?.(error))
+      // After the frames of the session that are still in work.
+      session.queue = session.queue
+        .then(() => this.#options.onSessionEnd?.(info))
+        .catch(error => this.#options.onError?.(error))
     })
   }
 

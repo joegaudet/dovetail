@@ -43,14 +43,16 @@ that the `ack` waits for it.
 
 `holders(room)` gives the number of `retain` calls of a room that are not released.
 `onHoldersChange(listener)` runs after each change, because a second hold sends no message. The
-inspector model follows it, and the panel shows `note:1 @ c3 (2 holders)`.
+inspector model follows it in a microtask, because a component can take a hold in a render that
+already read the model. The panel shows `note:1 @ c3 (2 holders)`.
 `InspectorHarness.holders()` gives the counts. The model also reads again on each join, because
 the connection sets the cursor of a join after the `ack` listeners.
 
 ### The end of a session
 
 `createDovetailServer({ onSessionEnd })` gets `{ id, user, rooms }` once, when a connection
-closes. An exception of the hook goes to `onError`. The Ruby server takes `on_session_end:` with
+closes. The hook runs after the frames of the session that are still in work, so no write of
+the session comes after it. An exception of the hook goes to `onError`. The Ruby server takes `on_session_end:` with
 the same data, and `Dovetail::Rails.configure` has `config.on_session_end`.
 
 `latticeServerBridge` gives `onSessionEnd`. It closes the Lattice connection of each client room
@@ -80,7 +82,8 @@ JSON:API cache. The Millwork test uses the Transformations of `@millwork-ts/warp
 ## Consequences
 
 - A custom Ruby fanout must call the block of `join`, or the client gets no `ack`.
-- The channel uses three private methods of `ActionCable::Channel::Streams`. They exist from
-  Rails 5 to Rails 8.1. A new Rails version can change them, and the channel spec then fails.
+- The channel uses three private methods of `ActionCable::Channel::Streams`
+  (`worker_pool_stream_handler`, `streams` and `pubsub`). This item checked them only in
+  ActionCable 8.1.4. Another Rails version can change them, and the channel spec then fails.
 - The test app build of a real WarpDrive store (the "env" error of M8) has the same cause. This
   item did not change `test-app/babel.config.mjs`, because the Vitest tests cover the store.

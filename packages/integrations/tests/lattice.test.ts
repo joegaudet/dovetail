@@ -268,7 +268,9 @@ describe('the Lattice transport bridge', () => {
     await join('c2', 's3')
     bridge.onSessionEnd({ id: 's2', rooms: [latticeRoom('sheet-1', 'c2')] })
     expect(docs.closed).toBe(1)
-    bridge.onSessionEnd({ id: 's3', rooms: [latticeRoom('sheet-1', 'c2'), 'notes'] })
+    // The server calls the hook with no receiver.
+    const { onSessionEnd } = bridge
+    onSessionEnd({ id: 's3', rooms: [latticeRoom('sheet-1', 'c2'), 'notes'] })
     expect(docs.closed).toBe(2)
   })
 

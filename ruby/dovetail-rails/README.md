@@ -39,7 +39,8 @@ The client uses `@dovetail-ts/transport-cable`, which subscribes to `Dovetail::C
 - ActionCable runs the actions of a connection on a worker pool, so two frames can run in a
   different order. Set `config.action_cable.worker_pool_size = 1` when the order matters.
 - The `ack` of a join goes out only when the stream of the room is live (the pubsub adapter
-  confirms the subscription). Thus a member gets each broadcast after the `ack`, with each
-  adapter.
+  confirms the subscription). Thus a new member gets each broadcast after the join, with each
+  adapter. The order of a broadcast and the `ack` is fixed only with a worker pool of 1 (see
+  above).
 - The awareness states and the default doc store are in the memory of each process. Give
   `config.docs` a shared store when you run more than one cable process.
