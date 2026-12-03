@@ -3,10 +3,12 @@
 Status: accepted (2026-12-03)
 
 ## Context
+
 The user added notifications to the requirements: toasts, an in-app inbox and activity
 feeds. Joinery already has a `Toaster` component.
 
 ## Decision
+
 A notification is a JSON:API `notification` resource. It goes to a per-user room on the
 store feed, so it enters WarpDrive like any other record. One stream feeds three surfaces:
 
@@ -18,4 +20,5 @@ store feed, so it enters WarpDrive like any other record. One stream feeds three
 The Node server and the Rails gems have a `notify(user, payload)` API.
 
 ## Consequences
+
 Dovetail does not make its own toast component. Email delivery is not in scope.
