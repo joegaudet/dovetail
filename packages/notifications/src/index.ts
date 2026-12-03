@@ -1,2 +1,15 @@
-/** The name of this package. The real exports come in a later milestone. */
-export const PACKAGE_NAME = '@dovetail-ts/notifications'
+// The notification stream, the inbox model, activity feeds and the toast bridge (M4.5).
+export { NotificationInbox } from './inbox.ts'
+export type { InboxOptions, InboxState, NotificationItem } from './inbox.ts'
+export { ActivityLog, describeGroup, groupActivity, notificationActivity } from './activity.ts'
+export type { ActivityEvent, ActivityGroup, GroupOptions } from './activity.ts'
+export { bridgeToasts } from './toasts.ts'
+export type { SyncEvent, ToastBridgeOptions, ToastOptions, ToastSink } from './toasts.ts'
+export { default as ActivityFeed } from './components/dovetail/activity-feed.gts'
+export type { ActivityFeedSignature } from './components/dovetail/activity-feed.gts'
+export { default as Inbox } from './components/dovetail/inbox.gts'
+export type { InboxSignature, InboxTab } from './components/dovetail/inbox.gts'
+export { default as InboxButton } from './components/dovetail/inbox-button.gts'
+export type { InboxButtonSignature } from './components/dovetail/inbox-button.gts'
+export { default as ToastBridge } from './components/dovetail/toast-bridge.gts'
+export type { ToastBridgeSignature } from './components/dovetail/toast-bridge.gts'

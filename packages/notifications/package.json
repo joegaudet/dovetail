@@ -23,6 +23,10 @@
       "types": "./declarations/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./*": {
+      "types": "./declarations/*.d.ts",
+      "default": "./dist/*.js"
+    },
     "./addon-main.js": "./addon-main.cjs"
   },
   "typesVersions": {
@@ -62,6 +66,8 @@
     "@babel/core": "^7.29.7",
     "@babel/plugin-transform-typescript": "^7.29.7",
     "@babel/runtime": "^7.29.7",
+    "@dovetail-ts/server": "workspace:*",
+    "@dovetail-ts/test-support": "workspace:*",
     "@ember/library-tsconfig": "^3.0.0",
     "@embroider/addon-dev": "^8.4.2",
     "@glimmer/component": "^2.2.1",
@@ -86,6 +92,12 @@
   "ember-addon": {
     "version": 2,
     "type": "addon",
-    "main": "addon-main.cjs"
+    "main": "addon-main.cjs",
+    "app-js": {
+      "./components/dovetail/activity-feed.js": "./dist/_app_/components/dovetail/activity-feed.js",
+      "./components/dovetail/inbox-button.js": "./dist/_app_/components/dovetail/inbox-button.js",
+      "./components/dovetail/inbox.js": "./dist/_app_/components/dovetail/inbox.js",
+      "./components/dovetail/toast-bridge.js": "./dist/_app_/components/dovetail/toast-bridge.js"
+    }
   }
 }
