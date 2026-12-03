@@ -1,4 +1,4 @@
-// The SSE transport (ADR 0011). The server frames arrive on one event stream. Each client
+// The SSE transport (ADR 0012). The server frames arrive on one event stream. Each client
 // frame goes in its own POST, one at a time, so the server gets them in order. The transport
 // does not reconnect: the Connection of @dovetail-ts/core makes a new transport for that.
 import { parseSse, readText } from '@ember-marquetry/sse'

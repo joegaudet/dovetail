@@ -1,4 +1,4 @@
-// The Yjs binding. It uses the Tiptap extensions on `@tiptap/y-tiptap` (ADR 0011c).
+// The Yjs binding. It uses the Tiptap extensions on `@tiptap/y-tiptap` (ADR 0013).
 import type { AnyExtension } from '@tiptap/core'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'

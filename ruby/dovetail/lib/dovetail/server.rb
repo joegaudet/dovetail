@@ -74,7 +74,7 @@ module Dovetail
   end
 
   # The Dovetail server: sessions, rooms, the store feed, the doc relay, awareness and
-  # notifications. The same rules as @dovetail-ts/server (docs/protocol.md, ADR 0011).
+  # notifications. The same rules as @dovetail-ts/server (docs/protocol.md, ADR 0012).
   #
   #   server = Dovetail::Server.new(
   #     authenticate: ->(token) { User.find_by_token(token) },

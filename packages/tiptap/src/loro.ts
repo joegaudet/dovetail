@@ -1,4 +1,4 @@
-// The Loro binding. It uses the ProseMirror plugins of `loro-prosemirror` (ADR 0012e).
+// The Loro binding. It uses the ProseMirror plugins of `loro-prosemirror` (ADR 0014).
 import { Extension } from '@tiptap/core'
 import type { Node } from '@tiptap/pm/model'
 import type { EditorState } from '@tiptap/pm/state'

@@ -23,7 +23,7 @@ server.notify("u2", verb: "commented", actor: { "type" => "user", "id" => "u1" }
 | Part                            |                                                                   |
 | ------------------------------- | ----------------------------------------------------------------- |
 | `Dovetail::Protocol.parse`      | The trust boundary. The same checks and limits as `parseMessage`. |
-| `Dovetail::Server`              | The rules of `docs/protocol.md` and ADR 0011, as the Node server. |
+| `Dovetail::Server`              | The rules of `docs/protocol.md` and ADR 0012, as the Node server. |
 | `Dovetail::NotificationsApp`    | A Rack app: `GET /` (a page of notifications) and `POST /read-all`. |
 | `MemoryNotificationStore`, `MemoryDocPersistence`, `MemoryFeedLog`, `LocalFanout` | The memory defaults. |
 

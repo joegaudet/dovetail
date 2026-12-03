@@ -1,4 +1,4 @@
-# 0011c: The Tiptap binding, and comments and versions in the document
+# 0013: The Tiptap binding, and comments and versions in the document
 
 Status: accepted (2026-12-03)
 

@@ -129,7 +129,7 @@ describe('per-user undo', () => {
   it('undoes only the changes of this user', async () => {
     const [a, b] = await twoPanes()
     // Bob writes first. The undo of the edit that makes the text of a paragraph removes that
-    // text, also the text of peers in it (ADR 0012e).
+    // text, also the text of peers in it (ADR 0014).
     b.editor.commands.insertContent('Bob')
     a.editor.commands.insertContentAt(1, 'Ann ')
     expect(b.editor.getText()).toBe('Ann Bob')

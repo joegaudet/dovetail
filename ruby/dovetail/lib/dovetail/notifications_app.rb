@@ -4,7 +4,7 @@ require "json"
 require "uri"
 
 module Dovetail
-  # The notification endpoints as a Rack app (ADR 0011), as the Node server has them:
+  # The notification endpoints as a Rack app (ADR 0012), as the Node server has them:
   #
   # - `GET /?filter=unread|all|archived&before=<next>&limit=<n>`: a page of notifications, the
   #   newest first, as a JSON:API document with `meta.next` and `meta.unread`.

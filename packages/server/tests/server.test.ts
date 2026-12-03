@@ -272,7 +272,7 @@ describe('awareness', () => {
       state: null,
     })
     b.send({ type: 'awareness', room: 'note:1', state: { typing: false } })
-    // No presence snapshot at a join (ADR 0011): `c` gets only the removal.
+    // No presence snapshot at a join (ADR 0012): `c` gets only the removal.
     const c = await joined(hub, 'note:1')
     b.transport.close()
     expect(await c.next()).toMatchObject({ clientId: b.session, state: null })

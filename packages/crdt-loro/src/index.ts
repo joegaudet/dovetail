@@ -1,4 +1,4 @@
-// The Loro DocEngine (ADR 0002, ADR 0012e). Versions use the native history of Loro (frontiers),
+// The Loro DocEngine (ADR 0002, ADR 0014). Versions use the native history of Loro (frontiers),
 // and comment anchors use Loro cursors.
 import { Cursor, LoroDoc, UndoManager, VersionVector } from 'loro-crdt'
 import type { Frontiers, LoroEventBatch } from 'loro-crdt'

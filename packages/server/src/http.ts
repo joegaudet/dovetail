@@ -1,5 +1,5 @@
 // The HTTP side of the server, on Hono: the WebSocket endpoint, the SSE endpoint and the
-// notification endpoints (ADR 0011). `listen` serves them on Node with `ws`.
+// notification endpoints (ADR 0012). `listen` serves them on Node with `ws`.
 import { serve, upgradeWebSocket } from '@hono/node-server'
 import { Hono } from 'hono'
 import type { Context } from 'hono'

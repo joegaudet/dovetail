@@ -2,7 +2,7 @@
 
 module Dovetail
   # The ActionCable channel of Dovetail. Each frame of the protocol is the string field `frame`
-  # of the cable data, both ways (ADR 0011). `receive` is its only action.
+  # of the cable data, both ways (ADR 0012). `receive` is its only action.
   #
   # ActionCable runs the actions of a connection on a worker pool, so two frames can run in a
   # different order. Set `config.action_cable.worker_pool_size = 1` when the order matters.

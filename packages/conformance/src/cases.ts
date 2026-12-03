@@ -1,6 +1,6 @@
 // The conformance cases (ADR 0001). Each Dovetail server must pass each case: the Node server
 // and the Rails gem (M5). A protocol change needs a new case. The list grows with each
-// milestone. The server under test installs the fixture hooks of the README (ADR 0011).
+// milestone. The server under test installs the fixture hooks of the README (ADR 0012).
 import type { ClientMessage, NotificationResource, ServerMessage } from '@dovetail-ts/protocol'
 
 /** The clients of a case. One connection each. */

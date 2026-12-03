@@ -1,4 +1,4 @@
-// The DocEngine interface (ADR 0002, ADR 0011c). It hides the CRDT engine: Yjs (the reference
+// The DocEngine interface (ADR 0002, ADR 0013). It hides the CRDT engine: Yjs (the reference
 // engine), Loro and Automerge. Each engine package implements it.
 
 /** A JSON value. Awareness states and shared map values are JSON. */

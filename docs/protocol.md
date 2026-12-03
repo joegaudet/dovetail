@@ -209,7 +209,7 @@ list grows with each milestone.
 
 ## Server rules
 
-ADR 0011 gives these rules for each server. They do not change the messages.
+ADR 0012 gives these rules for each server. They do not change the messages.
 
 - The server handles the messages of one connection one at a time, in order.
 - A join gets its `ack`, with the cursor of the room. When the join has `since`, the feed

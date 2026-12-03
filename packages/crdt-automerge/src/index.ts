@@ -1,4 +1,4 @@
-// The Automerge DocEngine (ADR 0002, ADR 0012e). Versions use the native history of Automerge
+// The Automerge DocEngine (ADR 0002, ADR 0014). Versions use the native history of Automerge
 // (heads), and comment anchors use Automerge cursors. There is no Tiptap binding and no undo.
 import * as A from '@automerge/automerge'
 import type {

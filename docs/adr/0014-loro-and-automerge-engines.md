@@ -1,7 +1,7 @@
-# 0012e: The Loro and Automerge engines, and the entries of the Tiptap bindings
+# 0014: The Loro and Automerge engines, and the entries of the Tiptap bindings
 
-Status: proposed (2026-12-03). The maintainer must agree to the change of the capability rule
-(see "A capability without a binding").
+Status: accepted (2026-12-03). The maintainer accepted the change of the capability rule (see
+"A capability without a binding" and the amendment in ADR 0002).
 
 ## Context
 
@@ -18,7 +18,7 @@ The ProseMirror bindings are `loro-prosemirror` 0.4 and `@automerge/prosemirror`
   There is no `@dovetail-ts/tiptap/automerge` entry (see Automerge below).
 - The engine libraries are optional peer dependencies of `@dovetail-ts/tiptap`, so an app that
   uses Loro only does not install Yjs. The package does not use `y-prosemirror` or
-  `@automerge/prosemirror` now. This replaces the last consequence of ADR 0011c.
+  `@automerge/prosemirror` now. This replaces the last consequence of ADR 0013.
 
 ### Loro
 

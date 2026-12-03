@@ -5,7 +5,7 @@ import { createDovetail } from '../src/index.ts'
 import { loroBinding } from '../src/loro.ts'
 
 // `@automerge/prosemirror` makes its own ProseMirror schema, so it cannot edit the schema of a
-// Tiptap editor (ADR 0012e). Automerge has no Tiptap binding.
+// Tiptap editor (ADR 0014). Automerge has no Tiptap binding.
 describe('automerge', () => {
   it('has no Tiptap binding, so createDovetail gives a CapabilityError', () => {
     const handle = automergeEngine().create()

@@ -1,7 +1,7 @@
 # @dovetail-ts/conformance
 
 The protocol conformance suite. It runs against any Dovetail server. The Node server
-(`@dovetail-ts/server`) and the Rails gem (`dovetail-rails`) pass it (ADR 0001, ADR 0011).
+(`@dovetail-ts/server`) and the Rails gem (`dovetail-rails`) pass it (ADR 0001, ADR 0012).
 
 Part of [Dovetail](https://joegaudet.com/dovetail/). Not released yet.
 

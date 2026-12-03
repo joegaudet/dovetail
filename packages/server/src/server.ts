@@ -1,6 +1,6 @@
 // The core of the Node server: sessions, rooms, the store feed, the doc relay, awareness and
 // notifications. It takes a ServerTransport for each connection, so the WebSocket endpoint,
-// the SSE endpoint and the in-page FakeHub use the same logic (ADR 0011).
+// the SSE endpoint and the in-page FakeHub use the same logic (ADR 0012).
 import {
   DEFAULT_LIMITS,
   NOTIFICATION_TYPE,

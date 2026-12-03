@@ -1,5 +1,5 @@
 // Collaboration, carets, per-user undo, version history, comment threads and activity events
-// for Tiptap 3, on any `DocEngine` with a binding (ADR 0011c).
+// for Tiptap 3, on any `DocEngine` with a binding (ADR 0013).
 import { Extension } from '@tiptap/core'
 import type { Editor, JSONContent } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'

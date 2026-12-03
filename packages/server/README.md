@@ -75,4 +75,4 @@ on Node with `ws`, and gives `{ port, url, close() }`.
 | `POST /notifications/read-all` | Marks each unread notification as read. The answer is `{ meta: { updated } }`.                                                                                                                                                         |
 
 The rules of the server (the order of messages, the doc sync of an opaque server, the writes
-to a per-user room) are in `docs/protocol.md` and ADR 0011.
+to a per-user room) are in `docs/protocol.md` and ADR 0012.

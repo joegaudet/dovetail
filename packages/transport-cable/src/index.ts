@@ -1,4 +1,4 @@
-// The ActionCable transport (ADR 0011). It talks to the channel of the `dovetail-rails` gem.
+// The ActionCable transport (ADR 0012). It talks to the channel of the `dovetail-rails` gem.
 // Each frame is the string field `frame` of the cable data, both ways, so the gem checks its
 // size before it parses it. The transport does not reconnect: the Connection of
 // @dovetail-ts/core makes a new transport for that.
