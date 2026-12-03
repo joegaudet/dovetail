@@ -614,12 +614,27 @@ importers:
       '@benchdog-ts/client':
         specifier: ^0.4.0
         version: 0.4.0
+      '@benchdog-ts/core':
+        specifier: ^0.4.0
+        version: 0.4.0
       '@millwork-ts/core':
         specifier: ^1.0.0
         version: 1.0.0
+      '@millwork-ts/warp-drive':
+        specifier: ^1.0.0
+        version: 1.0.0(@millwork-ts/core@1.0.0)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))
       '@switchyard-ts/core':
         specifier: 0.5.0
         version: 0.5.0(@real-enums/core@2.3.0)
+      '@warp-drive/core':
+        specifier: ^5.9.1
+        version: 5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0)
+      '@warp-drive/json-api':
+        specifier: ^5.9.1
+        version: 5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))(supports-color@7.2.0)
+      '@warp-drive/legacy':
+        specifier: ^5.9.1
+        version: 5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))(@warp-drive/utilities@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(@warp-drive/core@5.9.1(@babel/core@7.29.16(supports-color@7.2.0))(@glint/template@1.11.1)(supports-color@7.2.0))(supports-color@7.2.0))(supports-color@7.2.0)
       tsup:
         specifier: ^8.5.1
         version: 8.5.1(postcss@8.5.34)(supports-color@7.2.0)(typescript@6.0.3)(yaml@2.9.1)

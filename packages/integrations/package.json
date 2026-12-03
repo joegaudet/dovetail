@@ -75,8 +75,13 @@
   },
   "devDependencies": {
     "@benchdog-ts/client": "^0.4.0",
+    "@benchdog-ts/core": "^0.4.0",
     "@millwork-ts/core": "^1.0.0",
+    "@millwork-ts/warp-drive": "^1.0.0",
     "@switchyard-ts/core": "0.5.0",
+    "@warp-drive/core": "^5.9.1",
+    "@warp-drive/json-api": "^5.9.1",
+    "@warp-drive/legacy": "^5.9.1",
     "tsup": "^8.5.1"
   },
   "publishConfig": {
