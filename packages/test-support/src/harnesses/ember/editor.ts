@@ -2,8 +2,8 @@ import { Harness, testId } from '@harnessed-ts/core'
 import { DovetailHarness } from '../../dovetail-harness'
 
 /**
- * `<Dovetail::Editor>`: a Tiptap editor that co-edits a document. `state()` is `synced` when
- * the server has each local change, or `syncing`.
+ * `<Dovetail::Editor>`: a Tiptap editor that co-edits a document. `state()` is `loading` until
+ * the doc session starts, then `syncing`, and `synced` when the server has each local change.
  */
 @Harness({ host: testId('dovetail-editor') })
 export class EditorHarness extends DovetailHarness {

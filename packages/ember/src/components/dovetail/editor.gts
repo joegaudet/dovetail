@@ -79,6 +79,12 @@ export default class Editor extends Component<EditorSignature> {
     })
   }
 
+  /** `loading` until the session starts, then `syncing` or `synced`. */
+  get state(): string {
+    if (!this.doc.started) return 'loading'
+    return this.doc.synced ? 'synced' : 'syncing'
+  }
+
   /** The names of the peers with a caret in the document (the `cursor` field of Tiptap). */
   get carets(): string {
     return this.presence.state.peers
@@ -108,12 +114,15 @@ export default class Editor extends Component<EditorSignature> {
   <template>
     <div
       data-test-dovetail-editor
-      data-state={{if this.doc.synced 'synced' 'syncing'}}
+      data-state={{this.state}}
       data-carets={{this.carets}}
       style='border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); color: var(--foreground)'
       ...attributes
     >
-      <div {{this.mount}}></div>
+      {{! The editor starts with the session: a local edit before it would not go to the server. }}
+      {{#if this.doc.started}}
+        <div {{this.mount}}></div>
+      {{/if}}
       {{yield (hash presence=this.presence features=this.features)}}
     </div>
   </template>

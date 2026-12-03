@@ -58,6 +58,12 @@ export class LivePresence implements PresenceSource {
 /** A CRDT document of a room, synced by a `DocSession`, with a tracked `synced`. */
 export class LiveDoc {
   @tracked synced = false
+  /**
+   * True when the session started: the stored updates are in the document, and each new local
+   * update goes to the server. An editor waits for it, because a local update before the start
+   * does not go to the server.
+   */
+  @tracked started = false
   /** The session, when it started. */
   session: DocSession | undefined
   /** Resolves when the session started. */
@@ -78,6 +84,7 @@ export class LiveDoc {
     this.session = session
     session.onSyncChange(synced => (this.synced = synced))
     await session.start()
+    this.started = true
   }
 
   async destroy(): Promise<void> {

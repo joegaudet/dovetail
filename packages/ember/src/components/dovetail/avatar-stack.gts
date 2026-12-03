@@ -56,17 +56,19 @@ export default class AvatarStack extends Component<AvatarStackSignature> {
           <Tooltip as |t|>
             <t.Trigger
               type='button'
-              aria-label={{label person}}
               data-test-dovetail-avatar
               data-name={{person.name}}
               data-status={{person.status}}
               style={{TRIGGER_STYLE}}
             >
-              <Avatar as |a|>
+              {{! The name and the status are the text of the button, so the name that a
+                  screen reader reads and the text are the same. }}
+              <span class='sr-only' data-test-dovetail-avatar-label>{{label person}}</span>
+              <Avatar aria-hidden='true' as |a|>
                 {{#if person.avatarUrl}}
                   <a.Image @src={{person.avatarUrl}} alt='' />
                 {{/if}}
-                <a.Fallback>{{initials person.name}}</a.Fallback>
+                <a.Fallback style='color: var(--foreground)'>{{initials person.name}}</a.Fallback>
                 <a.Badge style={{dotColor person.status}} />
               </Avatar>
             </t.Trigger>
@@ -74,7 +76,12 @@ export default class AvatarStack extends Component<AvatarStackSignature> {
           </Tooltip>
         {{/each}}
         {{#if this.list.hidden.length}}
-          <g.Count role='img' aria-label={{this.overflowLabel}} title={{this.overflowLabel}}>
+          <g.Count
+            role='img'
+            style='color: var(--foreground)'
+            aria-label={{this.overflowLabel}}
+            title={{this.overflowLabel}}
+          >
             +{{this.list.hidden.length}}
           </g.Count>
         {{/if}}

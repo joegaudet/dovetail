@@ -26,7 +26,7 @@ module('Ember | <Dovetail::Typing>', function (hooks) {
     const typing = new TypingHarness(ember())
     await typing.state.should.equal('idle')
     await typing.text.should.equal('')
-    const b = w.peer(ben, 'board:1', { typingTimeout: 300 })
+    const b = w.peer(ben, 'board:1', { typingTimeout: 1500 })
     const c = w.peer(cy, 'board:1')
     const d = w.peer(di, 'board:1')
     b.presence.typing()

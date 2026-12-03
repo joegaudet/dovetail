@@ -18,7 +18,7 @@ export class AvatarStackHarness extends DovetailHarness {
 
   /** The accessible label of each visible avatar, for example `Ben, away`. */
   async labels(): Promise<string[]> {
-    return this.#avatars().map(avatar => avatar.attribute('aria-label').then(l => l ?? ''))
+    return this.elementBy(testId('dovetail-avatar-label')).texts()
   }
 
   /** The number of people that the overflow count holds. 0 when it does not show. */
