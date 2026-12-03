@@ -28,6 +28,10 @@
       "types": "./dist/yjs.d.ts",
       "default": "./dist/yjs.js"
     },
+    "./loro": {
+      "types": "./dist/loro.d.ts",
+      "default": "./dist/loro.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -45,9 +49,6 @@
     "@dovetail-ts/crdt": "workspace:*"
   },
   "peerDependencies": {
-    "@automerge/automerge": "^3.5.0",
-    "@automerge/prosemirror": "^0.2.0",
-    "@dovetail-ts/crdt-automerge": "workspace:*",
     "@dovetail-ts/crdt-loro": "workspace:*",
     "@dovetail-ts/crdt-yjs": "workspace:*",
     "@tiptap/core": "^3.0.0",
@@ -60,15 +61,6 @@
     "yjs": "^13.6.33"
   },
   "peerDependenciesMeta": {
-    "@automerge/automerge": {
-      "optional": true
-    },
-    "@automerge/prosemirror": {
-      "optional": true
-    },
-    "@dovetail-ts/crdt-automerge": {
-      "optional": true
-    },
     "@dovetail-ts/crdt-loro": {
       "optional": true
     },
@@ -95,8 +87,6 @@
     }
   },
   "devDependencies": {
-    "@automerge/automerge": "^3.5.0",
-    "@automerge/prosemirror": "^0.2.0",
     "@dovetail-ts/crdt-automerge": "workspace:*",
     "@dovetail-ts/crdt-loro": "workspace:*",
     "@dovetail-ts/crdt-yjs": "workspace:*",

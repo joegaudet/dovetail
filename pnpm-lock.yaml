@@ -787,12 +787,6 @@ importers:
         specifier: workspace:*
         version: link:../crdt
     devDependencies:
-      '@automerge/automerge':
-        specifier: ^3.5.0
-        version: 3.5.0
-      '@automerge/prosemirror':
-        specifier: ^0.2.0
-        version: 0.2.0
       '@dovetail-ts/crdt-automerge':
         specifier: workspace:*
         version: link:../crdt-automerge
@@ -1147,9 +1141,6 @@ packages:
 
   '@automerge/automerge@3.5.0':
     resolution: {integrity: sha512-ejbqJWfXWM2QbTcUK/5ugYiQiyOP7LYVAp/RuSvthCc07oek0FClMxEuouuhjrLjVPDSI34RP1ftGc45PF7WRA==}
-
-  '@automerge/prosemirror@0.2.0':
-    resolution: {integrity: sha512-Mixxftvfs12tKi7DsStobrQxFayoLJXhEjbrnmNnaQbMzwHrUzuwac+OUvw6ujbtXaulWX+JE8hAuHFAGRDsvQ==}
 
   '@babel/code-frame@7.29.7':
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
@@ -6462,9 +6453,6 @@ packages:
     resolution: {integrity: sha512-eNwHudNbO1folBP3JsZ19v9azXWtQZjICdr3Q0TDPIaeBQ3mXLrh54wM+er0+hSp+dWKf+Z8KM58CYzEyIYxYg==}
     engines: {node: '>=6'}
 
-  ordered-map@0.1.0:
-    resolution: {integrity: sha512-ttpssyEqKXIeTapKeFTFG+oUCnrC+Fmyy1DPjys0vPJtccBE3baKDFTbJPDuKd9/XHbnKKe+KPQKTzBLri6Mtw==}
-
   orderedmap@2.1.1:
     resolution: {integrity: sha512-TvAWxi0nDe1j/rtMcWcIj94+Ffe6n7zhow33h40SKxmsmozs6dz/e+EajymfoFcHd7sxNn8yHM8839uixMOV6g==}
 
@@ -6743,9 +6731,6 @@ packages:
 
   prosemirror-model@1.25.13:
     resolution: {integrity: sha512-MlDMWGjYXaYOeCiO17jcybntCOzPnN+97U0809ke2QsgPtxW3n5/sD6ZKyJONUgMw1iP93ohZTjeKjnRJ7L6kQ==}
-
-  prosemirror-schema-basic@1.2.5:
-    resolution: {integrity: sha512-McBWhfgOfThyu3Nltbs8SOUbM4t/h0pxteibaaHd1QR4S+F1t0u7M1ETaCE6/cveFoF+2fowTIBNkJOyeZQjNg==}
 
   prosemirror-schema-list@1.6.1:
     resolution: {integrity: sha512-QiL/QjgCWr+3Mhukm48E5d3XCC8lVEIanixGkXbWKUyxCUGy4ntVffFapmMwQ4vxhZw+8i7117W2N6FSyqyWfA==}
@@ -8082,19 +8067,6 @@ snapshots:
       lru-cache: 10.4.3
 
   '@automerge/automerge@3.5.0': {}
-
-  '@automerge/prosemirror@0.2.0':
-    dependencies:
-      '@automerge/automerge': 3.5.0
-      ordered-map: 0.1.0
-      prosemirror-changeset: 2.4.6
-      prosemirror-history: 1.5.2
-      prosemirror-model: 1.25.13
-      prosemirror-schema-basic: 1.2.5
-      prosemirror-schema-list: 1.6.1
-      prosemirror-state: 1.4.4
-      prosemirror-transform: 1.12.7
-      prosemirror-view: 1.44.0
 
   '@babel/code-frame@7.29.7':
     dependencies:
@@ -14616,8 +14588,6 @@ snapshots:
       strip-ansi: 5.2.0
       wcwidth: 1.0.1
 
-  ordered-map@0.1.0: {}
-
   orderedmap@2.1.1: {}
 
   os-locale@6.0.2:
@@ -14877,10 +14847,6 @@ snapshots:
   prosemirror-model@1.25.13:
     dependencies:
       orderedmap: 2.1.1
-
-  prosemirror-schema-basic@1.2.5:
-    dependencies:
-      prosemirror-model: 1.25.13
 
   prosemirror-schema-list@1.6.1:
     dependencies:
