@@ -1,0 +1,36 @@
+# Dovetail
+
+> Real-time and offline sync for Ember. The server pushes JSON:API documents into the
+> WarpDrive store. Local writes are optimistic, and an IndexedDB queue keeps them while the
+> client is offline. Tiptap documents co-edit through a pluggable CRDT engine (Yjs, Loro or
+> Automerge), with presence components and notifications (toasts, an inbox, activity feeds).
+
+Install `@dovetail-ts/core`, `@dovetail-ts/ember`, `@dovetail-ts/warp-drive` and a transport
+(`@dovetail-ts/transport-ws`, `@dovetail-ts/transport-sse` or `@dovetail-ts/transport-cable`),
+and `@ember-joinery/ember` for the tokens. Add `@dovetail-ts/notifications` for toasts and the
+inbox, and `@dovetail-ts/tiptap` with an engine (`@dovetail-ts/crdt-yjs`,
+`@dovetail-ts/crdt-loro` or `@dovetail-ts/crdt-automerge`) to co-edit. The servers are
+`@dovetail-ts/server` (Node) and the gems `dovetail` and `dovetail-rails` (Rails). The hosted
+adapters are `@dovetail-ts/hocuspocus`, `@dovetail-ts/liveblocks`, `@dovetail-ts/partykit`,
+`@dovetail-ts/supabase` and `@dovetail-ts/neon`.
+
+Guide: https://joegaudet.com/dovetail/guide/
+Stories: https://joegaudet.com/dovetail/stories/
+Live demo: https://joegaudet.com/dovetail/demo/#/demo
+Source: https://github.com/joegaudet/dovetail
+
+## Rules for writing code with Dovetail
+
+1. Call `configure()` of the `dovetail` service one time, for example in the application
+   route. Give it `transport`, `user`, `getToken` and `sink: storeSink(store)`.
+2. Write through `dovetail.write(room, op)`, not through the store. Then the write is
+   optimistic, and it waits in the queue while the client is offline.
+3. For a room with a document, call `dovetail.doc()` before `dovetail.presence()`, or use
+   `<Dovetail::Editor @room>`. Then the room has one awareness.
+4. Turn off the undo of Tiptap StarterKit (`undoRedo: false`). The CRDT has its own undo.
+5. Check `capabilities` of the engine before you show a feature. Automerge has no Tiptap
+   binding.
+6. On the server, implement `authenticate(token)` and `authorize(user, room, action)`. Never
+   trust a write of a client: check it in `handleWrite`.
+7. Test components with the harnesses of `@dovetail-ts/test-support` and the
+   `@harnessed-ts/should` matchers. Use `FakeHub` and `FakeClock` for the transport and time.
