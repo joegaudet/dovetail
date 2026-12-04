@@ -1,6 +1,6 @@
 {
   "name": "@dovetail-ts/inspector",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "A Switchyard inspector panel for the Dovetail connection, queue and rooms.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
