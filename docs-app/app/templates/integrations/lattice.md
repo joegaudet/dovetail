@@ -79,7 +79,7 @@ Lattice doc server, and the other writes go to `next` (default: an ack).
 ```ts
 import { createDocServer } from '@ember-lattice/server'
 import { createDovetailServer } from '@dovetail-ts/server'
-import { latticeServerBridge } from '@dovetail-ts/integrations/lattice'
+import { latticeServerBridge, parseLatticeRoom } from '@dovetail-ts/integrations/lattice'
 
 const bridge = latticeServerBridge({
   docServer: createDocServer({ store, engine }),
@@ -89,12 +89,19 @@ const bridge = latticeServerBridge({
 const dovetail = createDovetailServer({
   handleWrite: write => bridge.handleWrite(write),
   onSessionEnd: session => bridge.onSessionEnd(session),
-  authorize: (user, room) => canOpen(user, room),
+  authorize: (user, room) => {
+    if (!room.startsWith('lattice:')) return canAccess(user, room)
+    const parsed = parseLatticeRoom(room) // { docId, clientId } or null
+    return parsed !== null && canOpen(user, parsed.docId)
+  },
 })
 ```
 
 - The `authorize` hook must let a user join and write only the `lattice:` rooms of the docs that
-  the user can open.
+  the user can open. Read the doc id with `parseLatticeRoom(room)`. It gives null for a room
+  name that is not `lattice:<docId>:<clientId>`.
+- `latticeRoom(docId, clientId)` throws when an id has a `:`, so a room name has one meaning
+  only.
 - The bridge refuses (403) a Lattice message to a room that is not a `lattice:` room. It also
   refuses a message whose doc and client are not the ones of its room.
 - Each client room has one Lattice connection, also after a reconnect, so the session goes on

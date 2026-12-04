@@ -154,3 +154,10 @@ runs at once. When more than 256 frames wait for a missing number, the channel s
 the suite checks the order. `config.action_cable.worker_pool_size = 1` is no longer needed. This
 replaces that part of ADR 0012. The transport is not released yet, so there is no shim for an
 old client: a frame without `seq` runs as before.
+
+### A Lattice room name has one meaning (S8)
+
+`latticeRoom(docId, clientId)` throws when an id has a `:`. `parseLatticeRoom(room)` gives
+`{ docId, clientId }` for `lattice:<docId>:<clientId>` and null for each other name. The server
+bridge uses it, so a presence message for the doc `a:b` cannot pass in the room
+`lattice:a:b:c` of the doc `a`. The guide shows `parseLatticeRoom` in the `authorize` hook.

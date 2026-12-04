@@ -7,6 +7,7 @@ import {
   latticeRoom,
   latticeServerBridge,
   liveRows,
+  parseLatticeRoom,
   setCell,
 } from '../src/lattice.ts'
 import type { CollabSessionLike, LatticeTransaction, RowsRequestLike } from '../src/lattice.ts'
@@ -317,6 +318,42 @@ describe('the Lattice transport bridge', () => {
     expect(await bridge.handleWrite(write(join))).toEqual({ ok: true })
     expect(await bridge.handleWrite(write(presence))).toEqual({ ok: true })
     expect(received).toEqual([join, presence])
+  })
+
+  it('names each client room one way only, and parses it for authorize (S8)', async () => {
+    expect(() => latticeRoom('a:b', 'c')).toThrow(/:/)
+    expect(() => latticeRoom('a', 'b:c')).toThrow(/:/)
+    expect(parseLatticeRoom(latticeRoom('sheet-1', 'c1'))).toEqual({
+      docId: 'sheet-1',
+      clientId: 'c1',
+    })
+    expect(parseLatticeRoom('lattice:a:b:c')).toBeNull()
+    expect(parseLatticeRoom('lattice:a')).toBeNull()
+    expect(parseLatticeRoom('note:1')).toBeNull()
+    // A host that allows the doc `a` would allow the room `lattice:a:b:c`: the bridge refuses it.
+    const bridge = latticeServerBridge({
+      docServer: { connect: () => ({ receive: async () => {}, close() {} }) },
+      server: { publish: () => '1' },
+    })
+    const presence = {
+      v: 1,
+      type: 'presence',
+      docId: 'a:b',
+      cursor: null,
+      selection: null,
+      editing: null,
+    }
+    const result = await bridge.handleWrite({
+      session: 's1',
+      room: 'lattice:a:b:c',
+      op: {
+        op: 'upsert' as const,
+        document: {
+          data: { type: 'lattice-message', id: 'm1', attributes: { message: presence } },
+        },
+      },
+    })
+    expect(result).toMatchObject({ ok: false, status: 403 })
   })
 
   it('gives the other writes to `next`, and refuses a Lattice message in another room', async () => {
