@@ -15,7 +15,11 @@
     "realtime",
     "offline",
     "sync",
-    "crdt"
+    "crdt",
+    "claude",
+    "claude-code",
+    "agent",
+    "skill"
   ],
   "type": "module",
   "types": "./dist/index.d.ts",
@@ -25,6 +29,9 @@
       "default": "./dist/index.js"
     },
     "./package.json": "./package.json"
+  },
+  "bin": {
+    "dovetail-skills": "./dist/cli.js"
   },
   "files": [
     "dist",
