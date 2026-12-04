@@ -87,6 +87,31 @@ RSpec.describe Dovetail::Channel do
     end
   end
 
+  it "does not write the hello token to the log (S10)" do
+    channel, connection = subscribe
+    log = StringIO.new
+    logger = ActiveSupport::Logger.new(log)
+    logger.level = :debug
+    allow(connection).to receive(:logger).and_return(logger)
+    channel.perform_action("action" => "receive", "frame" => '{"type":"hello","versions":[1],"token":"secret-t0ken"}')
+    expect(frames(connection).last).to include("type" => "welcome")
+    expect(log.string).to include("Dovetail::Channel#receive")
+    expect(log.string).not_to include("secret-t0ken")
+  end
+
+  it "sweeps the awareness states once per process, not once per subscription (S15)" do
+    expect(described_class.periodic_timers).to be_empty
+    server = Dovetail::Rails.server
+    sweeper = Dovetail::Rails.sweeper
+    expect(sweeper).to be_running
+    subscribe
+    subscribe
+    expect(Dovetail::Rails.server).to be(server)
+    expect(Dovetail::Rails.sweeper).to be(sweeper)
+    Dovetail::Rails.reset!
+    expect(sweeper).not_to be_running
+  end
+
   it "answers data with no frame string with an invalid-message error" do
     channel, connection = subscribe
     channel.receive({ "frame" => { "type" => "hello" } })

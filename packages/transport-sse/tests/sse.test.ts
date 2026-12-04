@@ -83,6 +83,32 @@ describe('SseTransport', () => {
     expect(await closed).toMatchObject({ code: 1007 })
   })
 
+  it('sends the connection id in a header, not in the URL (S14)', async () => {
+    const posts: { url: string; headers: Record<string, string> }[] = []
+    const transport = new SseTransport({
+      url: 'http://example.test/sse',
+      headers: { authorization: 'Bearer t1' },
+      fetch: async (url, init) => {
+        if (init?.method !== 'POST')
+          return sseResponse('event: open\ndata: {"connection":"c1"}\n\n')
+        posts.push({ url, headers: init.headers as Record<string, string> })
+        return new Response(null, { status: 202 })
+      },
+    })
+    await transport.open()
+    transport.send({ type: 'ping', id: 'p1' })
+    await new Promise(r => setTimeout(r, 0))
+    expect(posts).toEqual([
+      {
+        url: 'http://example.test/sse',
+        headers: expect.objectContaining({
+          'dovetail-connection': 'c1',
+          authorization: 'Bearer t1',
+        }),
+      },
+    ])
+  })
+
   it('closes when a POST fails', async () => {
     let stop = () => {}
     const transport = new SseTransport({

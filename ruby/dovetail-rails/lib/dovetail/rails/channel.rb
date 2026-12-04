@@ -21,10 +21,6 @@ module Dovetail
       def stop_room(room) = @channel.__send__(:stop_stream_from, "dovetail:#{room}")
     end
 
-    periodically every: 5 do
-      Dovetail::Rails.server.sweep_awareness
-    end
-
     def receive(data)
       frame = data.is_a?(Hash) ? data["frame"] : nil
       text = frame.is_a?(String) ? frame : ""
@@ -36,6 +32,15 @@ module Dovetail
 
     # The callbacks are private: each public method of a channel is an action of the client.
     private
+
+    TOKEN = /"token"\s*:\s*"(?:[^"\\]|\\.)*"/
+
+    # ActionCable logs each action with its data. A hello frame has the token of the user, and a
+    # `filter_parameters` rule cannot reach into the frame string, so hide the token here (S10).
+    def action_signature(action, data)
+      frame = data["frame"]
+      super(action, frame.is_a?(String) ? data.merge("frame" => frame.gsub(TOKEN, '"token":"[FILTERED]"')) : data)
+    end
 
     def subscribed
       @session = Dovetail::Rails.server.connect(Sink.new(self))

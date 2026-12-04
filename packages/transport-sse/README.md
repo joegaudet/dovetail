@@ -13,6 +13,8 @@ await transport.open()
 ```
 
 Options: `url`, `fetch`, `headers` and `limits`. `open()` resolves on the `open` event of the
-stream. The POSTs go to `<url>/<connection>`. A failed POST or a stream that stops closes the
+stream. The POSTs go to `<url>`, with the connection id in the
+`Dovetail-Connection` header, not in the URL. Give the `Authorization` header in `headers`: the
+server needs the same header on the stream and on each POST. A failed POST or a stream that stops closes the
 transport. A transport opens once and does not reconnect. `sendText(text)` sends a frame as it
 is, for tests and proxies.

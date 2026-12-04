@@ -194,13 +194,13 @@ const server = createDovetailServer({
 
 `dovetailRoutes(server)` gives a Hono app. Mount it in your own Hono app to add your own routes:
 
-| Route                          | What it does                                                                          |
-| ------------------------------ | ------------------------------------------------------------------------------------- |
-| `GET /ws`                      | The WebSocket endpoint. It needs the `ws` server of `listen` or of your `serve` call. |
-| `GET /sse`                     | The SSE stream. Its first event is `open` with `{ connection }`.                      |
-| `POST /sse/:connection`        | One client frame. The answer is 202. The body limit is `maxMessageBytes`.             |
-| `GET /notifications`           | A page of the notifications of the user of `Authorization: Bearer <token>`.           |
-| `POST /notifications/read-all` | Marks each unread notification as read. The answer is `{ meta: { updated } }`.        |
+| Route                          | What it does                                                                                                                                                                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /ws`                      | The WebSocket endpoint. It needs the `ws` server of `listen` or of your `serve` call.                                                                                                                                          |
+| `GET /sse`                     | The SSE stream. Its first event is `open` with `{ connection }`.                                                                                                                                                               |
+| `POST /sse`                    | One client frame, with the `Dovetail-Connection` header (the id of the `open` event) and the `Authorization` header of the stream. 202, or 404 (unknown id), 403 (other `Authorization`). The body limit is `maxMessageBytes`. |
+| `GET /notifications`           | A page of the notifications of the user of `Authorization: Bearer <token>`.                                                                                                                                                    |
+| `POST /notifications/read-all` | Marks each unread notification as read. The answer is `{ meta: { updated } }`.                                                                                                                                                 |
 
 ```ts
 import { serve } from '@hono/node-server'

@@ -187,3 +187,24 @@ each field of a date-time. `Date.parse` of V8 checks the range of each field, bu
 a month, so both parsers accept `2026-02-31`. `packages/protocol/tests/parity.json` has the cases
 that both test suites run. The conformance cases `parse-name-utf16` and `parse-impossible-date`
 run them on each server.
+
+### The hello token stays out of the Rails log (S10)
+
+ActionCable logs each action with its data, and `filter_parameters` cannot reach into the string
+of a frame. `Dovetail::Channel` overrides the private `action_signature` and replaces the token
+of the frame with `[FILTERED]` in that log line. The token stays in the `hello` frame, so the TS
+transport does not change. ActionCable still logs the raw command when a command raises; the
+channel and the parser do not raise on a frame.
+
+### The SSE connection id goes in a header (S14)
+
+`POST /sse` takes the connection id in the `Dovetail-Connection` header, so the id does not go
+to the access logs with the URL. The route `POST /sse/:connection` is gone. Each POST must have
+the same `Authorization` header as the stream (403 otherwise). `SseTransport` sends the header,
+and the README tells the host to give `Authorization` in `headers`. The transport is not released
+yet, so there is no shim for the old route. This replaces the SSE part of ADR 0012.
+
+### One awareness sweep per process (S15)
+
+`Dovetail::Channel` no longer has a periodic timer for each subscription. `Dovetail::Rails.server`
+starts one `Concurrent::TimerTask` (each 5 s) when it makes the server, and `reset!` stops it.

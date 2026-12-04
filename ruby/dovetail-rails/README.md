@@ -55,6 +55,9 @@ The client uses `@dovetail-ts/transport-cable`, which subscribes to `Dovetail::C
 - When the cache does not have each op after the `since` of a join (an entry expired, the
   cursor is older than the history, or the cache was cleared), the `ack` has `reset: true` and
   the client loads the room again.
+- The process runs one sweep of the old awareness states each 5 s, when the server starts.
+- ActionCable logs the data of each action. The channel hides the token of a `hello` frame in
+  that log line (`"token":"[FILTERED]"`).
 - ActionCable runs the actions of a connection on a worker pool, so two frames can arrive in a
   different order. `@dovetail-ts/transport-cable` numbers each frame (`seq`), and the channel
   runs the frames of a connection in that order. A frame with no number runs at once.

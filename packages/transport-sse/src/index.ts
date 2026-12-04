@@ -13,7 +13,11 @@ import type {
 } from '@dovetail-ts/protocol'
 
 export interface SseTransportOptions {
-  /** The SSE endpoint, as `https://example.com/dovetail/sse`. The POSTs go to `<url>/<id>`. */
+  /**
+   * The SSE endpoint, as `https://example.com/dovetail/sse`. The POSTs go to the same URL, with
+   * the connection id in the `Dovetail-Connection` header. Give the `Authorization` header in
+   * `headers`: the server needs the same one on the stream and on each POST.
+   */
   url: string
   /** Default: the global `fetch`. */
   fetch?: (input: string, init?: RequestInit) => Promise<Response>
@@ -28,7 +32,7 @@ export class SseTransport implements ClientTransport {
   readonly #abort = new AbortController()
   #started = false
   #open = false
-  #postUrl = ''
+  #connection = ''
   #posts: Promise<unknown> = Promise.resolve()
   #messages = new Set<(message: ServerMessage) => void>()
   #closes = new Set<(info: CloseInfo) => void>()
@@ -67,7 +71,7 @@ export class SseTransport implements ClientTransport {
       this.#abort.abort()
       throw new Error('SseTransport: the stream did not start with an open event')
     }
-    this.#postUrl = `${this.#options.url}/${encodeURIComponent(connection)}`
+    this.#connection = connection
     this.#open = true
     void this.#pump(events)
   }
@@ -82,9 +86,9 @@ export class SseTransport implements ClientTransport {
     this.#posts = this.#posts.then(async () => {
       if (!this.#open) return
       try {
-        const response = await this.#fetch(this.#postUrl, {
+        const response = await this.#fetch(this.#options.url, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: { 'content-type': 'application/json', 'dovetail-connection': this.#connection },
           body: text,
         })
         if (!response.ok) this.#closed({ code: 1011, reason: 'a POST failed', wasClean: false })

@@ -37,13 +37,15 @@ const HEARTBEAT_MS = 15_000
  *
  * - `GET /ws`: the WebSocket endpoint. It needs the `ws` server of `listen` (or of your own
  *   `serve` call with `websocket`).
- * - `GET /sse` and `POST /sse/:connection`: the SSE endpoint.
+ * - `GET /sse` and `POST /sse`: the SSE endpoint. Each POST names its stream in the
+ *   `Dovetail-Connection` header, and has the `Authorization` header of the stream.
  * - `GET /notifications` and `POST /notifications/read-all`: the notifications of the user of
  *   the `Authorization: Bearer <token>` header.
  */
 export function dovetailRoutes<U extends User>(server: DovetailServer<U>): Hono {
   const app = new Hono()
-  const streams = new Map<string, TextSocket>()
+  /** The open SSE streams: the socket and the `Authorization` header of each one. */
+  const streams = new Map<string, { socket: TextSocket; auth: string }>()
 
   app.get(
     '/ws',
@@ -111,7 +113,7 @@ export function dovetailRoutes<U extends User>(server: DovetailServer<U>): Hono 
       )
       stream.onAbort(() => end())
       await stream.writeSSE({ event: 'open', data: JSON.stringify({ connection: id }) })
-      streams.set(id, socket)
+      streams.set(id, { socket, auth: c.req.header('authorization') ?? '' })
       server.accept(socket)
       const heartbeat = every(HEARTBEAT_MS, () => void stream.write(': ping\n\n'))
       await ended
@@ -121,10 +123,13 @@ export function dovetailRoutes<U extends User>(server: DovetailServer<U>): Hono 
     })
   })
 
-  app.post('/sse/:connection', bodyLimit({ maxSize: server.limits.maxMessageBytes }), async c => {
-    const socket = streams.get(c.req.param('connection'))
-    if (!socket) return c.json({ errors: [{ status: '404', title: 'Not found' }] }, 404)
-    socket.receive(await c.req.text())
+  // The connection id is a secret, so it goes in a header: a URL goes to the access logs.
+  app.post('/sse', bodyLimit({ maxSize: server.limits.maxMessageBytes }), async c => {
+    const stream = streams.get(c.req.header('dovetail-connection') ?? '')
+    if (!stream) return c.json({ errors: [{ status: '404', title: 'Not found' }] }, 404)
+    if ((c.req.header('authorization') ?? '') !== stream.auth)
+      return c.json({ errors: [{ status: '403', title: 'Forbidden' }] }, 403)
+    stream.socket.receive(await c.req.text())
     return c.body(null, 202)
   })
 
