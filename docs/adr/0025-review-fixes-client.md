@@ -1,0 +1,34 @@
+# 0025: Review fixes on the client: notification trust, small writes and safe presence values
+
+Status: accepted (2026-12-03)
+
+## Context
+
+The code review and the security review of Dovetail found four problems on the client side
+(C1 to C4). This ADR records the decisions of the fixes. The server agent fixes the server part
+of each problem. ADR 0009, 0013, 0016 and 0018 point here.
+
+## Decisions
+
+### C1: only the per-user room adds a notification
+
+The sync client sends the ops of all its rooms into one sink. Before this fix, the inbox took
+each `notification` resource of the sink, also from `included` and from any room. A peer in a
+shared room could make a false notification and a toast.
+
+- `inbox.connect(client)` holds the per-user room with `connection.retain(room)` and reads its
+  feed with `connection.onFeed(room, fn)`. It gives each op to `client.ledger.receive(op)` in a
+  trusted window. It does not call `client.subscribe(room)` any more, so each op goes through the
+  ledger one time.
+- The HTTP pages go through the ledger in the same trusted window.
+- Outside the trusted window, the sink does not add a notification, and does not delete one.
+- Outside the trusted window, a notification resource with a known id changes only `readAt`,
+  `seenAt` and `archivedAt`. The local writes, their acks, their rollbacks and the acks of the
+  writes of other tabs come through this path. They change only these fields.
+- The inbox gives each op to the inner sink (the store) as before. The store is the concern of
+  the host.
+
+The limit: a peer that knows the id of a notification can change its read, seen or archived time
+on the screen of the user, until the next trusted change of the record. The ids are random UUIDs
+by default, and the server agent makes the servers refuse a notification resource in a write to
+a shared room.

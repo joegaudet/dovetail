@@ -45,6 +45,11 @@ const stop = inbox.connect(client) // joins user:<id> and loads the first page
 | `now`      | `Date.now`         | The clock of the read and archive times.                       |
 | `describe` | see below          | The text of a notification.                                    |
 
+The sink gets the ops of all the rooms of the sync client. Only the feed of the per-user room and
+the HTTP pages can add or delete a notification. A notification resource from another room can
+change only the read, seen and archived times of a notification that the inbox has, and it makes
+no toast.
+
 The default text is `<actor id> <verb> on <target type> <target id>`. Give `describe` to show
 names.
 

@@ -1,6 +1,7 @@
-// The inbox model (ADR 0009, ADR 0016). It is a plain tracked model that the store sink feeds:
-// the host gives `inbox.sink(inner)` to its SyncClient, so the feed of the per-user room and the
-// optimistic changes of the ledger both arrive here. Mark read and archive are writes through the
+// The inbox model (ADR 0009, ADR 0016, ADR 0025). It is a plain tracked model that the store sink
+// feeds: the host gives `inbox.sink(inner)` to its SyncClient, so the feed of the per-user room and
+// the optimistic changes of the ledger both arrive here. The sink gets the ops of all rooms, so
+// only the feed of the per-user room and the HTTP pages can add a notification. Mark read and archive are writes through the
 // SyncClient, so they are optimistic and queue offline.
 import { tracked } from '@glimmer/tracking'
 import { NOTIFICATION_TYPE, userRoom } from '@dovetail-ts/protocol'
@@ -59,6 +60,18 @@ interface Page {
 const isNotification = (r: Resource): r is NotificationResource =>
   r.type === NOTIFICATION_TYPE && typeof r.attributes?.['verb'] === 'string'
 
+/** `before` with the read, seen and archived times of `resource`, and no other change. */
+function withTimes(
+  before: NotificationResource,
+  resource: NotificationResource,
+): NotificationResource {
+  const attributes = { ...before.attributes }
+  for (const key of ['readAt', 'seenAt', 'archivedAt'] as const) {
+    if (key in resource.attributes) attributes[key] = resource.attributes[key] ?? null
+  }
+  return { ...before, attributes }
+}
+
 function toItem(resource: NotificationResource): NotificationItem {
   const { verb, createdAt, readAt, archivedAt } = resource.attributes
   return {
@@ -91,6 +104,8 @@ export class NotificationInbox {
   readonly #options: InboxOptions
   #client: SyncClient | undefined
   #paging = false
+  /** True while an op of the per-user room feed or of an HTTP page goes through the ledger. */
+  #trusted = false
   #oldest: string | undefined
   #listeners = new Set<(item: NotificationItem) => void>()
   /** The request that failed last, for `retry()`. */
@@ -150,15 +165,22 @@ export class NotificationInbox {
   }
 
   /**
-   * Subscribes to the per-user room on `client`, and loads the first page. Returns a function
-   * that stops it.
+   * Joins the per-user room on `client`, and loads the first page. Returns a function that stops
+   * it.
    */
   connect(client: SyncClient): () => void {
     this.#client = client
-    const stop = client.subscribe(userRoom(this.#options.userId))
+    const room = userRoom(this.#options.userId)
+    const release = client.connection.retain(room)
+    const stopFeed = client.connection.onFeed(room, message =>
+      this.#trust(() => {
+        for (const op of message.ops) client.ledger.receive(op)
+      }),
+    )
     void this.load()
     return () => {
-      stop()
+      stopFeed()
+      release()
       this.#stopReadAll?.()
       this.#stopReadAll = undefined
       if (this.#client === client) this.#client = undefined
@@ -277,13 +299,26 @@ export class NotificationInbox {
   #receive(resources: NotificationResource[]): void {
     this.#paging = true
     try {
-      for (const data of resources) {
-        const op: StoreOp = { op: 'upsert', document: { data } }
-        if (this.#client) this.#client.ledger.receive(op)
-        else this.#apply(op)
-      }
+      this.#trust(() => {
+        for (const data of resources) {
+          const op: StoreOp = { op: 'upsert', document: { data } }
+          if (this.#client) this.#client.ledger.receive(op)
+          else this.#apply(op)
+        }
+      })
     } finally {
       this.#paging = false
+    }
+  }
+
+  /** Runs `work` with the trust of the per-user room: it can add and delete notifications. */
+  #trust(work: () => void): void {
+    const before = this.#trusted
+    this.#trusted = true
+    try {
+      work()
+    } finally {
+      this.#trusted = before
     }
   }
 
@@ -320,8 +355,9 @@ export class NotificationInbox {
   }
 
   #apply(op: StoreOp): void {
+    const trusted = this.#trusted
     if (op.op === 'delete') {
-      if (op.ref.type !== NOTIFICATION_TYPE || !this.records.has(op.ref.id)) return
+      if (!trusted || op.ref.type !== NOTIFICATION_TYPE || !this.records.has(op.ref.id)) return
       const records = new Map(this.records)
       records.delete(op.ref.id)
       this.records = records
@@ -334,16 +370,25 @@ export class NotificationInbox {
     let changed = false
     for (const resource of resources.filter(isNotification)) {
       const before = records.get(resource.id)
+      // Another room can send a notification resource too. It cannot add one.
+      if (!before && !trusted) continue
       if (!before && !this.#paging && this.#isOld(resource)) {
         // A change to a notification of a page that is not loaded: only the count changes.
         void this.#refreshCount()
         continue
       }
-      records.set(resource.id, {
-        ...before,
-        ...resource,
-        attributes: { ...before?.attributes, ...resource.attributes },
-      })
+      // Outside the trust, only the times change: the local writes, their acks and rollbacks
+      // change nothing more. Another room cannot change the text of a notification.
+      records.set(
+        resource.id,
+        trusted || !before
+          ? {
+              ...before,
+              ...resource,
+              attributes: { ...before?.attributes, ...resource.attributes },
+            }
+          : withTimes(before, resource),
+      )
       changed = true
       if (!before && !this.#paging) added.push(resource)
     }
