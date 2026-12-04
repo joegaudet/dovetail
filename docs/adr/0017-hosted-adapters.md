@@ -119,3 +119,8 @@ not a skipped test, and the gate shows no skipped count.
 - The `DocSession` and `PresenceRoom` of core do not exist yet. When they come, a host can put
   these adapters behind them. The adapters use only `DocHandle`, `DocAwareness` and the
   structural `StoreSink`.
+
+## Changed at the 1.0 release (2026-12-03)
+
+`@dovetail-ts/neon` is a private package in 1.0, so npm does not get an empty adapter. It goes to
+npm in 1.1, with the store feed.

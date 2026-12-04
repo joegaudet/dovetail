@@ -1,6 +1,7 @@
 {
   "name": "@dovetail-ts/neon",
   "version": "0.0.0",
+  "private": true,
   "description": "The Neon Realtime adapter: the store feed.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",

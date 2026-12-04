@@ -115,7 +115,7 @@ import { Editor } from '@dovetail-ts/ember/editor'
 | `@dovetail-ts/liveblocks`      | The Liveblocks adapter: doc sync, presence and the store feed.                    |
 | `@dovetail-ts/partykit`        | The PartyKit and PartyServer adapter: doc sync, presence and the store feed.      |
 | `@dovetail-ts/supabase`        | The Supabase Realtime adapter: the store feed and presence.                       |
-| `@dovetail-ts/neon`            | The Neon Realtime adapter: the store feed.                                        |
+| `@dovetail-ts/neon`            | Not on npm in 1.0. The Neon Realtime store feed comes in 1.1.                     |
 | `@dovetail-ts/server`          | The Node server: rooms, relay, presence, the store feed and the auth hooks.       |
 | `@dovetail-ts/conformance`     | The protocol conformance suite. It runs against any Dovetail server URL.          |
 | `@dovetail-ts/integrations`    | Switchyard, Millwork, Benchdog and Lattice bindings (subpath exports).            |

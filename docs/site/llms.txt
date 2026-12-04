@@ -12,7 +12,7 @@ inbox, and `@dovetail-ts/tiptap` with an engine (`@dovetail-ts/crdt-yjs`,
 `@dovetail-ts/crdt-loro` or `@dovetail-ts/crdt-automerge`) to co-edit. The servers are
 `@dovetail-ts/server` (Node) and the gems `dovetail` and `dovetail-rails` (Rails). The hosted
 adapters are `@dovetail-ts/hocuspocus`, `@dovetail-ts/liveblocks`, `@dovetail-ts/partykit`,
-`@dovetail-ts/supabase` and `@dovetail-ts/neon`.
+and `@dovetail-ts/supabase`. A Neon adapter comes in 1.1; it is not on npm in 1.0.
 
 Guide: https://joegaudet.com/dovetail/guide/
 Stories: https://joegaudet.com/dovetail/stories/
