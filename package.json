@@ -1,0 +1,62 @@
+{
+  "name": "dovetail-monorepo",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "license": "MIT",
+  "scripts": {
+    "gate": "node scripts/gate.mjs",
+    "build": "pnpm -r --filter './packages/*' run build",
+    "typecheck": "tsc --build && tsc -p tsconfig.tools.json && pnpm -r --if-present run typecheck",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run && node --test scripts/*.test.mjs",
+    "test:ember": "pnpm --filter test-app test",
+    "test:guide": "pnpm --filter docs-app test",
+    "test:ruby": "sh scripts/ruby-check.sh",
+    "conformance": "vitest run --config packages/conformance/vitest.config.ts",
+    "clean": "rm -rf packages/*/dist packages/*/declarations packages/*/*.tsbuildinfo test-app/dist test-app/dist-jig docs-app/dist",
+    "changeset": "changeset",
+    "release": "pnpm build && node scripts/publish.mjs",
+    "guide:build": "pnpm --filter docs-app build",
+    "stories:build": "pnpm --filter test-app build:jig",
+    "site:css": "node scripts/site-css.mjs",
+    "site:build": "pnpm site:css && pnpm demo:build && pnpm stories:build && rm -rf docs/site/stories && cp -R test-app/dist-jig docs/site/stories",
+    "site:check": "node scripts/site-links.mjs",
+    "site:gate": "pnpm guide:build && pnpm site:build && pnpm site:check",
+    "site:serve": "node scripts/site-links.mjs --serve",
+    "demo:build": "pnpm --filter test-app build:demo"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.16",
+    "@babel/plugin-transform-typescript": "^7.29.16",
+    "@changesets/cli": "^3.0.3",
+    "@embroider/macros": "^1.21.4",
+    "@eslint/js": "^10.0.1",
+    "@harnessed-ts/core": "^0.10.0",
+    "@rollup/plugin-babel": "^7.2.0",
+    "@types/node": "^26.6.3",
+    "decorator-transforms": "^2.4.0",
+    "esbuild": "^0.27.7",
+    "eslint": "^10.12.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-ember": "^13.6.1",
+    "globals": "^16.4.0",
+    "jsdom": "^31.0.1",
+    "prettier": "^3.9.10",
+    "prettier-plugin-ember-template-tag": "^2.1.8",
+    "tsup": "^8.5.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.71.2",
+    "vite": "^8.3.4",
+    "vitest": "^5.0.4"
+  },
+  "volta": {
+    "node": "24.11.1"
+  }
+}

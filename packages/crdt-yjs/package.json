@@ -1,0 +1,54 @@
+{
+  "name": "@dovetail-ts/crdt-yjs",
+  "version": "0.0.0",
+  "description": "The Yjs DocEngine. This is the reference engine.",
+  "license": "MIT",
+  "author": "Joe Gaudet <joe@joegaudet.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joegaudet/dovetail.git",
+    "directory": "packages/crdt-yjs"
+  },
+  "homepage": "https://joegaudet.com/dovetail/",
+  "bugs": "https://github.com/joegaudet/dovetail/issues",
+  "keywords": [
+    "realtime",
+    "offline",
+    "sync",
+    "crdt"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc --build --force && tsup",
+    "prepack": "node ../../scripts/legal-files.mjs . && tsup"
+  },
+  "dependencies": {
+    "@dovetail-ts/crdt": "workspace:*",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
+  },
+  "devDependencies": {
+    "tsup": "^8.5.1"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

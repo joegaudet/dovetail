@@ -1,0 +1,291 @@
+---
+name: dovetail
+description: Add Dovetail real-time and offline sync to an Ember app. Use when you configure the dovetail service (transport, getToken, store sink, queue), subscribe to live records, write optimistic changes, handle the offline queue, dead letters and room resets, or add the presence, status and notification components.
+---
+
+# Dovetail in an Ember app
+
+Dovetail pushes server changes into the WarpDrive store, shows local changes at once, keeps
+writes in an offline queue, and gives presence, notifications and live co-edit.
+
+- Co-edit with Tiptap: the `dovetail-coedit` skill.
+- The Node server and the Rails gems: the `dovetail-server` skill.
+- Tests: the `dovetail-testing` skill.
+
+Full guide: https://joegaudet.com/dovetail/guide/getting-started/introduction.md
+
+## Install
+
+Dovetail needs ember-source 6.12 or later.
+
+```bash
+pnpm add @dovetail-ts/core @dovetail-ts/warp-drive @dovetail-ts/ember @dovetail-ts/transport-ws
+pnpm add yjs @tiptap/core @tiptap/pm @tiptap/starter-kit @tiptap/y-tiptap \
+  @tiptap/extension-collaboration @tiptap/extension-collaboration-caret
+```
+
+The second line installs the peer dependencies of the editor of `@dovetail-ts/ember`. Add
+`@dovetail-ts/notifications` for the inbox, the toasts and the activity feeds. Load the Joinery
+tokens and CSS, because the components use them.
+
+## Configure the service
+
+Call `configure()` one time, for example in the application route. Await it before you use the
+service.
+
+```ts
+import Route from '@ember/routing/route'
+import { service } from '@ember/service'
+import type { DovetailService } from '@dovetail-ts/ember'
+import { WebSocketTransport } from '@dovetail-ts/transport-ws'
+import { storeSink } from '@dovetail-ts/warp-drive'
+
+export default class ApplicationRoute extends Route {
+  @service declare dovetail: DovetailService
+  @service declare store: Store
+  @service declare session: Session
+
+  async beforeModel() {
+    await this.dovetail.configure({
+      transport: () => new WebSocketTransport({ url: 'wss://example.com/dovetail/ws' }),
+      getToken: () => this.session.token,
+      user: { id: 'u1', name: 'Ana Lima', color: '#1d4ed8' },
+      sink: storeSink(this.store),
+    })
+  }
+}
+```
+
+| Option       | What it does                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------- |
+| `transport`  | A factory. A transport opens one time only, so the connection makes a new one for each try. |
+| `getToken`   | Called before each connection attempt. It can return a promise.                             |
+| `user`       | `{ id, name, color, avatarUrl? }` for the avatars, pointers and carets.                     |
+| `sink`       | Where the store feed goes. Without a sink, there are no writes and no queue.                |
+| `queue`      | The offline write queue. The default is a `WriteQueue` on IndexedDB.                        |
+| `docStorage` | Where local doc updates wait. The default is `IndexedDBDocStorage`.                         |
+| `dbName`     | The IndexedDB database name. The default is `dovetail`.                                     |
+| `connection` | More `Connection` options: `network`, `clock`, `heartbeatInterval`, `joinUserRoom`.         |
+| `sync`       | More `SyncClient` options: `reload`, `locks`, `channel`, `lockName`, `backoff`.             |
+| `presence`   | Presence timings: `awayAfter`, `typingTimeout`, `pointerThrottle`, `clock`.                 |
+
+Rules:
+
+- Give `getToken` when the server has an `authenticate` hook. The server refuses a missing or
+  blank token. An `unauthorized` error closes the connection, and the next attempt calls
+  `getToken` again, so return the newest token.
+- Use a `#rrggbb` color. Other peers show gray (`#6b7280`) for a color that `isHexColor` refuses,
+  and the Yjs carets accept only `#rrggbb`. Give `avatarUrl` as an absolute `https:` URL.
+- Use `wss:` and `https:` URLs only. The token goes in each `hello`.
+
+## Pick a transport
+
+| Package                        | Class                  | Server                                 |
+| ------------------------------ | ---------------------- | -------------------------------------- |
+| `@dovetail-ts/transport-ws`    | `WebSocketTransport`   | The `/ws` route of the Node server.    |
+| `@dovetail-ts/transport-sse`   | `SseTransport`         | The `/sse` routes of the Node server.  |
+| `@dovetail-ts/transport-cable` | `CableTransport`       | `Dovetail::Channel` of the Rails gem.  |
+| `@dovetail-ts/partykit`        | `PartySocketTransport` | A PartyKit party that runs the server. |
+
+```ts
+import { SseTransport } from '@dovetail-ts/transport-sse'
+import { CableTransport } from '@dovetail-ts/transport-cable'
+
+// SSE: use it when a proxy blocks WebSockets. Give the same Authorization header each time.
+const sse = () =>
+  new SseTransport({
+    url: 'https://example.com/dovetail/sse',
+    headers: { Authorization: `Bearer ${session.token}` },
+  })
+// ActionCable, for the Rails gem. Give `consumer` in place of `url` to use the consumer of the app.
+const cable = () => new CableTransport({ url: 'wss://example.com/cable' })
+```
+
+## The service state
+
+The tracked state: `connectionState` (`idle`, `connecting`, `open`, `reconnecting`, `offline`,
+`closed`), `status` (`online`, `connecting`, `reconnecting`, `offline`), `online`, `queued`,
+`deadLetters`, `errors`, and the core objects `connection` and `sync`.
+
+## Live records
+
+The server sends JSON:API documents and deletes to a room. `subscribe(owner, room)` puts the
+feed of the room in the store until `owner` is destroyed.
+
+```ts
+import Component from '@glimmer/component'
+import { service } from '@ember/service'
+import type { DovetailService } from '@dovetail-ts/ember'
+
+export default class NotePage extends Component<{ Args: { id: string } }> {
+  @service declare dovetail: DovetailService
+  constructor(owner: unknown, args: { id: string }) {
+    super(owner, args)
+    this.dovetail.subscribe(this, `note:${args.id}`)
+  }
+}
+```
+
+- The feed sends changes, not the first state. Load the records with the API of your app first.
+- Do not call `store.push` with a feed op. All server ops go through the optimistic ledger, so
+  a local change that waits for its ack stays on top.
+- `storeSink(store, { codec })` changes each document before the push, for example with
+  Millwork codecs.
+
+## Room resets: give reload
+
+After a reconnect, the connection joins each room again with its last cursor. When the server
+cannot send each change after that cursor, the join `ack` has `reset: true`, and the changes in
+the gap are lost to the client. Give a `reload` hook so the client loads the room again:
+
+```ts
+import type { RoomReload } from '@dovetail-ts/core'
+
+await this.dovetail.configure({
+  // ...the options above
+  sync: {
+    reload: async (room): Promise<RoomReload> => {
+      const response = await fetch(`/api/rooms/${encodeURIComponent(room)}/records`)
+      return { documents: await response.json(), complete: true }
+    },
+  },
+})
+```
+
+- The documents go through the ledger, so pending local writes stay on top.
+- With `complete: true`, the client removes each record of the room feed that the documents do
+  not have. A record that the feed of another subscribed room gave stays.
+- Without `reload`, a reset changes only the cursor. Always give it in a real app.
+- `connection.onReset(room, listener)` is the lower-level hook.
+
+## Optimistic writes
+
+```ts
+import { tempId } from '@dovetail-ts/core'
+
+await this.dovetail.write('note:1', {
+  op: 'upsert',
+  document: { data: { type: 'note', id: tempId(), attributes: { title: 'Plan' } } },
+})
+```
+
+- `write(room, op)` applies the op to the store at once and puts it in the queue. An op is
+  `{ op: 'upsert', document }` or `{ op: 'delete', ref: { type, id } }`.
+- An `ack` rebases the waiting changes on the server document. A `reject` (4xx) rolls the change
+  back, adds it to `errors`, and puts the write in the dead letters.
+- Use `tempId()` when the server makes the ids. The ledger and the queue change the temporary id
+  to the server id in each waiting write.
+- Each tab shows each write. The server does not feed a write back to its sender, so each tab
+  applies the ack.
+
+## The offline queue and dead letters
+
+- Writes stay in IndexedDB. One leader tab (a Web Lock) sends the queue of all tabs, one write
+  at a time, in order. The page must be open: there is no Service Worker.
+- A network error, `rate-limited`, or no answer in the ack timeout puts the write back in the
+  queue. It goes again after a backoff with jitter.
+- A 4xx reject puts the write in `deadLetters`. A write that depends on a dead letter waits.
+- `retry(id)` applies the change again and sends it again.
+- `discard(id)` removes the dead letter and each write that depends on it. Their changes roll
+  back. Without a retry or a discard, the dependent writes wait for ever.
+- Show `<Dovetail::DeadLetters />` so the user can retry or discard each write.
+
+## Presence
+
+For a room with no document:
+
+```hbs
+<Dovetail::Presence @room='board:1' as |presence|>
+  <Dovetail::AvatarStack @presence={{presence}} @max={{4}} />
+  <Dovetail::LiveCursors @presence={{presence}}>
+    <MyBoard />
+  </Dovetail::LiveCursors>
+  <Dovetail::Typing @presence={{presence}} />
+</Dovetail::Presence>
+```
+
+- In code, `dovetail.presence(owner, room)` gives a `LivePresence` with a tracked `state`
+  (`{ self, peers }`), and `activity()`, `setPointer()`, `typing()`, `stopTyping()` and `set()`.
+- A room has one awareness. For a room with a document, call `dovetail.doc()` before
+  `dovetail.presence()`. `<Dovetail::Editor @room>` does this, and yields `editor.presence`.
+- `LiveCursors` sends the local pointer. For typing, call `presence.typing()` in the input
+  handler of your text field.
+- Names, colors and avatars of peers are client data. Only `user.id` comes from the server.
+  The components show a name only as text, a color only when `isHexColor` accepts it, and an
+  avatar only from an `https:` URL. `@allowAvatarUrl` on the avatar stack sets your own policy.
+- Set `--dovetail-online` and `--dovetail-away` to change the status dot colors.
+
+## Status components
+
+```hbs
+<Dovetail::ConnectionBadge />
+<Dovetail::SyncStatus />
+<Dovetail::DeadLetters />
+```
+
+They read the service. Each value can come from an argument: `@state` and `@queued` on the
+badge, `@status` and `@queued` on the sync status, and `@deadLetters`, `@onRetry` and
+`@onDiscard` on the dead letters. In a `.gts` file, import them from `@dovetail-ts/ember`
+(`ConnectionBadge`, `SyncStatus`, `DeadLetters`, `AvatarStack`, `Typing`, `LiveCursors`,
+`Presence`).
+
+## Notifications
+
+The server sends each notification to the per-user room `user:<id>`. Make the inbox first, wrap
+the store sink with it, then connect it to the sync client:
+
+```ts
+import { NotificationInbox } from '@dovetail-ts/notifications'
+import { storeSink } from '@dovetail-ts/warp-drive'
+
+const inbox = new NotificationInbox({
+  userId: user.id,
+  url: 'https://sync.example.com', // the base of the HTTP routes of the server
+  getToken: () => session.token,
+})
+await dovetail.configure({
+  transport,
+  getToken: () => session.token,
+  user,
+  sink: inbox.sink(storeSink(store)),
+})
+const stop = dovetail.sync ? inbox.connect(dovetail.sync) : () => {}
+```
+
+- The inbox must wrap the sink. The server does not send a write back to its sender, so the
+  local "mark as read" reaches the inbox only through the ledger and the sink.
+- Give `getToken` to the inbox too. It sends `Authorization: Bearer <token>` with each request.
+- On Rails, mount the routes at `/dovetail/notifications` and give the inbox `url: '/dovetail'`.
+- `markRead(id)` and `archive(id)` are optimistic writes, so they queue offline.
+- Give `describe` to show names. The default text uses the ids.
+
+```gts
+import { Toaster } from '@ember-joinery/ember'
+import { ActivityFeed, Inbox, InboxButton, ToastBridge } from '@dovetail-ts/notifications'
+
+<template>
+  <InboxButton @inbox={{inbox}} {{on 'click' this.open}} />
+  <Inbox @inbox={{inbox}} />
+  <Toaster />
+  <ToastBridge @inbox={{inbox}} @client={{client}} @mute={{array 'assigned'}} />
+  <ActivityFeed @events={{this.events}} @scope={{hash type='note' id='1'}} />
+</template>
+```
+
+- `ToastBridge` shows new notifications and the sync events `offline`, `online`, `dead-letter`
+  and `rollback` in the Joinery `Toaster`. `@types` picks the verbs, and `@mute` hides verbs and
+  sync events. Without Ember, call `bridgeToasts`.
+- `ActivityFeed` groups the events of one actor and one verb. Give it
+  `notificationActivity(inbox.items)`, or the `events` of an `ActivityLog`.
+
+## Without Ember
+
+`Connection`, `SyncClient`, `WriteQueue`, `openDovetailDB`, `PresenceRoom` and `DocSession` of
+`@dovetail-ts/core` do the same work. The service makes them for you. Read
+https://joegaudet.com/dovetail/guide/features/connection.md.
+
+## Hosted providers
+
+Hocuspocus, Liveblocks, PartyKit and Supabase have adapters. Hocuspocus, Liveblocks and PartyKit
+sync Yjs documents only. The Neon adapter waits for a later release. Read
+https://joegaudet.com/dovetail/guide/features/hosted-adapters.md.

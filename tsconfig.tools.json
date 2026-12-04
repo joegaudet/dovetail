@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"],
+    "allowJs": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "*.config.ts",
+    "eslint.config.js",
+    "packages/*/tsup.config.ts",
+    "packages/*/vitest.config.ts",
+    "packages/*/tests/**/*.ts",
+    "packages/*/suite/**/*.ts"
+  ],
+  // The Ember addons check their tests with ember-tsc (packages/<addon>/tests/tsconfig.json).
+  "exclude": [
+    "packages/ember/tests/**",
+    "packages/notifications/tests/**",
+    "packages/inspector/tests/**"
+  ]
+}

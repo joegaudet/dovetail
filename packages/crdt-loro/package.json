@@ -1,0 +1,53 @@
+{
+  "name": "@dovetail-ts/crdt-loro",
+  "version": "0.0.0",
+  "description": "The Loro DocEngine.",
+  "license": "MIT",
+  "author": "Joe Gaudet <joe@joegaudet.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joegaudet/dovetail.git",
+    "directory": "packages/crdt-loro"
+  },
+  "homepage": "https://joegaudet.com/dovetail/",
+  "bugs": "https://github.com/joegaudet/dovetail/issues",
+  "keywords": [
+    "realtime",
+    "offline",
+    "sync",
+    "crdt"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc --build --force && tsup",
+    "prepack": "node ../../scripts/legal-files.mjs . && tsup"
+  },
+  "dependencies": {
+    "@dovetail-ts/crdt": "workspace:*",
+    "loro-crdt": "^1.19.1"
+  },
+  "devDependencies": {
+    "tsup": "^8.5.1"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

@@ -1,0 +1,12 @@
+/* The global styles of the test app. The demo and the stories add their own. */
+
+/* The heading of the demo route (`templates/demo.gts`) uses `.sr-only`. The Dovetail
+   components do not: they hide their own text. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

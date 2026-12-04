@@ -1,0 +1,15 @@
+# frozen_string_literal: true
+
+source "https://rubygems.org"
+
+gemspec
+
+gem "dovetail", path: "../dovetail"
+
+group :development do
+  gem "activerecord", ">= 7.1", "< 9"
+  # The conformance step of the gate serves the dummy app with Puma (conformance/server.rb).
+  gem "puma", ">= 6.4"
+  gem "rspec", "~> 3.13"
+  gem "sqlite3", ">= 2.1"
+end

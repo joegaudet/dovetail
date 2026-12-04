@@ -1,0 +1,68 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./packages/conformance"
+    },
+    {
+      "path": "./packages/core"
+    },
+    {
+      "path": "./packages/crdt"
+    },
+    {
+      "path": "./packages/crdt-automerge"
+    },
+    {
+      "path": "./packages/crdt-loro"
+    },
+    {
+      "path": "./packages/crdt-yjs"
+    },
+    {
+      "path": "./packages/hocuspocus"
+    },
+    {
+      "path": "./packages/integrations"
+    },
+    {
+      "path": "./packages/liveblocks"
+    },
+    {
+      "path": "./packages/neon"
+    },
+    {
+      "path": "./packages/partykit"
+    },
+    {
+      "path": "./packages/protocol"
+    },
+    {
+      "path": "./packages/server"
+    },
+    {
+      "path": "./packages/skills"
+    },
+    {
+      "path": "./packages/supabase"
+    },
+    {
+      "path": "./packages/test-support"
+    },
+    {
+      "path": "./packages/tiptap"
+    },
+    {
+      "path": "./packages/transport-cable"
+    },
+    {
+      "path": "./packages/transport-sse"
+    },
+    {
+      "path": "./packages/transport-ws"
+    },
+    {
+      "path": "./packages/warp-drive"
+    }
+  ]
+}

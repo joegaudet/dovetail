@@ -1,0 +1,284 @@
+// The `dovetail` service: one connection and one sync client for the app, with tracked state
+// for the components, and the live objects of a room (presence, store feed, documents) that
+// stop when their owner is destroyed.
+import Service from '@ember/service'
+import { tracked } from '@glimmer/tracking'
+import { registerDestructor } from '@ember/destroyable'
+import { waitForPromise } from '@ember/test-waiters'
+import {
+  Connection,
+  DocSession,
+  IndexedDBDocStorage,
+  PresenceRoom,
+  SyncClient,
+  WriteQueue,
+  openDovetailDB,
+} from '@dovetail-ts/core'
+import type {
+  ConnectionOptions,
+  DeadLetter,
+  DovetailDB,
+  LedgerError,
+  PresenceRoomOptions,
+  PresenceUser,
+  StoreSink,
+  SyncClientOptions,
+} from '@dovetail-ts/core'
+import type { DocEngine, DocStorage } from '@dovetail-ts/crdt'
+import type { StoreOp } from '@dovetail-ts/protocol'
+import { connectionStatus } from '../status.ts'
+import type { ConnectionStatus } from '../status.ts'
+import { LiveDoc, LivePresence } from '../live.ts'
+
+/** The presence timings: the options of `PresenceRoom` without the room and the user. */
+export type PresenceTimings = Pick<
+  PresenceRoomOptions,
+  'clock' | 'awayAfter' | 'typingTimeout' | 'pointerThrottle'
+>
+
+/** What the host gives to `configure()`. */
+export interface DovetailConfig {
+  /** Makes a new transport for each attempt: `() => new WebSocketTransport({ url })`. */
+  transport: ConnectionOptions['transport']
+  /** The auth hook (ADR 0007). The connection calls it before each attempt. */
+  getToken?: ConnectionOptions['getToken']
+  /** The local user, for presence and for the editor carets. */
+  user: PresenceUser
+  /**
+   * Where the records of the store feed go: `storeSink(store)` of `@dovetail-ts/warp-drive`.
+   * Without it, the service has no sync client: no writes, no queue and no dead letters.
+   */
+  sink?: StoreSink
+  /** The write queue. The default is a `WriteQueue` on the IndexedDB database `dbName`. */
+  queue?: WriteQueue
+  /** Where the local doc updates wait. The default is IndexedDB, in the database `dbName`. */
+  docStorage?: DocStorage
+  /** The name of the IndexedDB database. The default is `dovetail`. */
+  dbName?: string
+  /** The other options of the connection: `network`, `clock`, `heartbeatInterval` and more. */
+  connection?: Omit<ConnectionOptions, 'transport' | 'getToken'>
+  /** The other options of the sync client: `locks`, `channel`, `lockName` and more. */
+  sync?: Omit<SyncClientOptions, 'connection' | 'sink' | 'queue'>
+  /** The timings of each presence room. */
+  presence?: PresenceTimings
+}
+
+/** The options of `doc()`. */
+export interface DocOptions {
+  /** The name of the document in the room. The default is `body`. */
+  doc?: string
+}
+
+interface Shared<T> {
+  value: T
+  count: number
+}
+
+/** Counts the owners of a shared object, and calls `release` when the last owner goes. */
+function hold<T>(
+  map: Map<string, Shared<T>>,
+  key: string,
+  owner: object,
+  make: () => T,
+  release: (value: T) => void,
+): T {
+  let entry = map.get(key)
+  if (!entry) {
+    entry = { value: make(), count: 0 }
+    map.set(key, entry)
+  }
+  entry.count++
+  const held = entry
+  registerDestructor(owner, () => {
+    if (--held.count > 0) return
+    map.delete(key)
+    release(held.value)
+  })
+  return held.value
+}
+
+export default class DovetailService extends Service {
+  /** The state of the connection: `idle`, `connecting`, `open`, `reconnecting`, `offline` or `closed`. */
+  @tracked connectionState = 'idle'
+  /** True when the device is online. */
+  @tracked online = true
+  /** The number of writes in the queue. */
+  @tracked queued = 0
+  /** The writes that the server rejected. */
+  @tracked deadLetters: DeadLetter[] = []
+  /** The rejected local changes of this tab, which rolled back. */
+  @tracked errors: readonly LedgerError[] = []
+
+  connection: Connection | undefined
+  sync: SyncClient | undefined
+  #config: DovetailConfig | undefined
+  #db: Promise<DovetailDB> | undefined
+  #stops: (() => void)[] = []
+  #presences = new Map<string, Shared<LivePresence>>()
+  #docs = new Map<string, Shared<LiveDoc>>()
+  /** The documents that stop. The database closes after them. */
+  #closing = new Set<Promise<void>>()
+
+  /** The status that the components show: `online`, `connecting`, `reconnecting` or `offline`. */
+  get status(): ConnectionStatus {
+    return connectionStatus(this.connectionState, this.online)
+  }
+
+  /** The local user. */
+  get user(): PresenceUser {
+    return this.#configured().user
+  }
+
+  /**
+   * Makes the connection and connects, then starts the sync client when there is a `sink`.
+   * Call it once, for example in the application route.
+   */
+  async configure(config: DovetailConfig): Promise<void> {
+    if (this.#config) throw new Error('Dovetail: the service is already configured.')
+    this.#config = config
+    const connection = new Connection({
+      ...config.connection,
+      transport: config.transport,
+      ...(config.getToken ? { getToken: config.getToken } : {}),
+    })
+    this.connection = connection
+    const read = () => {
+      this.connectionState = connection.state.value
+      this.online = connection.isOnline
+    }
+    this.#stops.push(connection.onStateChange(read))
+    read()
+    connection.connect()
+    if (!config.sink) return
+    const sync = new SyncClient({
+      ...config.sync,
+      connection,
+      sink: config.sink,
+      queue: config.queue ?? new WriteQueue(await this.#database()),
+    })
+    this.sync = sync
+    this.#stops.push(
+      sync.onChange(state => {
+        this.queued = state.queued
+        this.deadLetters = state.deadLetters
+        this.errors = state.errors
+      }),
+    )
+    await sync.start()
+  }
+
+  /** Applies `op` at once, and puts it in the queue for `room`. Resolves with the id of the write. */
+  write(room: string, op: StoreOp): Promise<string> {
+    return this.#sync().write(room, op)
+  }
+
+  /** Sends a dead letter again. */
+  retry(id: string): Promise<void> {
+    return this.#sync().retry(id)
+  }
+
+  /** Removes a dead letter and the writes that depend on it. Their changes roll back. */
+  discard(id: string): Promise<void> {
+    return this.#sync().discard(id)
+  }
+
+  /** Puts the store feed of `room` in the store until `owner` is destroyed. */
+  subscribe(owner: object, room: string): void {
+    registerDestructor(owner, this.#sync().subscribe(room))
+  }
+
+  /**
+   * The presence of `room` until `owner` is destroyed. All owners of a room share one presence
+   * room. When a `doc()` of the room exists, the presence uses the awareness of its document,
+   * so call `doc()` first for a room with a document.
+   */
+  presence(owner: object, room: string): LivePresence {
+    return hold(
+      this.#presences,
+      room,
+      owner,
+      () => {
+        const config = this.#configured()
+        const doc = [...this.#docs.values()].find(entry => entry.value.room === room)?.value
+        const options: PresenceRoomOptions = doc
+          ? { ...config.presence, user: config.user, awareness: doc.handle.awareness }
+          : { ...config.presence, user: config.user, connection: this.#connection(), room }
+        return new LivePresence(room, new PresenceRoom(options))
+      },
+      live => live.destroy(),
+    )
+  }
+
+  /**
+   * A CRDT document of `room` (`engine.create()`), synced by a `DocSession` until `owner` is
+   * destroyed. The local updates wait in `docStorage` until the server has them.
+   */
+  doc(owner: object, room: string, engine: DocEngine, options: DocOptions = {}): LiveDoc {
+    const name = options.doc ?? 'body'
+    return hold(
+      this.#docs,
+      `${room}\n${name}`,
+      owner,
+      () => {
+        const config = this.#configured()
+        const connection = this.#connection()
+        const handle = engine.create()
+        // The session listens to the document at once, so an edit before the database opens
+        // waits in the storage and is not lost.
+        const storage = config.docStorage ?? new IndexedDBDocStorage(this.#database())
+        const session = new DocSession({ connection, room, doc: name, handle, storage })
+        return new LiveDoc(room, handle, () => Promise.resolve(session))
+      },
+      live => {
+        const closing = live.destroy()
+        this.#closing.add(closing)
+        void closing.finally(() => this.#closing.delete(closing))
+      },
+    )
+  }
+
+  willDestroy(): void {
+    super.willDestroy()
+    for (const stop of this.#stops.splice(0)) stop()
+    const sync = this.sync
+    const connection = this.connection
+    const db = this.#db
+    // `stop()` waits for the queue reads, and the documents for their storage writes, so the
+    // database can close after them.
+    void waitForPromise(
+      (async () => {
+        await sync?.stop()
+        for (const { value } of this.#docs.values()) this.#closing.add(value.destroy())
+        await Promise.allSettled([...this.#closing])
+        connection?.close()
+        ;(await db)?.close()
+      })(),
+    )
+  }
+
+  #configured(): DovetailConfig {
+    if (!this.#config) throw new Error('Dovetail: call `configure()` on the service first.')
+    return this.#config
+  }
+
+  #connection(): Connection {
+    if (!this.connection) throw new Error('Dovetail: call `configure()` on the service first.')
+    return this.connection
+  }
+
+  #sync(): SyncClient {
+    if (!this.sync) throw new Error('Dovetail: give a `sink` to `configure()` to write.')
+    return this.sync
+  }
+
+  #database(): Promise<DovetailDB> {
+    this.#db ??= openDovetailDB(this.#config?.dbName)
+    return this.#db
+  }
+}
+
+declare module '@ember/service' {
+  interface Registry {
+    dovetail: DovetailService
+  }
+}

@@ -1,0 +1,29 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+.idea/
+coverage/
+declarations/
+tmp/
+testem.log
+.eslintcache
+
+# Copied into each package by its prepack (scripts/legal-files.mjs).
+packages/*/LICENSE
+
+# Built by the guide build.
+docs/site/guide/
+docs/site/404.html
+# The stories page (Jig), built by `pnpm stories:build` and `pnpm site:build`.
+test-app/dist-jig/
+docs/site/stories/
+# Copied in by `pnpm site:css`.
+docs/site/joinery/
+# Built by `pnpm demo:build`: the live demo of the marketing page.
+docs/site/demo/
+
+# Ruby
+ruby/*/.bundle/
+ruby/*/vendor/
+ruby/*/*.gem

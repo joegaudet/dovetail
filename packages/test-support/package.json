@@ -1,0 +1,58 @@
+{
+  "name": "@dovetail-ts/test-support",
+  "version": "0.0.0",
+  "description": "Harnesses, a fake transport, a fake clock, a fake IndexedDB and a network switch for Dovetail tests.",
+  "license": "MIT",
+  "author": "Joe Gaudet <joe@joegaudet.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joegaudet/dovetail.git",
+    "directory": "packages/test-support"
+  },
+  "homepage": "https://joegaudet.com/dovetail/",
+  "bugs": "https://github.com/joegaudet/dovetail/issues",
+  "keywords": [
+    "realtime",
+    "offline",
+    "sync",
+    "crdt"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc --build --force && tsup",
+    "prepack": "node ../../scripts/legal-files.mjs . && tsup"
+  },
+  "dependencies": {
+    "@dovetail-ts/protocol": "workspace:*",
+    "@harnessed-ts/core": "^0.10.0",
+    "@harnessed-ts/dom": "^0.10.0",
+    "@harnessed-ts/should": "^0.10.0",
+    "fake-indexeddb": "^6.2.8"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.1",
+    "@testing-library/user-event": "^14.6.1",
+    "tsup": "^8.5.1"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

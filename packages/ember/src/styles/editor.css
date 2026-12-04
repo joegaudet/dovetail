@@ -1,0 +1,27 @@
+/* The remote carets of <Dovetail::Editor> (the classes of @tiptap/extension-collaboration-caret),
+   and the comment anchors of @dovetail-ts/tiptap. */
+.collaboration-carets__caret {
+  position: relative;
+  margin-inline: -1px;
+  border-inline: 1px solid currentColor;
+  word-break: normal;
+  pointer-events: none;
+}
+
+.collaboration-carets__label {
+  position: absolute;
+  inset-block-start: -1.4em;
+  inset-inline-start: -1px;
+  padding: 0.1rem 0.3rem;
+  border-radius: 0.25rem 0.25rem 0.25rem 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: normal;
+  white-space: nowrap;
+  color: white;
+  user-select: none;
+}
+
+.dovetail-comment {
+  background: color-mix(in oklch, var(--dovetail-away, oklch(0.769 0.188 70.08)) 30%, transparent);
+}

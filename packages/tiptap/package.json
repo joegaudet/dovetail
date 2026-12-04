@@ -1,0 +1,110 @@
+{
+  "name": "@dovetail-ts/tiptap",
+  "version": "0.0.0",
+  "description": "Collaboration, cursors, per-user undo, history and comments for Tiptap 3.",
+  "license": "MIT",
+  "author": "Joe Gaudet <joe@joegaudet.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joegaudet/dovetail.git",
+    "directory": "packages/tiptap"
+  },
+  "homepage": "https://joegaudet.com/dovetail/",
+  "bugs": "https://github.com/joegaudet/dovetail/issues",
+  "keywords": [
+    "realtime",
+    "offline",
+    "sync",
+    "crdt"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./yjs": {
+      "types": "./dist/yjs.d.ts",
+      "default": "./dist/yjs.js"
+    },
+    "./loro": {
+      "types": "./dist/loro.d.ts",
+      "default": "./dist/loro.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc --build --force && tsup",
+    "prepack": "node ../../scripts/legal-files.mjs . && tsup"
+  },
+  "dependencies": {
+    "@dovetail-ts/crdt": "workspace:*"
+  },
+  "peerDependencies": {
+    "@dovetail-ts/crdt-loro": "workspace:*",
+    "@dovetail-ts/crdt-yjs": "workspace:*",
+    "@tiptap/core": "^3.0.0",
+    "@tiptap/extension-collaboration": "^3.35.1",
+    "@tiptap/extension-collaboration-caret": "^3.35.1",
+    "@tiptap/pm": "^3.0.0",
+    "@tiptap/y-tiptap": "^3.3.1",
+    "loro-crdt": "^1.19.1",
+    "loro-prosemirror": "^0.4.4",
+    "yjs": "^13.6.33"
+  },
+  "peerDependenciesMeta": {
+    "@dovetail-ts/crdt-loro": {
+      "optional": true
+    },
+    "@dovetail-ts/crdt-yjs": {
+      "optional": true
+    },
+    "@tiptap/extension-collaboration": {
+      "optional": true
+    },
+    "@tiptap/extension-collaboration-caret": {
+      "optional": true
+    },
+    "@tiptap/y-tiptap": {
+      "optional": true
+    },
+    "loro-crdt": {
+      "optional": true
+    },
+    "loro-prosemirror": {
+      "optional": true
+    },
+    "yjs": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@dovetail-ts/crdt-automerge": "workspace:*",
+    "@dovetail-ts/crdt-loro": "workspace:*",
+    "@dovetail-ts/crdt-yjs": "workspace:*",
+    "@tiptap/core": "^3.35.1",
+    "@tiptap/extension-collaboration": "^3.35.1",
+    "@tiptap/extension-collaboration-caret": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
+    "@tiptap/y-tiptap": "^3.3.1",
+    "loro-crdt": "^1.19.1",
+    "loro-prosemirror": "^0.4.4",
+    "tsup": "^8.5.1",
+    "yjs": "^13.6.33"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

@@ -1,0 +1,15 @@
+import { Inbox } from '@dovetail-ts/notifications'
+import { demo } from './demo'
+import { SEED } from './seed'
+
+const { inbox } = demo({ seed: SEED })
+
+export const story = { name: 'Notifications/Inbox/Unread' }
+
+export const template = <template>
+  <div
+    style="max-width: 32rem; padding: 1rem; background: var(--background); color: var(--foreground)"
+  >
+    <Inbox @inbox={{inbox}} />
+  </div>
+</template>

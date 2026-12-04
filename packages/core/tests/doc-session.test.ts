@@ -1,0 +1,276 @@
+// DocSession against the real server core on the in-page FakeHub, with the Yjs and Loro engines.
+import { describe, expect, it } from 'vitest'
+import { MemoryDocStorage } from '@dovetail-ts/crdt'
+import type { DocEngine, DocStorage } from '@dovetail-ts/crdt'
+import type { ClientMessage, ServerTransport } from '@dovetail-ts/protocol'
+import { Connection, DocSession } from '../src/index.ts'
+import { FakeClock, FakeHub, NetworkSwitch } from '../../test-support/src/index.ts'
+import { createDovetailServer } from '../../server/src/server.ts'
+import { yjsEngine } from '../../crdt-yjs/src/index.ts'
+import { loroEngine } from '../../crdt-loro/src/index.ts'
+import { settle } from './helpers.ts'
+
+/** A real server core on a FakeHub, and a function that opens a client with a DocSession. */
+function world(engine: DocEngine) {
+  const clock = new FakeClock()
+  const network = new NetworkSwitch()
+  const hub = new FakeHub({ clock, network })
+  const server = createDovetailServer({ clock })
+  const peers: ServerTransport[] = []
+  const sent: ClientMessage[] = []
+  hub.onConnection(peer => {
+    peers.push(peer)
+    peer.onMessage(message => sent.push(message))
+    server.accept(peer)
+  })
+  const client = async (
+    storage: DocStorage = new MemoryDocStorage(),
+    held = false,
+    before?: (session: DocSession) => void,
+    onError?: (error: unknown) => void,
+  ) => {
+    const connection = new Connection({
+      transport: () => hub.connect(),
+      clock,
+      network,
+      random: () => 1,
+      backoff: { base: 100, max: 1000 },
+      ...(onError ? { onError } : {}),
+    })
+    if (held) {
+      // Another part of the app (the store feed) already joined the room.
+      connection.retain('note:1')
+      connection.connect()
+      await settle(clock)
+    }
+    const session = new DocSession({
+      connection,
+      room: 'note:1',
+      doc: 'body',
+      handle: engine.create(),
+      storage,
+      clock,
+    })
+    before?.(session)
+    await session.start()
+    connection.connect()
+    const map = session.handle.map('fields')
+    return { connection, session, storage, map }
+  }
+  return { clock, network, peers, sent, client }
+}
+
+describe.each([
+  ['yjs', yjsEngine()],
+  ['loro', loroEngine()],
+])('DocSession with %s', (_name, engine) => {
+  it('joins, syncs and relays the edits of two clients', async () => {
+    const w = world(engine)
+    const a = await w.client()
+    const b = await w.client()
+    await settle(w.clock)
+    expect(a.session.synced).toBe(true)
+    a.map.set('title', 'Plan')
+    await settle(w.clock)
+    expect(b.map.get('title')).toBe('Plan')
+    b.map.set('body', 'Text')
+    await settle(w.clock)
+    expect(a.map.entries().sort()).toEqual([
+      ['body', 'Text'],
+      ['title', 'Plan'],
+    ])
+  })
+
+  it('gives a late client the stored updates in the step 2 answers', async () => {
+    const w = world(engine)
+    const a = await w.client()
+    await settle(w.clock)
+    a.map.set('title', 'Plan')
+    await settle(w.clock)
+    const b = await w.client()
+    await settle(w.clock)
+    expect(b.map.get('title')).toBe('Plan')
+  })
+
+  it('keeps a local edit that comes before start(), and sends it', async () => {
+    const w = world(engine)
+    const storage = new MemoryDocStorage()
+    const a = await w.client(storage, false, session => {
+      session.handle.map('fields').set('title', 'Early')
+    })
+    await settle(w.clock)
+    const b = await w.client()
+    await settle(w.clock)
+    expect(b.map.get('title')).toBe('Early')
+    expect(a.session.synced).toBe(true)
+  })
+
+  it('stores a local edit that comes before start() until the server has it', async () => {
+    const w = world(engine)
+    w.network.set('offline')
+    const storage = new MemoryDocStorage()
+    await w.client(storage, false, session => {
+      session.handle.map('fields').set('title', 'Early')
+    })
+    await settle(w.clock)
+    expect(await storage.load('note:1', 'body')).toHaveLength(1)
+  })
+
+  it('skips the empty step 2 of a document that the server does not have', async () => {
+    const w = world(engine)
+    const a = await w.client()
+    await settle(w.clock)
+    expect(a.session.synced).toBe(true)
+    expect(a.map.entries()).toEqual([])
+  })
+
+  it('keeps the edits of both sides while offline, and converges when online', async () => {
+    const w = world(engine)
+    const a = await w.client()
+    const b = await w.client()
+    await settle(w.clock)
+    w.network.set('offline')
+    await settle(w.clock)
+    a.map.set('a', 1)
+    b.map.set('b', 2)
+    await settle(w.clock)
+    expect(await a.storage.load('note:1', 'body')).toHaveLength(1)
+    expect(a.session.synced).toBe(false)
+    w.network.set('online')
+    await settle(w.clock, 1000)
+    for (const side of [a, b]) {
+      expect(side.map.entries().sort()).toEqual([
+        ['a', 1],
+        ['b', 2],
+      ])
+      expect(side.session.synced).toBe(true)
+      expect(await side.storage.load('note:1', 'body')).toEqual([])
+    }
+  })
+
+  it('sends the edits of a dropped client after it reconnects', async () => {
+    const w = world(engine)
+    const a = await w.client()
+    const b = await w.client()
+    await settle(w.clock)
+    w.peers[0]!.close(1006, 'drop')
+    a.map.set('a', 1)
+    b.map.set('b', 2)
+    await settle(w.clock, 1000)
+    expect(a.map.get('b')).toBe(2)
+    expect(b.map.get('a')).toBe(1)
+  })
+
+  it('loads the stored edits of an earlier page, and sends them', async () => {
+    const w = world(engine)
+    const storage = new MemoryDocStorage()
+    const first = await w.client(storage)
+    await settle(w.clock)
+    w.network.set('offline')
+    await settle(w.clock)
+    first.map.set('draft', 'kept')
+    await settle(w.clock)
+    await first.session.destroy()
+    w.network.set('online')
+    const second = await w.client(storage)
+    expect(second.map.get('draft')).toBe('kept')
+    const other = await w.client()
+    await settle(w.clock)
+    expect(other.map.get('draft')).toBe('kept')
+    expect(await storage.load('note:1', 'body')).toEqual([])
+  })
+
+  it('does not send the updates that it got from the server back to it', async () => {
+    const w = world(engine)
+    const a = await w.client()
+    const b = await w.client()
+    await settle(w.clock)
+    a.map.set('title', 'Plan')
+    await settle(w.clock)
+    expect(w.sent.filter(m => m.type === 'doc-update')).toHaveLength(1)
+    expect(b.map.get('title')).toBe('Plan')
+  })
+
+  it('connects the room awareness to the awareness of the document', async () => {
+    const w = world(engine)
+    const a = await w.client()
+    const b = await w.client()
+    await settle(w.clock)
+    a.session.handle.awareness.setLocalStateField('user', { id: 'u1' })
+    await settle(w.clock)
+    const session = a.connection.session ?? ''
+    expect(b.session.handle.awareness.getStates().get(session)).toEqual({ user: { id: 'u1' } })
+    expect(a.session.handle.awareness.getStates().get(b.connection.session ?? '')).toEqual({})
+    await a.session.destroy()
+    await settle(w.clock)
+    expect(b.session.handle.awareness.getStates().has(session)).toBe(false)
+  })
+
+  it('sends the null awareness state before it leaves the room', async () => {
+    const w = world(engine)
+    const a = await w.client()
+    await settle(w.clock)
+    a.session.handle.awareness.setLocalStateField('user', { id: 'u1' })
+    await settle(w.clock)
+    await a.session.destroy()
+    await settle(w.clock)
+    const tail = w.sent.filter(m => m.type === 'leave' || m.type === 'awareness').slice(-2)
+    expect(tail.map(m => (m.type === 'awareness' ? `awareness ${m.state}` : m.type))).toEqual([
+      'awareness null',
+      'leave',
+    ])
+    expect(a.connection.error).toBeUndefined()
+  })
+
+  it('skips a doc update that the engine cannot apply, and stays live', async () => {
+    const w = world(engine)
+    const errors: unknown[] = []
+    const a = await w.client(new MemoryDocStorage(), false, undefined, error => errors.push(error))
+    const b = await w.client()
+    await settle(w.clock)
+    // The engine throws on these bytes ([255, 255, 255]).
+    w.peers[0]!.send({ type: 'doc-update', room: 'note:1', doc: 'body', update: '////' })
+    await settle(w.clock)
+    expect(errors).toHaveLength(1)
+    b.map.set('title', 'After')
+    await settle(w.clock)
+    expect(a.map.get('title')).toBe('After')
+    expect(a.connection.state.value).toBe('open')
+  })
+
+  it('syncs on a room that another holder joined before', async () => {
+    const w = world(engine)
+    const a = await w.client(new MemoryDocStorage(), true)
+    const b = await w.client()
+    await settle(w.clock)
+    expect(a.session.synced).toBe(true)
+    a.map.set('title', 'Plan')
+    await settle(w.clock)
+    expect(b.map.get('title')).toBe('Plan')
+  })
+
+  it('removes its awareness state when it stops on a room that stays held', async () => {
+    const w = world(engine)
+    const a = await w.client(new MemoryDocStorage(), true)
+    const b = await w.client()
+    await settle(w.clock)
+    const session = a.connection.session ?? ''
+    expect(b.session.handle.awareness.getStates().has(session)).toBe(true)
+    await a.session.destroy()
+    await settle(w.clock)
+    expect(b.session.handle.awareness.getStates().has(session)).toBe(false)
+  })
+
+  it('sends the local awareness state again before the server timeout', async () => {
+    const w = world(engine)
+    const a = await w.client()
+    const b = await w.client()
+    await settle(w.clock)
+    a.session.handle.awareness.setLocalStateField('user', { id: 'u1' })
+    await settle(w.clock)
+    for (let i = 0; i < 4; i++) await settle(w.clock, 15_000)
+    expect(b.session.handle.awareness.getStates().get(a.connection.session ?? '')).toEqual({
+      user: { id: 'u1' },
+    })
+  })
+})

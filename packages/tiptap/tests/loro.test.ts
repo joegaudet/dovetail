@@ -1,0 +1,378 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { Editor } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import type { DocHandle } from '@dovetail-ts/crdt'
+import { loroEngine } from '@dovetail-ts/crdt-loro'
+import type { LoroDocHandle } from '@dovetail-ts/crdt-loro'
+import { createDovetail } from '../src/index.ts'
+import type { ActivityEvent, Dovetail } from '../src/index.ts'
+import { loroBinding } from '../src/loro.ts'
+
+const REMOTE = 'remote'
+const ANN = { id: 'u1', name: 'Ann', color: '#ff0000' }
+const BOB = { id: 'u2', name: 'Bob', color: '#0000ff' }
+const cleanups: (() => void)[] = []
+
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0).reverse()) cleanup()
+})
+
+/** The Loro plugins start and draw after a timeout. */
+const tick = () => new Promise(resolve => setTimeout(resolve, 0))
+
+/** Sends the updates and the awareness of `a` to `b`, and back. */
+function pipe(a: DocHandle, b: DocHandle): void {
+  for (const [from, to, session] of [
+    [a, b, 's-a'],
+    [b, a, 's-b'],
+  ] as const) {
+    from.onUpdate((update, origin) => {
+      if (origin !== REMOTE) to.applyUpdate(update, REMOTE)
+    })
+    from.awareness.onChange(change => {
+      if (change.local) to.awareness.applyRemoteState(session, from.awareness.getLocalState())
+    })
+  }
+}
+
+interface Pane {
+  editor: Editor
+  dovetail: Dovetail
+  handle: LoroDocHandle
+  events: ActivityEvent[]
+}
+
+let now = 0
+beforeEach(() => {
+  now = Date.parse('2026-12-03T10:00:00.000Z')
+})
+
+async function pane(handle: LoroDocHandle, user: typeof ANN): Promise<Pane> {
+  const events: ActivityEvent[] = []
+  const dovetail = createDovetail({
+    handle,
+    binding: loroBinding,
+    user,
+    now: () => now,
+    onActivity: event => events.push(event),
+  })
+  const element = document.createElement('div')
+  document.body.append(element)
+  const editor = new Editor({
+    element,
+    extensions: [StarterKit.configure({ undoRedo: false }), dovetail.extension],
+  })
+  cleanups.push(() => {
+    editor.destroy()
+    element.remove()
+    handle.destroy()
+  })
+  await tick()
+  return { editor, dovetail, handle, events }
+}
+
+/**
+ * Two editors on one document. B starts from the snapshot of A after A starts: two empty
+ * documents that start the root of the content at the same time make two roots.
+ */
+async function twoPanes(first: typeof ANN = ANN): Promise<[Pane, Pane]> {
+  const engine = loroEngine({ now: () => now })
+  const a = await pane(engine.create(), first)
+  const handle = engine.load(a.handle.snapshot())
+  pipe(a.handle, handle)
+  return [a, await pane(handle, BOB)]
+}
+
+/** The position of `text` in the editor. */
+function find(editor: Editor, text: string): number {
+  let found = -1
+  editor.state.doc.descendants((node, pos) => {
+    const index = node.isText ? (node.text ?? '').indexOf(text) : -1
+    if (found < 0 && index >= 0) found = pos + index
+  })
+  if (found < 0) throw new Error(`No "${text}" in the editor.`)
+  return found
+}
+
+describe('collaboration', () => {
+  it('keeps the content in the Loro document, so two editors converge', async () => {
+    const [a, b] = await twoPanes()
+    a.editor.commands.insertContent('Hello from Ann')
+    expect(b.editor.getText()).toBe('Hello from Ann')
+    b.editor.commands.insertContentAt(b.editor.state.doc.content.size - 1, '. Hi Bob')
+    expect(a.editor.getText()).toBe('Hello from Ann. Hi Bob')
+    a.editor.commands.setContent('<h2>Title</h2><ul><li><p>one <strong>two</strong></p></li></ul>')
+    expect(b.editor.getHTML()).toBe(a.editor.getHTML())
+    expect(JSON.stringify(a.handle.doc.getMap('default').toJSON())).toContain('Title')
+  })
+})
+
+describe('remote carets', () => {
+  it('shows the caret and the selection of a peer with the name and color of the user', async () => {
+    const [a, b] = await twoPanes()
+    a.editor.commands.insertContent('Hello world')
+    a.editor.view.focus()
+    a.editor.commands.setTextSelection({ from: 1, to: 6 })
+    // The caret plugin draws remote carets after a timeout.
+    await tick()
+
+    const caret = b.editor.view.dom.querySelector<HTMLElement>('.ProseMirror-loro-cursor')
+    expect(caret?.textContent).toContain('Ann')
+    expect(caret?.style.borderColor).toBe('rgb(255, 0, 0)')
+    expect(b.editor.view.dom.querySelector('.loro-selection')?.textContent).toBe('Hello')
+    expect(b.handle.awareness.getStates().get('s-a')?.user).toEqual(ANN)
+  })
+
+  it.each([
+    ['#f00', 'rgb(255, 0, 0)'],
+    ['#f008', 'rgba(255, 0, 0, 0.533)'],
+    ['#ff000080', 'rgba(255, 0, 0, 0.5)'],
+  ])('accepts the hex color %s of a peer, as isHexColor of core', async (color, css) => {
+    const [a, b] = await twoPanes({ ...ANN, color })
+    a.editor.commands.insertContent('Hello world')
+    a.editor.view.focus()
+    a.editor.commands.setTextSelection({ from: 1, to: 6 })
+    await tick()
+
+    const caret = b.editor.view.dom.querySelector<HTMLElement>('.ProseMirror-loro-cursor')
+    expect(caret?.style.borderColor).toBe(css)
+  })
+
+  it('does not put a color of a peer that is not a hex color in a style', async () => {
+    const hostile = { ...ANN, color: 'red; background-image: url(https://evil.test/x.png)' }
+    const [a, b] = await twoPanes(hostile)
+    a.editor.commands.insertContent('Hello world')
+    a.editor.view.focus()
+    a.editor.commands.setTextSelection({ from: 1, to: 6 })
+    await tick()
+
+    const caret = b.editor.view.dom.querySelector<HTMLElement>('.ProseMirror-loro-cursor')
+    expect(caret?.textContent).toContain('Ann')
+    const styled = [caret, ...(caret?.querySelectorAll<HTMLElement>('*') ?? [])]
+    expect(styled.map(element => element?.getAttribute('style') ?? '').join(' ')).not.toMatch(
+      /url\(|red/,
+    )
+  })
+})
+
+describe('per-user undo', () => {
+  it('undoes only the changes of this user', async () => {
+    const [a, b] = await twoPanes()
+    // Bob writes first. The undo of the edit that makes the text of a paragraph removes that
+    // text, also the text of peers in it (ADR 0014).
+    b.editor.commands.insertContent('Bob')
+    a.editor.commands.insertContentAt(1, 'Ann ')
+    expect(b.editor.getText()).toBe('Ann Bob')
+
+    expect(a.dovetail.undo()).toBe(true)
+    expect(a.editor.getText()).toBe('Bob')
+    expect(b.editor.getText()).toBe('Bob')
+    await tick()
+    expect(a.dovetail.redo()).toBe(true)
+    expect(b.editor.getText()).toBe('Ann Bob')
+  })
+
+  it('does not undo a comment thread', async () => {
+    const [a] = await twoPanes()
+    a.editor.commands.insertContent('Some text')
+    a.editor.commands.setTextSelection({ from: 1, to: 5 })
+    a.dovetail.threads.create('Look')
+    expect(a.dovetail.undo()).toBe(true)
+    expect(a.editor.getText()).toBe('')
+    expect(a.dovetail.threads.list()).toHaveLength(1)
+  })
+})
+
+describe('version history', () => {
+  it('makes versions, lists them on each peer, previews and restores', async () => {
+    const [a, b] = await twoPanes()
+    a.editor.commands.insertContent('First draft')
+    const v1 = a.dovetail.versions.create('Draft')
+    expect(b.dovetail.versions.list()).toEqual([
+      { id: v1.id, name: 'Draft', createdAt: '2026-12-03T10:00:00.000Z', by: 'u1' },
+    ])
+
+    b.editor.commands.setContent('<p>Second take</p>')
+    expect(a.editor.getText()).toBe('Second take')
+
+    expect(b.dovetail.versions.preview(v1.id)).toEqual({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'First draft' }] }],
+    })
+    expect(b.editor.getText()).toBe('Second take')
+
+    b.dovetail.versions.restore(v1.id)
+    expect(a.editor.getText()).toBe('First draft')
+    expect(b.editor.getText()).toBe('First draft')
+    expect(b.events.map(event => event.verb)).toContain('restored')
+  })
+
+  it('keeps the comment anchors in text that the restore does not change', async () => {
+    const [a, b] = await twoPanes()
+    a.editor.commands.setContent('<p>Keep this.</p><p>Old end</p>')
+    const v1 = a.dovetail.versions.create()
+    a.editor.commands.setTextSelection({ from: 1, to: 5 })
+    const thread = a.dovetail.threads.create('Keep?')
+    b.editor.commands.insertContentAt(b.editor.state.doc.content.size - 1, ' and new')
+
+    a.dovetail.versions.restore(v1.id)
+    expect(b.editor.getText()).toBe('Keep this.\n\nOld end')
+    const [restored] = b.dovetail.threads.list()
+    expect(restored?.id).toBe(thread.id)
+    expect(b.editor.state.doc.textBetween(restored?.from ?? 0, restored?.to ?? 0)).toBe('Keep')
+  })
+})
+
+describe('comment threads', () => {
+  it('anchors a thread on a selection, follows edits, and syncs replies and state', async () => {
+    const [a, b] = await twoPanes()
+    a.editor.commands.insertContent('Fix this word please')
+    const from = find(a.editor, 'word')
+    a.editor.commands.setTextSelection({ from, to: from + 4 })
+    const thread = a.dovetail.threads.create('Which word?')
+
+    expect(b.dovetail.threads.list()).toEqual([
+      {
+        id: thread.id,
+        from,
+        to: from + 4,
+        resolved: false,
+        by: 'u1',
+        createdAt: '2026-12-03T10:00:00.000Z',
+        comments: [
+          {
+            id: thread.comments[0]?.id,
+            threadId: thread.id,
+            body: 'Which word?',
+            by: 'u1',
+            createdAt: '2026-12-03T10:00:00.000Z',
+          },
+        ],
+      },
+    ])
+    await Promise.resolve()
+    expect(b.editor.view.dom.querySelector('.dovetail-comment')?.textContent).toBe('word')
+
+    // The anchor follows an edit before it.
+    b.editor.commands.insertContentAt(1, 'Please ')
+    const moved = a.dovetail.threads.list()[0]
+    expect(moved?.from).toBe(from + 7)
+    expect(a.editor.state.doc.textBetween(moved?.from ?? 0, moved?.to ?? 0)).toBe('word')
+
+    now += 1000
+    b.dovetail.threads.reply(thread.id, 'This one')
+    now += 1000
+    a.dovetail.threads.reply(thread.id, 'Got it')
+    expect(b.dovetail.threads.list()[0]?.comments.map(c => c.body)).toEqual([
+      'Which word?',
+      'This one',
+      'Got it',
+    ])
+
+    b.dovetail.threads.resolve(thread.id)
+    expect(a.dovetail.threads.list()[0]?.resolved).toBe(true)
+    await Promise.resolve()
+    expect(a.editor.view.dom.querySelector('.dovetail-comment')).toBeNull()
+    a.dovetail.threads.reopen(thread.id)
+    expect(b.dovetail.threads.list()[0]?.resolved).toBe(false)
+  })
+
+  it('keeps the new content of a peer when one update has content and a thread', async () => {
+    const engine = loroEngine({ now: () => now })
+    const a = await pane(engine.create(), ANN)
+    a.editor.commands.setContent('<p>Shared text</p>')
+    const b = await pane(engine.load(a.handle.snapshot()), BOB)
+    b.editor.commands.insertContentAt(b.editor.state.doc.content.size - 1, ' from Bob')
+
+    // Apart: Ann adds a paragraph and a thread.
+    a.editor.commands.insertContentAt(a.editor.state.doc.content.size, '<p>New from Ann</p>')
+    a.editor.commands.setTextSelection({ from: 1, to: 7 })
+    a.dovetail.threads.create('Look')
+
+    // Together again: one update each way.
+    const forB = a.handle.encodeUpdate(b.handle.encodeStateVector())
+    const forA = b.handle.encodeUpdate(a.handle.encodeStateVector())
+    b.handle.applyUpdate(forB, REMOTE)
+    a.handle.applyUpdate(forA, REMOTE)
+    await tick()
+
+    expect(b.editor.getText()).toContain('New from Ann')
+    expect(b.editor.getText()).toContain('from Bob')
+    expect(a.editor.getText()).toBe(b.editor.getText())
+    expect(b.dovetail.threads.list()).toHaveLength(1)
+    const [thread] = b.dovetail.threads.list()
+    expect(b.editor.state.doc.textBetween(thread?.from ?? 0, thread?.to ?? 0)).toBe('Shared')
+  })
+
+  it('keeps both replies that two offline users write', async () => {
+    const [a, b] = await twoPanes()
+    a.editor.commands.insertContent('Some text')
+    a.editor.commands.setTextSelection({ from: 1, to: 5 })
+    const thread = a.dovetail.threads.create('Look')
+    const offline = loroEngine().load(b.handle.snapshot())
+    cleanups.push(() => offline.destroy())
+
+    a.dovetail.threads.reply(thread.id, 'From Ann')
+    offline.map('dovetail:comments').set(`${thread.id}/c-bob`, {
+      id: 'c-bob',
+      threadId: thread.id,
+      body: 'From Bob',
+      by: 'u2',
+      createdAt: '2026-12-03T10:00:00.000Z',
+    })
+    for (const peer of [a, b]) {
+      peer.handle.applyUpdate(offline.encodeUpdate(peer.handle.encodeStateVector()), REMOTE)
+    }
+
+    for (const peer of [a, b]) {
+      expect(
+        peer.dovetail.threads
+          .list()[0]
+          ?.comments.map(c => c.body)
+          .sort(),
+      ).toEqual(['From Ann', 'From Bob', 'Look'])
+    }
+  })
+})
+
+describe('activity events', () => {
+  it('reports local edits once per interval, comments and restores, but not remote edits', async () => {
+    const [a, b] = await twoPanes()
+    a.editor.commands.insertContent('One')
+    a.editor.commands.insertContent(' two')
+    const version = a.dovetail.versions.create()
+    a.editor.commands.setTextSelection({ from: 1, to: 4 })
+    const thread = a.dovetail.threads.create('Note')
+    a.dovetail.versions.restore(version.id)
+
+    expect(a.events).toEqual([
+      { verb: 'edited', actor: 'u1', createdAt: '2026-12-03T10:00:00.000Z' },
+      {
+        verb: 'commented',
+        actor: 'u1',
+        createdAt: '2026-12-03T10:00:00.000Z',
+        threadId: thread.id,
+        commentId: thread.comments[0]?.id,
+      },
+      {
+        verb: 'restored',
+        actor: 'u1',
+        createdAt: '2026-12-03T10:00:00.000Z',
+        versionId: version.id,
+      },
+    ])
+    expect(b.events).toEqual([])
+  })
+})
+
+describe('the binding', () => {
+  it('refuses a document of another engine', async () => {
+    const { yjsEngine } = await import('@dovetail-ts/crdt-yjs')
+    const handle = yjsEngine().create()
+    cleanups.push(() => handle.destroy())
+    expect(() =>
+      loroBinding.extensions({ handle, field: 'default', user: ANN, cursors: false }),
+    ).toThrow('The loro binding needs a document of @dovetail-ts/crdt-loro.')
+  })
+})

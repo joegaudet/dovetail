@@ -1,0 +1,92 @@
+{
+  "name": "@dovetail-ts/integrations",
+  "version": "0.0.0",
+  "description": "Switchyard, Millwork, Benchdog and Lattice bindings for Dovetail (subpath exports).",
+  "license": "MIT",
+  "author": "Joe Gaudet <joe@joegaudet.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joegaudet/dovetail.git",
+    "directory": "packages/integrations"
+  },
+  "homepage": "https://joegaudet.com/dovetail/",
+  "bugs": "https://github.com/joegaudet/dovetail/issues",
+  "keywords": [
+    "realtime",
+    "offline",
+    "sync",
+    "crdt"
+  ],
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./switchyard": {
+      "types": "./dist/switchyard.d.ts",
+      "default": "./dist/switchyard.js"
+    },
+    "./millwork": {
+      "types": "./dist/millwork.d.ts",
+      "default": "./dist/millwork.js"
+    },
+    "./benchdog": {
+      "types": "./dist/benchdog.d.ts",
+      "default": "./dist/benchdog.js"
+    },
+    "./lattice": {
+      "types": "./dist/lattice.d.ts",
+      "default": "./dist/lattice.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc --build --force && tsup",
+    "prepack": "node ../../scripts/legal-files.mjs . && tsup"
+  },
+  "dependencies": {
+    "@dovetail-ts/core": "workspace:*",
+    "@dovetail-ts/protocol": "workspace:*"
+  },
+  "peerDependencies": {
+    "@benchdog-ts/client": "^0.4.0",
+    "@millwork-ts/core": "^1.0.0",
+    "@switchyard-ts/core": ">=0.5.0"
+  },
+  "peerDependenciesMeta": {
+    "@benchdog-ts/client": {
+      "optional": true
+    },
+    "@millwork-ts/core": {
+      "optional": true
+    },
+    "@switchyard-ts/core": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@benchdog-ts/client": "^0.4.0",
+    "@benchdog-ts/core": "^0.4.0",
+    "@millwork-ts/core": "^1.0.0",
+    "@millwork-ts/warp-drive": "^1.0.0",
+    "@switchyard-ts/core": "0.5.0",
+    "@warp-drive/core": "^5.9.1",
+    "@warp-drive/json-api": "^5.9.1",
+    "tsup": "^8.5.1"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

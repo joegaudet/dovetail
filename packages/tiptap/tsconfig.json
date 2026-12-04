@@ -1,0 +1,25 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": [],
+    "emitDeclarationOnly": true
+  },
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../crdt"
+    },
+    {
+      "path": "../crdt-automerge"
+    },
+    {
+      "path": "../crdt-loro"
+    },
+    {
+      "path": "../crdt-yjs"
+    }
+  ]
+}

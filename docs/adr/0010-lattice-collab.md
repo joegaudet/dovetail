@@ -3,11 +3,13 @@
 Status: accepted (2026-12-03)
 
 ## Context
+
 Lattice has its own collab layer: `@ember-lattice/collab` (an op log with server order,
 rebase, presence, cursors and soft locks) and `@ember-lattice/server` (`createDocServer`).
 It is a server-ordered op log for sheets, not a CRDT. Lattice is not on npm yet.
 
 ## Decision
+
 Dovetail does not replace the Lattice op log. A sheet needs formula recalculation on the
 server, and a server-ordered log fits that better than a CRDT. The Lattice integration
 (plan M8) gives three things:
