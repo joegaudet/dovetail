@@ -597,6 +597,28 @@ describe('SyncClient', () => {
     expect(sink.title('1')).toBe('Newer')
   })
 
+  it('does not wait in stop() for a reload that does not end', async () => {
+    let finish: () => void = () => {}
+    const { server, clock, client, sink } = await resetSetup(
+      () =>
+        new Promise(resolve => {
+          finish = () =>
+            resolve({
+              documents: [{ data: { type: 'note', id: '1', attributes: { title: 'Late' } } }],
+            })
+        }),
+    )
+    server.peer.close(1011, 'restart')
+    await settle(clock, 1000)
+    let stopped = false
+    void client.stop().then(() => (stopped = true))
+    await settle(clock)
+    expect(stopped).toBe(true)
+    finish()
+    await settle(clock)
+    expect(sink.title('1')).toBe('Old')
+  })
+
   it('calls the state listeners', async () => {
     const { server, clock, client } = await setup()
     const states: SyncState[] = []

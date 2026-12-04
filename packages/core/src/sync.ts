@@ -266,7 +266,8 @@ export class SyncClient {
     const buffer: StoreOp[] = []
     entry.buffer = buffer
     try {
-      const result = await reload(room)
+      // A host fetch can take long, so `stop()` ends the wait, as in the drain loop.
+      const result = await Promise.race([reload(room), this.#halt.then(() => undefined)])
       if (!result || this.#stopped || this.#rooms.get(room) !== entry) return
       const loaded = new Set<string>()
       for (const document of result.documents) {
@@ -286,7 +287,7 @@ export class SyncClient {
       // A later reset can start a new reload. Only the newest one applies the buffer.
       if (entry.buffer === buffer) {
         entry.buffer = undefined
-        for (const op of buffer) this.#receiveFrom(entry, op)
+        if (!this.#stopped) for (const op of buffer) this.#receiveFrom(entry, op)
       }
     }
   }
