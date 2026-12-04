@@ -23,6 +23,8 @@ export class WebSocketTransport implements ClientTransport {
   readonly #options: WebSocketTransportOptions
   #socket: WebSocket | undefined
   #open = false
+  /** Rejects the `open()` in progress, or undefined. */
+  #opening: ((error: Error) => void) | undefined
   #messages = new Set<(message: ServerMessage) => void>()
   #closes = new Set<(info: CloseInfo) => void>()
 
@@ -41,12 +43,18 @@ export class WebSocketTransport implements ClientTransport {
     const socket = new Socket(this.#options.url, this.#options.protocols)
     this.#socket = socket
     return new Promise((resolve, reject) => {
+      this.#opening = reject
       socket.addEventListener('open', () => {
+        // After a close() in the open, the socket is closed: it does not open the transport.
+        if (this.#opening !== reject) return
+        this.#opening = undefined
         this.#open = true
         resolve()
       })
       socket.addEventListener('error', () => {
-        if (!this.#open) reject(new Error('WebSocketTransport: could not open the socket'))
+        if (this.#opening !== reject) return
+        this.#opening = undefined
+        reject(new Error('WebSocketTransport: could not open the socket'))
       })
       socket.addEventListener('message', event => this.#receive(event.data))
       socket.addEventListener('close', event =>
@@ -66,6 +74,14 @@ export class WebSocketTransport implements ClientTransport {
   }
 
   close(code = 1000, reason = ''): void {
+    const opening = this.#opening
+    if (opening) {
+      // The socket is still opening. Stop it, so that no socket stays open with no user.
+      this.#opening = undefined
+      this.#socket?.close()
+      opening(new Error('WebSocketTransport: closed while it opened'))
+      return
+    }
     if (!this.#open) return
     // A browser socket takes only 1000 and 3000-4999, so a protocol code as 1007 goes as 4007.
     this.#socket?.close(code === 1000 || code >= 3000 ? code : 4000 + (code % 1000), reason)

@@ -25,6 +25,7 @@ import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { LiveDoc, LivePresence, connectionStatus } from '@dovetail-ts/ember'
 import type { ConnectionStatus } from '@dovetail-ts/ember'
 import { NotificationInbox } from '@dovetail-ts/notifications'
+import { userRoom } from '@dovetail-ts/protocol'
 import type { ClientTransport, StoreOp } from '@dovetail-ts/protocol'
 import { inPageServer } from '@dovetail-ts/server/browser'
 import type { DovetailServer } from '@dovetail-ts/server/browser'
@@ -33,6 +34,8 @@ import type { DovetailServer } from '@dovetail-ts/server/browser'
 export const NOTE_ROOM = 'note:1'
 /** The presence room of the pointers, the avatars and the typing indicator. */
 const PEOPLE_ROOM = 'note:1:people'
+/** The rooms that each demo user may join and write. */
+const DEMO_ROOMS = [NOTE_ROOM, PEOPLE_ROOM]
 /** The longest comment that the server keeps. */
 const MAX_COMMENT = 280
 
@@ -242,6 +245,8 @@ export class DemoPane {
 export interface DemoOptions {
   /** The prefix of the IndexedDB names of the panes. */
   dbPrefix?: string
+  /** Gets each warning of the in-page server. Default: `console.warn`. */
+  onWarning?: (message: string) => void
 }
 
 export interface Demo {
@@ -256,9 +261,13 @@ export interface Demo {
 }
 
 /** Starts the demo: one in-page server, and a pane for Ana and for Ben. */
-export function createDemo({ dbPrefix = 'dovetail-demo' }: DemoOptions = {}): Demo {
+export function createDemo({ dbPrefix = 'dovetail-demo', onWarning }: DemoOptions = {}): Demo {
   const page = inPageServer({
     authenticate: token => USERS.find(user => user.id === token) ?? null,
+    // Each user may join and write the demo rooms, and only the own per-user room.
+    authorize: (user, room) =>
+      user !== null && (DEMO_ROOMS.includes(room) || room === userRoom(user.id)),
+    ...(onWarning ? { onWarning } : {}),
     // A comment of one user is a notification for the other user.
     handleWrite: async ({ user, op }) => {
       const data = op.op === 'upsert' ? op.document.data : null

@@ -1,5 +1,6 @@
 // The data of the presence and dead-letter components, as plain functions. Remote states are
 // not trusted: `readPresence` of core checked them, and the components show names as text.
+import { isHexColor } from '@dovetail-ts/core'
 import type { PresencePointer, PresenceState, PresenceStatus } from '@dovetail-ts/core'
 import type { JsonApiError, StoreOp } from '@dovetail-ts/protocol'
 
@@ -18,13 +19,12 @@ export interface Person {
 export const FALLBACK_COLOR = '#6b7280'
 
 /**
- * `color` when it is a hex color (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`), or else the
- * fallback. A remote color goes into a style, so a value such as `url(...)` must not pass.
+ * `color` when it is a hex color (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`, the rule of
+ * `isHexColor` of core), or else the fallback. A remote color goes into a style, so a value such
+ * as `url(...)` must not pass.
  */
 export function safeColor(color: unknown): string {
-  return typeof color === 'string' && /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color)
-    ? color
-    : FALLBACK_COLOR
+  return isHexColor(color) ? color : FALLBACK_COLOR
 }
 
 /**

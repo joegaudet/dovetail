@@ -11,7 +11,10 @@ import type { Connection } from './connection'
 export interface PresenceUser {
   id: string
   name: string
-  /** The color of the avatar and the pointer, as `#rrggbb`. A peer with another value shows gray. */
+  /**
+   * The color of the avatar and the pointer: a hex color (`#rgb`, `#rgba`, `#rrggbb` or
+   * `#rrggbbaa`). A peer with another value shows gray.
+   */
   color: string
   /** An `https:` URL. A peer avatar with another scheme is dropped. */
   avatarUrl?: string
@@ -79,8 +82,16 @@ export type PresenceRoomOptions = PresenceTiming &
 const FIELDS = ['user', 'status', 'typing', 'pointer']
 /** Keys that could change a prototype. They never go into `extra`. */
 const UNSAFE = ['__proto__', 'constructor', 'prototype']
-/** The color of a peer whose color is not `#rrggbb`. */
+/** The color of a peer whose color is not a hex color. */
 const FALLBACK_COLOR = '#6b7280'
+
+/**
+ * True when `color` is a hex color: `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`. A remote color
+ * goes into a style, so only this form passes, and never a value such as `url(...)`.
+ */
+export function isHexColor(color: unknown): color is string {
+  return typeof color === 'string' && /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color)
+}
 
 const isHttps = (url: string): boolean => {
   try {
@@ -108,7 +119,7 @@ export function readPresence(state: JsonObject): Presence | null {
     user: {
       id,
       name,
-      color: /^#[0-9a-fA-F]{6}$/.test(color) ? color : FALLBACK_COLOR,
+      color: isHexColor(color) ? color : FALLBACK_COLOR,
       ...(typeof avatarUrl === 'string' && isHttps(avatarUrl) ? { avatarUrl } : {}),
     },
     status: state['status'] === 'away' ? 'away' : 'online',

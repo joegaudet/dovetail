@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { JsonAwareness } from '@dovetail-ts/crdt'
 import type { JsonObject } from '@dovetail-ts/crdt'
 import type { ClientMessage } from '@dovetail-ts/protocol'
-import { Connection, PresenceRoom, readPresence } from '../src/index.ts'
+import { Connection, PresenceRoom, isHexColor, readPresence } from '../src/index.ts'
 import type { PresenceRoomOptions, PresenceUser } from '../src/index.ts'
 import { FakeClock, FakeHub, NetworkSwitch } from '../../test-support/src/index.ts'
 import { createDovetailServer } from '../../server/src/server.ts'
@@ -157,7 +157,7 @@ describe('PresenceRoom', () => {
     ])
   })
 
-  it('replaces a color that is not #rrggbb, drops an avatar that is not https, and keeps no prototype key', () => {
+  it('replaces a color that is not a hex color, drops an avatar that is not https, and keeps no prototype key', () => {
     const hostile = JSON.parse(
       '{"user":{"id":"u9","name":"Eve","color":"red;background:url(x)","avatarUrl":"javascript:alert(1)"},' +
         '"__proto__":{"polluted":true},"constructor":{"x":1},"prototype":1,"mood":"ok"}',
@@ -170,6 +170,17 @@ describe('PresenceRoom', () => {
     const http = readPresence({ user: { ...bob, avatarUrl: 'http://example.com/b.png' } })
     expect(http?.user).toEqual({ id: 'u2', name: 'Bob', color: '#0000ff' })
     expect(readPresence({ user: { ...bob } })?.user).toEqual(bob)
+  })
+
+  it('accepts the same hex colors as the components, and no other value', () => {
+    for (const color of ['#abc', '#abcd', '#a0b1c2', '#A0B1C2d3']) {
+      expect(isHexColor(color)).toBe(true)
+      expect(readPresence({ user: { ...bob, color } })?.user.color).toBe(color)
+    }
+    for (const color of ['red', '#ab', '#abcde', '#a0b1c2d', 'url(x)', '#a0b1c2;x', 7]) {
+      expect(isHexColor(color)).toBe(false)
+    }
+    expect(readPresence({ user: { ...bob, color: '#ab' } })?.user.color).toBe('#6b7280')
   })
 
   it('sends the null awareness state before it leaves the room', async () => {

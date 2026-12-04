@@ -15,5 +15,6 @@ transport.send({ type: 'hello', versions: [1], token })
 
 Options: `url`, `protocols`, `WebSocket` (default: the global one) and `limits`. A transport
 opens once and does not reconnect: the Connection makes a new transport. A server frame that
-is not valid closes the transport with the code 1007. `sendText(text)` sends a frame as it is,
+is not valid closes the transport with the code 1007. A `close()` while the socket opens closes
+the socket and rejects `open()`, so no socket stays open. `sendText(text)` sends a frame as it is,
 for tests and proxies.

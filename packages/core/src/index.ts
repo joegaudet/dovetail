@@ -24,7 +24,7 @@ export { linkAwareness } from './awareness-link'
 export type { AwarenessLinkOptions } from './awareness-link'
 export { DocSession } from './doc-session'
 export type { DocSessionOptions } from './doc-session'
-export { PresenceRoom, readPresence } from './presence-room'
+export { PresenceRoom, isHexColor, readPresence } from './presence-room'
 export type {
   Presence,
   PresencePeer,

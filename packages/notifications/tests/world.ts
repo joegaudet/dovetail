@@ -4,7 +4,12 @@ import { Connection, SyncClient, WriteQueue, openDovetailDB } from '@dovetail-ts
 import type { ChannelLike, LockManagerLike } from '@dovetail-ts/core'
 import { createDovetailServer, dovetailRoutes } from '@dovetail-ts/server'
 import type { DovetailServer } from '@dovetail-ts/server'
-import type { JsonApiDocument, ServerTransport, StoreOp } from '@dovetail-ts/protocol'
+import type {
+  ClientMessage,
+  JsonApiDocument,
+  ServerTransport,
+  StoreOp,
+} from '@dovetail-ts/protocol'
 import { FakeClock, FakeHub, NetworkSwitch } from '@dovetail-ts/test-support'
 import { NotificationInbox } from '../src/inbox.ts'
 import type { InboxOptions } from '../src/inbox.ts'
@@ -85,8 +90,11 @@ export function world() {
     clock,
   })
   const peers = new Set<ServerTransport>()
+  /** Each message that a client sent to the server. */
+  const received: ClientMessage[] = []
   hub.onConnection(peer => {
     peers.add(peer)
+    peer.onMessage(message => received.push(message))
     server.accept(peer)
   })
   const routes = dovetailRoutes(server)
@@ -164,5 +172,5 @@ export function world() {
     return opened
   }
 
-  return { clock, network, hub, server, fetch, notify, rawFeed, upsert, tab, tabs }
+  return { clock, network, hub, server, fetch, notify, rawFeed, upsert, received, tab, tabs }
 }

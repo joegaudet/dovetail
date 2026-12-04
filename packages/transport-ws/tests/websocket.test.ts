@@ -73,4 +73,18 @@ describe('WebSocketTransport', () => {
     await transport.open()
     expect(await closed).toMatchObject({ code: 4000, reason: 'go away' })
   })
+
+  it('closes a socket that is still opening, and rejects the open', async () => {
+    const wss = new WebSocketServer({ port: 0 })
+    cleanups.push(() => new Promise(done => wss.close(() => done())))
+    await new Promise(resolve => wss.once('listening', resolve))
+    const port = (wss.address() as { port: number }).port
+    const transport = new WebSocketTransport({ url: `ws://127.0.0.1:${port}` })
+    const opened = transport.open()
+    transport.close()
+    await expect(opened).rejects.toThrow(/closed while it opened/)
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(transport.isOpen).toBe(false)
+    expect(wss.clients.size).toBe(0)
+  })
 })

@@ -40,10 +40,15 @@ const stop = inbox.connect(client) // joins user:<id> and loads the first page
 | `userId`   | (required)         | The user. The inbox subscribes to `user:<userId>`.             |
 | `fetch`    | the global `fetch` | Sends `GET /notifications` and `POST /notifications/read-all`. |
 | `url`      | `''`               | The base URL of the HTTP routes.                               |
-| `getToken` | none               | The token. The inbox sends `Authorization: Bearer <token>`.    |
+| `getToken` | (see below)        | The token. The inbox sends `Authorization: Bearer <token>`.    |
 | `pageSize` | 20                 | The size of a page.                                            |
 | `now`      | `Date.now`         | The clock of the read and archive times.                       |
 | `describe` | see below          | The text of a notification.                                    |
+
+`getToken` is necessary when the server has an `authenticate` hook. Such a server refuses an HTTP
+request with no Bearer token with 401, unless the host sets `allowAnonymous` on the server. The
+inbox calls `getToken` before each request (each page, the unread count and mark all as read),
+so it always sends the newest token.
 
 The sink gets the ops of all the rooms of the sync client. Only the feed of the per-user room and
 the HTTP pages can add or delete a notification. A notification resource from another room can
@@ -64,7 +69,7 @@ names.
 | `connect(client)`             | Subscribes and loads the first page. Returns a function that stops it.                                                                                        |
 | `load()`, `loadMore()`        | Loads the first page again, or the next older page.                                                                                                           |
 | `retry()`                     | Sends the request that failed last again.                                                                                                                     |
-| `markRead(id)`, `archive(id)` | Optimistic writes through the `SyncClient`. They queue offline.                                                                                               |
+| `markRead(id)`, `archive(id)` | Optimistic writes through the `SyncClient`. They queue offline. Each write has only the time that changes (`readAt` or `archivedAt`).                         |
 | `markAllRead()`               | `POST /notifications/read-all`. It rolls back when the request fails. Offline, it queues a mark read for each loaded item, and sends the request when online. |
 | `onNotification(listener)`    | Calls `listener` for each new notification of the live feed.                                                                                                  |
 | `describe(item)`              | The text of an item.                                                                                                                                          |

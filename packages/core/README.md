@@ -39,9 +39,11 @@ The members:
 
 - `state`, `isOpen`, `isOnline`, `attempt`, `session`, `version`, `user` and `error`.
 - `connect()` and `close()`.
-- `onStateChange(listener)`, `onMessage(type, listener)`, `onFeed(room, listener)` and
-  `onJoin(room, listener)`. Each one returns a function that stops it. `onJoin` runs after each
-  join ack, also after a reconnect.
+- `onStateChange(listener)`, `onMessage(type, listener)`, `onFeed(room, listener)`,
+  `onJoin(room, listener)` and `onReset(room, listener)`. Each one returns a function that stops
+  it. `onJoin` runs after each join ack, also after a reconnect. `onReset` runs before it when
+  the ack has `reset: true`: the server could not send each change after the cursor of the
+  client, so the client must load the data of the room again (ADR 0024).
 - `retain(room)` joins a room and gives a release function. The connection leaves the room
   when the last holder releases it. Use it, not `join` and `leave`, when more than one part of
   an app uses a room.
@@ -49,8 +51,10 @@ The members:
   released). `onHoldersChange(listener)` runs with the room after each change.
 - `join(room, since?)` and `leave(room)`. After a reconnect, the connection joins each room
   again with the last feed cursor. A join with `since` keeps that cursor until the replay feed
-  moves it, so a drop before the replay loses no op. A join that the server refuses or that
-  fails rejects its waiters, and the next `join` sends it again.
+  moves it, so a drop before the replay loses no op. A `reset` ack sets the cursor to the ack
+  cursor. A join that the server refuses or that fails rejects its waiters, and the next `join`
+  sends it again. A held room (`retain`) whose join gets `rate-limited`, `internal` or no answer
+  joins again with backoff while the connection stays open. A `forbidden` join does not.
 - `write(id, room, op)` gives `{ status: 'ack' }` or `{ status: 'reject' }`.
 - `ping()` resolves at the pong. The server handles the messages of a connection in order, so
   at the pong it has each message that was sent before the ping.
@@ -58,7 +62,8 @@ The members:
   open.
 
 A request fails with a `NetworkError` when the connection is not open, when it closes before
-the answer, or when no answer comes in `ackTimeout`. A caller can retry it. A `ProtocolError`
+the answer, when no answer comes in `ackTimeout`, or when the server answers `rate-limited` or
+`internal`. A caller can retry it. A `ProtocolError`
 is an error that a retry cannot fix.
 
 ## The sync client: ledger and queue
@@ -89,16 +94,24 @@ await sync.write('note:1', {
 - `state` is a `SyncState`: `connection`, `online`, `leader`, `queued`, `deadLetters` and
   `errors`. `onChange(listener)` runs after each change.
 - `write(room, op)` applies the change at once and puts it in the queue.
-- `subscribe(room)` puts the store feed of the room in the store.
+- `subscribe(room)` puts the store feed of the room in the store. After a join with
+  `reset: true`, the `reload(room)` option of the host loads the room again (see below).
 - `retry(id)` sends a dead letter again. `discard(id)` removes it and the writes that depend on
   it, and their changes roll back.
 - `stop()` waits for the send in flight and for each queue read, then gives the leader lock to
   another tab. After it, the host can close the database.
 
-A write that gets no answer in the ack timeout goes back in the queue, so the queue does not
-stop. A write that the server rejects goes to the dead letters, and so does a write to a room
+A write that gets no answer in the ack timeout, or a `rate-limited` error, stays in the queue
+and goes again after the backoff, so the queue does not stop. A write that the server rejects goes to the dead letters, and so does a write to a room
 that the server does not let the user join. The leader holds the room of a write only for the
 send. A write to a temporary id that has a server id goes out with the server id.
+
+The `reload(room)` option gets a subscribed room after a join with `reset: true`, and gives
+`{ documents, complete? }`, for example from an HTTP request. The documents go through the
+ledger, so the pending local changes stay on top. With `complete: true`, the client removes each
+record of the room feed that the documents do not have, except a record that the feed of another
+subscribed room gave. The feed ops that come during the reload apply after it. Without
+`reload`, a reset changes only the cursor.
 
 The parts are also exported: `OptimisticLedger` (on a `StoreSink`), `WriteQueue`,
 `openDovetailDB`, `tempId`, `tempIdMapping`, `remapOp` and `backoffDelay`.
@@ -167,7 +180,7 @@ input.addEventListener('input', () => presence.typing())
 
 | Option               | Default      | What it does                                                              |
 | -------------------- | ------------ | ------------------------------------------------------------------------- |
-| `user`               | (required)   | `{ id, name, color, avatarUrl? }`. `color` is `#rrggbb`.                  |
+| `user`               | (required)   | `{ id, name, color, avatarUrl? }`. `color` is a hex color.                |
 | `connection`, `room` | none         | A room without a document. The presence room joins it.                    |
 | `awareness`          | none         | The awareness of a document (`docSession.handle.awareness`).              |
 | `clock`              | `globalThis` | The timers.                                                               |
@@ -186,8 +199,8 @@ input.addEventListener('input', () => presence.typing())
   the presence fields but keeps `user`, because the editor carets use it.
 
 Remote states are not trusted. `readPresence(state)` checks each one: a state with no valid
-user is not a peer, and a field that is not valid gets its default. A color that is not
-`#rrggbb` becomes gray, an `avatarUrl` that is not `https:` is dropped, and `extra` never has
+user is not a peer, and a field that is not valid gets its default. A color that is not a hex
+color (`isHexColor`: `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`) becomes gray, an `avatarUrl` that is not `https:` is dropped, and `extra` never has
 the keys `__proto__`, `constructor` or `prototype`.
 
 `linkAwareness(connection, room, awareness)` is the part that connects the `awareness`
