@@ -296,6 +296,10 @@ export class DovetailServer<U extends User = User> {
     }, this.limits.helloTimeoutMs)
     transport.onMessage(message => {
       if (session.pending >= this.limits.maxQueue || !this.#take(session)) {
+        // A doc update has no id, so the client cannot know that it was dropped: close, and the
+        // reconnect syncs the doc again. Awareness goes again by itself, so the server drops it.
+        if (message.type === 'doc-update' || message.type === 'doc-sync')
+          return transport.close(1013, 'rate limited')
         session.send({
           type: 'error',
           ...refId(message),

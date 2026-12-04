@@ -1,6 +1,7 @@
 # 0024: Review fixes on the server side
 
-Status: accepted (2026-12-03)
+Status: proposed (2026-12-03). It changes parts of ADR 0012 (the SSE route, `worker_pool_size`)
+and the version rule of `docs/protocol.md`, so it needs the agreement of the maintainer.
 
 ## Context
 
@@ -125,7 +126,10 @@ The new `limits` of the Node server have safe defaults: `maxConnections` (10000)
 (10 s), `pingMs` (30 s) and `maxBufferedBytes` (4 MiB).
 
 - The rate limit and the queue limit are in the server core, so each transport gets them. A frame
-  over a limit gets `rate-limited` and the server drops it. The connection stays open.
+  over a limit gets `rate-limited` and the server drops it. The connection stays open. A
+  `doc-update` or a `doc-sync` over a limit closes the connection with 1013 instead, because it
+  has no id: the client cannot know that the server dropped it, and the reconnect syncs the doc
+  again. A dropped awareness state goes again with the next renewal.
 - `TextSocket` closes the wire with 1013 when its sink has more than `maxBufferedBytes` waiting.
   The WebSocket sink reads `bufferedAmount` of the `ws` socket. The SSE sink counts the bytes of
   each `writeSSE` until the stream takes them, because the writer of Hono is private.

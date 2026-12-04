@@ -284,6 +284,18 @@ describe('floods and idle connections (S6)', () => {
     expect(await c.next()).toMatchObject({ type: 'pong', ref: 'p3' })
   })
 
+  it('closes the connection with 1013 for a doc update over a limit, so no update goes silently', async () => {
+    const { hub } = setup({ limits: { maxMessagesPerSecond: 2 } })
+    const c = await client(hub)
+    const closed = new Promise<number>(resolve => c.transport.onClose(info => resolve(info.code)))
+    c.send({ type: 'hello', versions: [1], token: 'guest' })
+    await c.next()
+    c.send({ type: 'join', id: 'j1', room: 'note:1' })
+    await c.next()
+    c.send({ type: 'doc-update', room: 'note:1', doc: 'body', update: 'AAEC' })
+    expect(await closed).toBe(1013)
+  })
+
   it('answers rate-limited when the queue of a connection is full', async () => {
     let allow: (ok: boolean) => void = () => {}
     const { hub } = setup({

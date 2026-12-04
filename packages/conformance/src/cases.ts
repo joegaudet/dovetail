@@ -479,6 +479,25 @@ export function conformanceCases(): ConformanceCase[] {
       ],
     },
     {
+      id: 'awareness-user-id',
+      title: 'The server sets state.user.id of an awareness state to the user of the session',
+      steps: [
+        ...joined('a', room('awareness-user-id'), 'u1'),
+        ...joined('b', room('awareness-user-id'), 'u2'),
+        {
+          send: {
+            type: 'awareness',
+            room: room('awareness-user-id'),
+            state: { user: { id: 'u2', name: 'Not me' } },
+          },
+        },
+        {
+          client: 'b',
+          expect: { type: 'awareness', state: { user: { id: 'u1', name: 'Not me' } } },
+        },
+      ],
+    },
+    {
       id: 'awareness-not-joined',
       title: 'The server refuses awareness for a room that the client did not join',
       steps: [
