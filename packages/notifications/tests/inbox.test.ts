@@ -64,6 +64,22 @@ describe('NotificationInbox', () => {
     expect((await w.server.notifications.get('u1', n.id))?.attributes.readAt).not.toBeNull()
   })
 
+  it('does not un-archive a notification with an offline mark read', async () => {
+    const n = await w.notify()
+    const { inbox, client } = await w.tab()
+    w.network.set('offline')
+    await settle(w.clock)
+    await inbox.markRead(n.id)
+    await w.server.archive('u1', n.id)
+    w.network.set('online')
+    await settle(w.clock, 1000)
+    expect(client.state.queued).toBe(0)
+    expect(inbox.items).toEqual([])
+    const stored = await w.server.notifications.get('u1', n.id)
+    expect(stored?.attributes.archivedAt).not.toBeNull()
+    expect(stored?.attributes.readAt).not.toBeNull()
+  })
+
   it('archives an item: it is removed from the list', async () => {
     const n = await w.notify()
     const { inbox } = await w.tab()

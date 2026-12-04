@@ -32,3 +32,20 @@ The limit: a peer that knows the id of a notification can change its read, seen 
 on the screen of the user, until the next trusted change of the record. The ids are random UUIDs
 by default, and the server agent makes the servers refuse a notification resource in a write to
 a shared room.
+
+### C2: a mark read or an archive sends only what it must
+
+Before this fix, `markRead(id)` and `archive(id)` sent all the fields of the local copy. A queued
+mark read could send `archivedAt: null` after an archive on another device, and set the archive
+back. The server agent makes the server apply only a change from null to a value of `readAt`,
+`seenAt` and `archivedAt`.
+
+The write now has `type`, `id`, `relationships`, `verb`, `createdAt`, `readAt`, `seenAt` and the
+changed field. `parseMessage` needs `readAt` and `seenAt` in each notification resource, and lets
+`archivedAt` be absent. So a mark read does not send `archivedAt`.
+
+The limit: an archive still sends the local `readAt` and `seenAt`, and a mark read still sends the
+local `seenAt`. Until the ack, the ledger shows these old values on top of a newer feed. The
+server ignores a null value, so the server state is correct. To remove the limit, the protocol
+must let a write to the per-user room leave out `readAt` and `seenAt`. That is a protocol change,
+and this fix does not make it.

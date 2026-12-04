@@ -267,8 +267,16 @@ export class NotificationInbox {
     const record = this.records.get(id)
     if (!client) throw new Error('NotificationInbox: call connect(client) first')
     if (!record) return
-    // parseMessage checks each notification resource in full, so the write sends all its fields.
-    const data = { ...record, attributes: { ...record.attributes, ...attributes } }
+    // The smallest write that parseMessage takes: `readAt` and `seenAt` must be there, and
+    // `archivedAt` can be absent. Each other field the write leaves out, so it cannot set back a
+    // newer value of the server, for example an archive of another device.
+    const { verb, createdAt, readAt, seenAt } = record.attributes
+    const data = {
+      type: record.type,
+      id: record.id,
+      attributes: { verb, createdAt, readAt, seenAt, ...attributes },
+      relationships: record.relationships,
+    }
     await client.write(userRoom(this.#options.userId), { op: 'upsert', document: { data } })
   }
 
