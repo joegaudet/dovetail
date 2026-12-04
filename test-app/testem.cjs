@@ -31,6 +31,8 @@ if (typeof module !== 'undefined') {
           '--mute-audio',
           '--remote-debugging-port=0',
           '--window-size=1440,900',
+          // The light scheme, as on the CI runners. A Mac in dark mode otherwise runs another path.
+          '--blink-settings=preferredColorScheme=1',
         ].filter(Boolean),
       },
     },
