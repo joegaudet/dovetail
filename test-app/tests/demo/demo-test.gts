@@ -41,13 +41,6 @@ function pane(name: 'ana' | 'ben') {
   }
 }
 
-/** Waits until the CSS transitions end, so axe reads the final colors of the theme. */
-async function transitionsDone() {
-  await new Promise(resolve => requestAnimationFrame(resolve))
-  const transitions = document.getAnimations().filter(a => a instanceof CSSTransition)
-  await Promise.all(transitions.map(transition => transition.finished.catch(() => undefined)))
-}
-
 module('Demo | the two panes of the marketing page', function (hooks) {
   setupRenderingTest(hooks)
   setupRetries(hooks)
@@ -157,7 +150,6 @@ module('Demo | the two panes of the marketing page', function (hooks) {
     const root = document.documentElement
     root.classList.add('dark')
     try {
-      await transitionsDone()
       await a11yAuditChecked()
     } finally {
       root.classList.remove('dark')
@@ -195,7 +187,6 @@ module('Demo | the demo route', function (hooks) {
     const dark = root.classList.contains('dark')
     root.classList.toggle('dark', !dark)
     try {
-      await transitionsDone()
       await a11yAuditChecked(DEMO)
     } finally {
       root.classList.toggle('dark', dark)

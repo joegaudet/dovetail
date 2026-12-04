@@ -11,20 +11,11 @@ interface StoryModule {
   story: { play?: (context: PlayContext) => Promise<void> | void }
 }
 
-/** Waits until the CSS transitions end, so axe reads the final colors of the theme. */
-async function transitionsDone() {
-  await new Promise(resolve => requestAnimationFrame(resolve))
-  // Only transitions end: a skeleton shimmer is an animation that runs for ever.
-  const transitions = document.getAnimations().filter(a => a instanceof CSSTransition)
-  await Promise.all(transitions.map(transition => transition.finished.catch(() => undefined)))
-}
-
 /** The audit with Joinery's dark tokens (the `.dark` class on <html>, as an app sets it). */
 async function darkAudit(element: HTMLElement) {
   const root = document.documentElement
   root.classList.add('dark')
   try {
-    await transitionsDone()
     await a11yAuditChecked(element)
   } catch (error) {
     throw new Error(`dark theme: ${error instanceof Error ? error.message : String(error)}`, {
