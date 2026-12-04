@@ -38,9 +38,10 @@ await server.notify('u2', {
 | `authenticate`     | none (user null)  | `(token) => user \| null`. Null refuses the `hello`.                                                                          |
 | `allowAnonymous`   | false             | Gives a missing or blank token to `authenticate` as `undefined`. Without it, the server refuses such a token before the hook. |
 | `authorize`        | allow             | `(user, room, action) => boolean`, for each join, and with `write` for each write, doc update and doc sync step 2.            |
-| `handleWrite`      | ack, feed the op  | `({ user, session, room, op }) => WriteResult`.                                                                               |
+| `handleWrite`      | ack, feed the op  | `({ user, session, id, room, op }) => WriteResult`. `id` is the write id, so a host can skip a resend.                        |
 | `docs`             | memory            | A `DocPersistence`: the doc updates of each document, as base64.                                                              |
-| `mergeUpdates`     | none              | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2.                                                         |
+| `mergeUpdates`     | none              | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2. When it throws, the sync sends each update.             |
+| `validateUpdate`   | none              | `(update, { user, session, room, doc }) => boolean`. False refuses a doc update with `invalid-message`.                       |
 | `notifications`    | memory            | A `NotificationStore`.                                                                                                        |
 | `limits`           | protocol defaults | The limits of `parseMessage`, `maxRooms` (100) and `feedHistory` (1000).                                                      |
 | `awarenessTimeout` | 30000 ms          | The time after which an awareness state with no update goes.                                                                  |

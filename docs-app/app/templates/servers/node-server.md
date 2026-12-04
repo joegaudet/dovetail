@@ -35,9 +35,10 @@ stores:
 | `authenticate`     | none (user null)  | `(token) => user \| null`. Null refuses the `hello`.                                                                          |
 | `allowAnonymous`   | false             | Gives a missing or blank token to `authenticate` as `undefined`. Without it, the server refuses such a token before the hook. |
 | `authorize`        | allow             | `(user, room, action) => boolean`, for each join, and with `write` for each write, doc update and doc sync step 2.            |
-| `handleWrite`      | ack, feed the op  | `({ user, session, room, op }) => WriteResult`.                                                                               |
+| `handleWrite`      | ack, feed the op  | `({ user, session, id, room, op }) => WriteResult`. `id` is the write id, so a host can skip a resend.                        |
 | `docs`             | memory            | A `DocPersistence`: the doc updates of each document, as base64.                                                              |
-| `mergeUpdates`     | none              | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2.                                                         |
+| `mergeUpdates`     | none              | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2. When it throws, the sync sends each update.             |
+| `validateUpdate`   | none              | `(update, { user, session, room, doc }) => boolean`. False refuses a doc update with `invalid-message`.                       |
 | `notifications`    | memory            | A `NotificationStore`.                                                                                                        |
 | `limits`           | protocol defaults | The limits of `parseMessage`, `maxRooms` (100) and `feedHistory` (1000).                                                      |
 | `awarenessTimeout` | 30000 ms          | The time after which an awareness state with no update goes.                                                                  |
@@ -74,6 +75,23 @@ const server = createDovetailServer({
   The writer rebases its local changes on it.
 - `{ ok: false, status, errors }`: the server rejects the write with a 4xx status and JSON:API
   errors. The client rolls the change back, and the write goes to the dead letters.
+
+The write context has `user`, `session`, `id`, `room` and `op`. `id` is the id of the write. The
+offline queue sends a write again with the same id after a reconnect, when it did not get the
+`ack`. Keep the ids that you applied, and skip a resend:
+
+```ts
+const applied = new Set<string>() // In a real app: a table with a unique key.
+
+const server = createDovetailServer({
+  async handleWrite({ id, op }) {
+    if (applied.has(id)) return { ok: true } // A resend: the change is in the database.
+    const document = await save(op)
+    applied.add(id)
+    return { ok: true, document }
+  },
+})
+```
 
 ## Push changes from your code
 
@@ -113,7 +131,28 @@ app, give your own stores:
   user.
 
 The server answers a `doc-sync` step 1 with one step 2 for each stored update, in order. With
-`mergeUpdates` (for example `Y.mergeUpdates` for Yjs), it sends one merged update.
+`mergeUpdates` (for example `Y.mergeUpdates` for Yjs), it sends one merged update. When `mergeUpdates` throws (for example on a bad stored update), the
+error goes to `onError` and the server sends the stored updates one by one.
+
+`validateUpdate(update, { user, session, room, doc })` checks each update before the server
+stores and relays it. It gets the bytes. False, or an exception, refuses the update with an
+`invalid-message` error. With Yjs:
+
+```ts
+import * as Y from 'yjs'
+
+const server = createDovetailServer({
+  mergeUpdates: updates => Y.mergeUpdates(updates),
+  validateUpdate: update => {
+    try {
+      Y.applyUpdate(new Y.Doc(), update)
+      return true
+    } catch {
+      return false
+    }
+  },
+})
+```
 
 ## The HTTP routes
 
@@ -154,7 +193,10 @@ The routes set no CORS headers. Serve the app and the server from one origin, or
 - After a `leave`, a disconnect or an awareness timeout, the other members get `awareness` with
   `state: null`, when that client sent an awareness state.
 - A user can join only the own per-user room. A write of a notification to that room changes only
-  `readAt`, `seenAt` and `archivedAt`.
+  `readAt`, `seenAt` and `archivedAt`, and sets each time only when it has no value.
+- A notification goes only to a per-user room. The server rejects (403) a write to another room
+  that has a `notification` resource, and `publish` throws for it.
+- A `leave` of a room that the client did not join gets an `ack`.
 
 ## In a browser
 

@@ -15,7 +15,7 @@ server = Dovetail::Server.new(
     user if user&.token_digest && OpenSSL.secure_compare(user.token_digest, Digest::SHA256.hexdigest(secret))
   end,
   authorize: ->(user, room, action) { true },
-  handle_write: ->(write) { { ok: true } }, # write: { user:, session:, room:, op: }
+  handle_write: ->(write) { { ok: true } }, # write: { user:, session:, id:, room:, op: }
   on_session_end: ->(info) { }              # info: { id:, user:, rooms: }, once at the close
 )
 
@@ -36,6 +36,11 @@ server.notify("u2", verb: "commented", actor: { "type" => "user", "id" => "u1" }
 | `MemoryNotificationStore`, `MemoryDocPersistence`, `MemoryFeedLog`, `LocalFanout` | The memory defaults. |
 
 Call `server.sweep_awareness` from time to time to remove old awareness states.
+
+`handle_write` gets the id of the write (`id:`). A resend after a reconnect has the same id, so
+the host can skip a write that it applied. `validate_update: ->(bytes, context) { true }` checks
+each doc update before the server stores it; false or an exception refuses it with
+`invalid-message`. When `merge_updates` raises, the sync sends the stored updates one by one.
 
 A fanout has `join(session, room) { ... }`, `leave(session, room)` and
 `deliver(room, message, except:)`. `join` calls its block when the session gets the broadcasts of

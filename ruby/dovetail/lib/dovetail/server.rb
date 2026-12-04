@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require "monitor"
 require "securerandom"
 require "time"
 
@@ -41,7 +42,8 @@ module Dovetail
       @sink = sink
       @id = "s-#{SecureRandom.uuid}"
       @rooms = Set.new
-      @lock = Mutex.new
+      # A Monitor, not a Mutex: a frame can close the session (a bad hello) while it holds it.
+      @lock = Monitor.new
       @open = true
     end
 
@@ -52,12 +54,15 @@ module Dovetail
       @lock.synchronize { @server.handle(self, text) if @open }
     end
 
-    # Tells the session that the wire closed.
+    # Tells the session that the wire closed. It waits for the frame in work, so a join that
+    # waits for a hook cannot add the closed session to a room after the leave.
     def closed
-      return unless @open
+      @lock.synchronize do
+        next unless @open
 
-      @open = false
-      @server.drop(self)
+        @open = false
+        @server.drop(self)
+      end
     end
 
     def send_message(message)
@@ -86,7 +91,7 @@ module Dovetail
   #   server = Dovetail::Server.new(
   #     authenticate: ->(token) { User.find_by_token(token) }, # never called with a blank token
   #     authorize: ->(user, room, action) { true },
-  #     handle_write: ->(write) { { ok: true } }  # write: { user:, session:, room:, op: }
+  #     handle_write: ->(write) { { ok: true } }  # write: { user:, session:, id:, room:, op: }
   #   )
   #   session = server.connect(sink)
   #   session.receive(frame)
@@ -98,7 +103,9 @@ module Dovetail
     def initialize(authenticate: nil, authorize: nil, handle_write: nil, docs: MemoryDocPersistence.new,
                    merge_updates: nil, notifications: MemoryNotificationStore.new, limits: {},
                    awareness_timeout: 30, clock: -> { Time.now }, fanout: LocalFanout.new,
-                   feed_log: MemoryFeedLog.new, on_error: nil, on_session_end: nil, allow_anonymous: false)
+                   feed_log: MemoryFeedLog.new, on_error: nil, on_session_end: nil, allow_anonymous: false,
+                   validate_update: nil)
+      @validate_update = validate_update
       @authenticate = authenticate
       @allow_anonymous = allow_anonymous
       @authorize = authorize
@@ -133,7 +140,13 @@ module Dovetail
     end
 
     # Sends a JSON:API document to the store feed of a room. Gives the cursor after it.
-    def publish(room, document) = feed(room, [{ "op" => "upsert", "document" => document }])
+    def publish(room, document)
+      if !Protocol.user_room?(room) && notification?(document)
+        raise ArgumentError, "dovetail: a notification goes only to a per-user room"
+      end
+
+      feed(room, [{ "op" => "upsert", "document" => document }])
+    end
 
     # Sends the delete of one record to the store feed of a room. Gives the cursor after it.
     def remove(room, ref) = feed(room, [{ "op" => "delete", "ref" => ref }])
@@ -208,6 +221,13 @@ module Dovetail
     private
 
     def now = @clock.call.utc.iso8601(3)
+
+    # True when the document has a notification resource, in `data` or in `included`.
+    def notification?(document)
+      [document["data"], document["included"]].flatten(1).any? do |resource|
+        resource.is_a?(Hash) && resource["type"] == Protocol::NOTIFICATION_TYPE
+      end
+    end
 
     def user_id(user)
       return nil if user.nil?
@@ -336,8 +356,12 @@ module Dovetail
       room = message["room"]
       writable!(session, room)
       return notification_write(session, message) if Protocol.user_room?(room)
+      if message["op"]["op"] == "upsert" && notification?(message["op"]["document"])
+        return reject(session, message, 403, "A notification goes only to a per-user room.")
+      end
 
-      result = @handle_write&.call(user: session.user, session: session.id, room: room, op: message["op"]) || { ok: true }
+      result = @handle_write&.call(user: session.user, session: session.id, id: message["id"], room: room,
+                                   op: message["op"]) || { ok: true }
       unless result[:ok]
         return session.send_message("type" => "reject", "ref" => message["id"], "status" => result[:status],
                                     "errors" => result[:errors])
@@ -380,9 +404,20 @@ module Dovetail
 
     def store_update(session, room, doc, update)
       writable!(session, room)
+      if @validate_update && !valid_update?(session, room, doc, update)
+        raise Refusal.new("invalid-message", "The update is not valid.")
+      end
+
       @docs.append(room, doc, update)
       @fanout.deliver(room, { "type" => "doc-update", "room" => room, "doc" => doc, "update" => update,
                               "origin" => session.id }, except: session.id)
+    end
+
+    def valid_update?(session, room, doc, update)
+      @validate_update.call(update.unpack1("m"), { user: session.user, session: session.id, room: room, doc: doc }) == true
+    rescue StandardError => e
+      @on_error&.call(e)
+      false
     end
 
     def sync(session, room, doc)
@@ -390,7 +425,12 @@ module Dovetail
       if updates.empty?
         updates = [""]
       elsif updates.size > 1 && @merge_updates
-        updates = [[@merge_updates.call(updates.map { |u| u.unpack1("m") })].pack("m0")]
+        begin
+          updates = [[@merge_updates.call(updates.map { |u| u.unpack1("m") })].pack("m0")]
+        rescue StandardError => e
+          # One bad stored update must not make the doc unloadable: send them one by one.
+          @on_error&.call(e)
+        end
       end
       updates.each do |update|
         session.send_message("type" => "doc-sync", "room" => room, "doc" => doc, "step" => 2, "update" => update)

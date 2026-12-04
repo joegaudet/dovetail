@@ -164,6 +164,30 @@ RSpec.describe Dovetail::Server do
       expect(wa.next).to include("type" => "feed", "cursor" => "c2", "ops" => [{ "op" => "delete", "ref" => { "type" => "note", "id" => "2" } }])
     end
 
+    it "refuses a notification outside the per-user room, in a write and in publish" do
+      fake = { "type" => "notification", "id" => "n1",
+               "attributes" => { "verb" => "x", "createdAt" => "2026-12-03T10:00:00.000Z", "readAt" => nil, "seenAt" => nil },
+               "relationships" => { "actor" => { "data" => { "type" => "user", "id" => "u9" } },
+                                    "target" => { "data" => { "type" => "note", "id" => "1" } } } }
+      a, wa, = client(nil, "note:1")
+      send(a, { "type" => "write", "id" => "w1", "room" => "note:1", "op" => { "op" => "upsert", "document" => { "data" => fake } } })
+      expect(wa.next).to include("type" => "reject", "ref" => "w1", "status" => 403)
+      included = { "data" => note.call("x")["document"]["data"], "included" => [fake] }
+      send(a, { "type" => "write", "id" => "w2", "room" => "note:1", "op" => { "op" => "upsert", "document" => included } })
+      expect(wa.next).to include("type" => "reject", "ref" => "w2", "status" => 403)
+      expect { server.publish("note:1", { "data" => fake }) }.to raise_error(ArgumentError, /per-user room/)
+    end
+
+    it "gives the write id to handle_write, so a host can find a resend" do
+      writes = []
+      s = described_class.new(handle_write: ->(write) { writes << write and { ok: true } })
+      session = s.connect(Wire.new)
+      send(session, { "type" => "hello", "versions" => [1] })
+      send(session, { "type" => "join", "id" => "j", "room" => "n" })
+      send(session, { "type" => "write", "id" => "w1", "room" => "n", "op" => note.call("x") })
+      expect(writes.first).to include(id: "w1", room: "n")
+    end
+
     it "refuses to publish a document that is not valid" do
       expect { server.publish("n", { "data" => { "type" => "note" } }) }.to raise_error(ArgumentError, /data.id/)
     end
@@ -213,6 +237,40 @@ RSpec.describe Dovetail::Server do
       expect(wires[1].frames).to be_empty
       send(b, { "type" => "doc-sync", "room" => "n", "doc" => "body", "step" => 1, "stateVector" => "" })
       expect(wires[1].next).to include("step" => 2, "update" => "")
+    end
+
+    it "refuses an update that validate_update refuses, and does not store or relay it" do
+      calls = []
+      s = described_class.new(validate_update: ->(bytes, context) { calls << [bytes, context] and bytes != "\x00\x01\x02".b })
+      wires = Array.new(2) { Wire.new }
+      a, b = wires.map do |wire|
+        session = s.connect(wire)
+        send(session, { "type" => "hello", "versions" => [1] })
+        send(session, { "type" => "join", "id" => "j", "room" => "n" })
+        wire.frames.clear
+        session
+      end
+      send(a, { "type" => "doc-update", "room" => "n", "doc" => "body", "update" => "AAEC" })
+      expect(wires[0].next).to include("type" => "error", "code" => "invalid-message")
+      expect(calls.first[1]).to include(room: "n", doc: "body", session: a.id)
+      expect(wires[1].frames).to be_empty
+      send(b, { "type" => "doc-sync", "room" => "n", "doc" => "body", "step" => 1, "stateVector" => "" })
+      expect(wires[1].next).to include("update" => "")
+    end
+
+    it "sends the stored updates one by one when merge_updates raises" do
+      errors = []
+      s = described_class.new(merge_updates: ->(_updates) { raise "bad update" }, on_error: ->(e) { errors << e })
+      wire = Wire.new
+      session = s.connect(wire)
+      send(session, { "type" => "hello", "versions" => [1] })
+      send(session, { "type" => "join", "id" => "j", "room" => "n" })
+      send(session, { "type" => "doc-update", "room" => "n", "doc" => "d", "update" => "AAEC" })
+      send(session, { "type" => "doc-update", "room" => "n", "doc" => "d", "update" => "AAED" })
+      wire.frames.clear
+      send(session, { "type" => "doc-sync", "room" => "n", "doc" => "d", "step" => 1, "stateVector" => "" })
+      expect(wire.frames.map { |f| f["update"] }).to eq(%w[AAEC AAED])
+      expect(errors.map(&:message)).to eq(["bad update"])
     end
 
     it "sends one merged step 2 with merge_updates" do
@@ -276,6 +334,20 @@ RSpec.describe Dovetail::Server do
       session.closed
       session.closed
       expect(ended).to eq([{ id: session.id, user: { "id" => "ana" }, rooms: %w[n1 n2] }])
+    end
+
+    it "does not keep a session in a room when the wire closes during a join" do
+      gate = Queue.new
+      s = described_class.new(authorize: ->(_user, room, _action) { room != "slow" || gate.pop })
+      session = s.connect(Wire.new)
+      send(session, { "type" => "hello", "versions" => [1] })
+      joining = Thread.new { send(session, { "type" => "join", "id" => "j", "room" => "slow" }) }
+      Thread.pass until joining.status == "sleep"
+      closing = Thread.new { session.closed }
+      sleep 0.05
+      gate << true
+      [joining, closing].each(&:join)
+      expect(session.rooms).to be_empty
     end
 
     it "gives an exception of on_session_end to on_error" do

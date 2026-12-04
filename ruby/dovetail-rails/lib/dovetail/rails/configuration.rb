@@ -5,7 +5,8 @@ module Dovetail
     # The options of the server of a Rails app. Each one is an option of `Dovetail::Server`.
     class Configuration
       OPTIONS = %i[authenticate authorize handle_write docs merge_updates notifications limits
-                   awareness_timeout fanout feed_log on_error on_session_end allow_anonymous].freeze
+                   awareness_timeout fanout feed_log on_error on_session_end allow_anonymous
+                   validate_update].freeze
 
       attr_accessor(*OPTIONS)
 

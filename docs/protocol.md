@@ -226,9 +226,15 @@ ADR 0012 gives these rules for each server. They do not change the messages.
   an empty `update` (`""`). A client skips an empty update. A server can also send one merged
   update.
 - A step 2 from a client is an update: the server stores it and relays it as a `doc-update`.
+- A server can check each update before it stores it. It answers an update that is not valid
+  with an `error` of the code `invalid-message`, and does not store or relay it.
 - A user can join only the own per-user room. A `write` of a notification upsert to that room
   changes only `readAt`, `seenAt` and `archivedAt`. It sets each of these times only when the
   stored value is null, so a write never clears a time or changes it again. A queued write with
   old values thus cannot undo a newer change. The `ack` has the stored notification.
+- A notification goes only to a per-user room. A `write` to another room with a `notification`
+  resource (in `data` or in `included`) gets a `reject` with the status 403.
+- A `leave` of a room that the client did not join, or whose join the server refused, gets an
+  `ack`.
 - A message before `hello` gets an `error` with the code `invalid-message`.
 - An `error` message never has the token or the text of a server exception.

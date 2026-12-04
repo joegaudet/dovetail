@@ -168,6 +168,19 @@ export function conformanceCases(): ConformanceCase[] {
       ],
     },
     {
+      id: 'leave-not-joined',
+      title: 'The server acks a leave of a room that was never joined or whose join it refused',
+      steps: [
+        ...hello(),
+        { send: { type: 'join', id: 'j1', room: 'conformance:forbidden' } },
+        { expect: { type: 'error', ref: 'j1', code: 'forbidden' } },
+        { send: { type: 'leave', id: 'l1', room: 'conformance:forbidden' } },
+        { expect: { type: 'ack', ref: 'l1' } },
+        { send: { type: 'leave', id: 'l2', room: room('leave-not-joined') } },
+        { expect: { type: 'ack', ref: 'l2' } },
+      ],
+    },
+    {
       id: 'ping-pong',
       title: 'The server answers ping with pong',
       steps: [
@@ -260,6 +273,22 @@ export function conformanceCases(): ConformanceCase[] {
             ops: [{ op: 'delete', ref: { type: 'note', id: '2' } }],
           },
         },
+      ],
+    },
+    {
+      id: 'write-notification-shared-room',
+      title: 'The server refuses a notification in a write to a room that is not a per-user room',
+      steps: [
+        ...joined('a', room('write-notification-shared-room')),
+        {
+          send: {
+            type: 'write',
+            id: 'w1',
+            room: room('write-notification-shared-room'),
+            op: { op: 'upsert', document: { data: notification('n-fake', null) } },
+          },
+        },
+        { expect: { type: 'reject', ref: 'w1', status: 403 } },
       ],
     },
     {

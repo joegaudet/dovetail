@@ -215,6 +215,40 @@ describe('rooms and the store feed', () => {
     expect(await a.next()).toMatchObject({ type: 'feed', cursor: 'c2', ops: [{ op: 'delete' }] })
   })
 
+  it('refuses a notification outside the per-user room, in a write and in publish', async () => {
+    const { hub, server } = setup()
+    const a = await joined(hub, 'note:1')
+    const fake = {
+      type: 'notification',
+      id: 'n1',
+      attributes: { verb: 'x', createdAt: '2026-12-03T10:00:00.000Z', readAt: null, seenAt: null },
+      relationships: {
+        actor: { data: { type: 'user', id: 'u9' } },
+        target: { data: { type: 'note', id: '1' } },
+      },
+    }
+    a.send({
+      type: 'write',
+      id: 'w1',
+      room: 'note:1',
+      op: { op: 'upsert', document: { data: fake } },
+    })
+    expect(await a.next()).toMatchObject({ type: 'reject', ref: 'w1', status: 403 })
+    const included = { data: note('x').document.data, included: [fake] }
+    a.send({ type: 'write', id: 'w2', room: 'note:1', op: { op: 'upsert', document: included } })
+    expect(await a.next()).toMatchObject({ type: 'reject', ref: 'w2', status: 403 })
+    expect(() => server.publish('note:1', { data: fake })).toThrow(/per-user room/)
+  })
+
+  it('gives the write id to handleWrite, so a host can find a resend', async () => {
+    const handleWrite = vi.fn(() => ({ ok: true as const }))
+    const { hub } = setup({ handleWrite })
+    const a = await joined(hub, 'note:1')
+    a.send({ type: 'write', id: 'w1', room: 'note:1', op: note('x') })
+    await a.next()
+    expect(handleWrite).toHaveBeenCalledWith(expect.objectContaining({ id: 'w1', room: 'note:1' }))
+  })
+
   it('refuses to publish a document that is not valid', () => {
     const { server } = setup()
     expect(() => server.publish('note:1', { data: { type: 'note' } } as never)).toThrow(/data.id/)
@@ -239,6 +273,26 @@ describe('the end of a session', () => {
     c.transport.close()
     await new Promise(r => setTimeout(r, 0))
     expect(ended).toEqual([{ id: c.session, user: { id: 'ana' }, rooms: ['note:1', 'note:2'] }])
+  })
+
+  it('does not keep a session in a room when the connection closes during the join', async () => {
+    const ended: { rooms: string[] }[] = []
+    let allow: (ok: boolean) => void = () => {}
+    const { hub, server } = setup({
+      authorize: (_user, room) => room !== 'slow' || new Promise<boolean>(r => (allow = r)),
+      onSessionEnd: info => void ended.push(info),
+    })
+    const c = await client(hub)
+    c.send({ type: 'hello', versions: [1], token: 'guest' })
+    await c.next()
+    c.send({ type: 'join', id: 'j1', room: 'slow' })
+    await new Promise(r => setTimeout(r, 0))
+    c.transport.close()
+    await new Promise(r => setTimeout(r, 0))
+    allow(true)
+    await new Promise(r => setTimeout(r, 0))
+    expect(server.rooms).toBe(0)
+    expect(ended).toEqual([expect.objectContaining({ rooms: [] })])
   })
 
   it('calls onSessionEnd after the frames of the session that are still in work', async () => {
@@ -330,6 +384,39 @@ describe('docs', () => {
     expect(await b.quiet()).toBe(true)
     b.send({ type: 'doc-sync', room: 'note:1', doc: 'body', step: 1, stateVector: '' })
     expect(await b.next()).toMatchObject({ step: 2, update: '' })
+  })
+
+  it('refuses an update that validateUpdate refuses, and does not store or relay it', async () => {
+    const validateUpdate = vi.fn((update: Uint8Array) => update.length !== 3 || update[2] !== 2)
+    const { hub } = setup({ validateUpdate })
+    const a = await joined(hub, 'note:1')
+    const b = await joined(hub, 'note:1')
+    a.send({ type: 'doc-update', room: 'note:1', doc: 'body', update: 'AAEC' })
+    expect(await a.next()).toMatchObject({ type: 'error', code: 'invalid-message' })
+    expect(validateUpdate).toHaveBeenCalledWith(
+      Uint8Array.of(0, 1, 2),
+      expect.objectContaining({ room: 'note:1', doc: 'body', user: { id: 'guest' } }),
+    )
+    expect(await b.quiet()).toBe(true)
+    b.send({ type: 'doc-sync', room: 'note:1', doc: 'body', step: 1, stateVector: '' })
+    expect(await b.next()).toMatchObject({ step: 2, update: '' })
+  })
+
+  it('sends the stored updates one by one when mergeUpdates throws', async () => {
+    const onError = vi.fn()
+    const { hub } = setup({
+      mergeUpdates: () => {
+        throw new Error('bad update')
+      },
+      onError,
+    })
+    const a = await joined(hub, 'note:1')
+    a.send({ type: 'doc-update', room: 'note:1', doc: 'body', update: 'AAEC' })
+    a.send({ type: 'doc-update', room: 'note:1', doc: 'body', update: 'AAED' })
+    a.send({ type: 'doc-sync', room: 'note:1', doc: 'body', step: 1, stateVector: '' })
+    expect(await a.next()).toMatchObject({ step: 2, update: 'AAEC' })
+    expect(await a.next()).toMatchObject({ step: 2, update: 'AAED' })
+    expect(onError).toHaveBeenCalledWith(new Error('bad update'))
   })
 
   it('refuses a doc update for a room that is not joined', async () => {

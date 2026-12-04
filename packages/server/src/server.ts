@@ -44,8 +44,18 @@ export type WriteResult =
 export interface WriteContext<U extends User = User> {
   user: U | null
   session: string
+  /** The id of the write. A resend after a reconnect has the same id, so a host can skip it. */
+  id: string
   room: string
   op: StoreOp
+}
+
+/** Where a doc update goes, for `validateUpdate`. */
+export interface UpdateContext<U extends User = User> {
+  user: U | null
+  session: string
+  room: string
+  doc: string
 }
 
 export interface ServerLimits extends Limits {
@@ -76,8 +86,16 @@ export interface DovetailServerOptions<U extends User = User> {
   handleWrite?(write: WriteContext<U>): WriteResult | Promise<WriteResult>
   /** Where the doc updates stay. Default: memory. */
   docs?: DocPersistence
-  /** Merges doc updates (for example `Y.mergeUpdates`), so a doc sync sends one step 2. */
+  /**
+   * Merges doc updates (for example `Y.mergeUpdates`), so a doc sync sends one step 2. When it
+   * throws, the error goes to `onError` and the sync sends the stored updates one by one.
+   */
   mergeUpdates?(updates: Uint8Array[]): Uint8Array
+  /**
+   * Checks a doc update before the server stores and relays it. False (or an exception) refuses
+   * it with an `invalid-message` error. Without it, the server stores each update.
+   */
+  validateUpdate?(update: Uint8Array, context: UpdateContext<U>): boolean | Promise<boolean>
   /** Where the notifications stay. Default: memory. */
   notifications?: NotificationStore
   limits?: Partial<ServerLimits>
@@ -116,6 +134,7 @@ const SYSTEM_CLOCK: ServerClock = {
 
 class Session<U extends User> {
   version: number | undefined
+  closed = false
   user: U | null = null
   rooms = new Set<string>()
   queue = Promise.resolve()
@@ -153,6 +172,10 @@ class Refusal extends Error {
 
 const refId = (message: ClientMessage) => ('id' in message ? { ref: message.id } : {})
 
+/** True when the document has a notification resource, in `data` or in `included`. */
+const hasNotification = (document: JsonApiDocument) =>
+  [document.data, document.included].flat().some(r => r?.type === NOTIFICATION_TYPE)
+
 export class DovetailServer<U extends User = User> {
   readonly limits: ServerLimits
   readonly notifications: NotificationStore
@@ -175,6 +198,11 @@ export class DovetailServer<U extends User = User> {
     return this.#sessions.size
   }
 
+  /** The rooms that the server keeps in memory. */
+  get rooms(): number {
+    return this.#rooms.size
+  }
+
   /** Serves one connection. The transport must parse each frame with parseMessage. */
   accept(transport: ServerTransport): void {
     const session = new Session<U>(`s-${crypto.randomUUID()}`, transport)
@@ -186,13 +214,15 @@ export class DovetailServer<U extends User = User> {
     })
     transport.onClose(() => {
       if (!this.#sessions.delete(session)) return
-      const rooms = [...session.rooms]
-      for (const room of rooms) this.#leave(session, room)
-      if (!this.#options.onSessionEnd) return
-      const info = { id: session.id, user: session.user, rooms }
-      // After the frames of the session that are still in work.
+      session.closed = true
+      // After the frames of the session that are still in work, so a join that waits for a
+      // hook cannot add the closed session to a room after the leave.
       session.queue = session.queue
-        .then(() => this.#options.onSessionEnd?.(info))
+        .then(async () => {
+          const rooms = [...session.rooms]
+          for (const room of rooms) this.#leave(session, room)
+          await this.#options.onSessionEnd?.({ id: session.id, user: session.user, rooms })
+        })
         .catch(error => this.#options.onError?.(error))
     })
   }
@@ -214,6 +244,8 @@ export class DovetailServer<U extends User = User> {
 
   /** Sends a document to the store feed of a room. Gives the cursor after it. */
   publish(room: string, document: JsonApiDocument): string {
+    if (!isUserRoom(room) && hasNotification(document))
+      throw new Error('dovetail: a notification goes only to a per-user room')
     return this.#feed(room, [{ op: 'upsert', document }])
   }
 
@@ -394,6 +426,7 @@ export class DovetailServer<U extends User = User> {
       throw new Refusal('rate-limited', `A connection can join ${this.limits.maxRooms} rooms.`)
     if (!(await this.#allowed(session.user, name, 'join')))
       throw new Refusal('forbidden', 'You cannot join this room.')
+    if (session.closed) return
     const room = this.#room(name)
     room.members.add(session)
     session.rooms.add(name)
@@ -414,17 +447,28 @@ export class DovetailServer<U extends User = User> {
 
   #leave(session: Session<U>, name: string): void {
     this.#clearAwareness(session, name)
-    this.#rooms.get(name)?.members.delete(session)
+    const room = this.#rooms.get(name)
+    room?.members.delete(session)
     session.rooms.delete(name)
+    if (room && room.members.size === 0 && room.log.length === 0) this.#rooms.delete(name)
   }
 
   async #write(session: Session<U>, message: WriteMessage) {
     const { id, room, op } = message
     await this.#writable(session, room)
     if (isUserRoom(room)) return this.#notificationWrite(session, message)
+    if (op.op === 'upsert' && hasNotification(op.document)) {
+      return session.send({
+        type: 'reject',
+        ref: id,
+        status: 403,
+        errors: [{ status: '403', title: 'A notification goes only to a per-user room.' }],
+      })
+    }
     const result = (await this.#options.handleWrite?.({
       user: session.user,
       session: session.id,
+      id,
       room,
       op,
     })) ?? { ok: true }
@@ -476,6 +520,14 @@ export class DovetailServer<U extends User = User> {
 
   async #storeUpdate(session: Session<U>, room: string, doc: string, update: string) {
     await this.#writable(session, room)
+    const validate = this.#options.validateUpdate
+    if (validate) {
+      const context = { user: session.user, session: session.id, room, doc }
+      const valid = await Promise.resolve()
+        .then(() => validate(fromBase64(update), context))
+        .catch(error => void this.#options.onError?.(error))
+      if (valid !== true) throw new Refusal('invalid-message', 'The update is not valid.')
+    }
     await this.#docs.append(room, doc, update)
     this.#relay(room, { type: 'doc-update', room, doc, update, origin: session.id }, session)
   }
@@ -483,8 +535,14 @@ export class DovetailServer<U extends User = User> {
   async #sync(session: Session<U>, room: string, doc: string) {
     let updates = await this.#docs.load(room, doc)
     if (updates.length === 0) updates = ['']
-    else if (updates.length > 1 && this.#options.mergeUpdates)
-      updates = [toBase64(this.#options.mergeUpdates(updates.map(fromBase64)))]
+    else if (updates.length > 1 && this.#options.mergeUpdates) {
+      try {
+        updates = [toBase64(this.#options.mergeUpdates(updates.map(fromBase64)))]
+      } catch (error) {
+        // One bad stored update must not make the doc unloadable: send them one by one.
+        this.#options.onError?.(error)
+      }
+    }
     for (const update of updates) session.send({ type: 'doc-sync', room, doc, step: 2, update })
   }
 

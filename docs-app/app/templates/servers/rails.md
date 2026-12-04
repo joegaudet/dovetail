@@ -36,7 +36,7 @@ Dovetail::Rails.configure do |config|
             ActiveSupport::SecurityUtils.secure_compare(user.dovetail_token_digest, digest)
   end
   config.authorize = ->(user, room, action) { user.can?(action, room) }
-  config.handle_write = ->(write) { { ok: true } } # write: { user:, session:, room:, op: }
+  config.handle_write = ->(write) { { ok: true } } # write: { user:, session:, id:, room:, op: }
   config.notifications = Dovetail::Rails::RecordNotificationStore.new
   config.on_session_end = ->(info) { Rails.logger.info("left #{info[:rooms]}") }
 end
@@ -44,7 +44,7 @@ end
 
 The options are the options of `Dovetail::Server`: `authenticate`, `authorize`, `handle_write`,
 `docs`, `merge_updates`, `notifications`, `limits`, `awareness_timeout`, `fanout`, `feed_log`,
-`on_error`, `on_session_end` and `allow_anonymous`. They work as the hooks of the [Node server](node-server.md).
+`on_error`, `on_session_end`, `allow_anonymous` and `validate_update`. They work as the hooks of the [Node server](node-server.md).
 
 Never give a missing or blank token to a database query: `User.find_by(dovetail_token: nil)`
 finds the first user with no token. The server refuses a missing or blank token before it calls
