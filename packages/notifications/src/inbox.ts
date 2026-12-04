@@ -39,7 +39,11 @@ export interface InboxOptions {
   fetch?: (url: string, init?: RequestInit) => Promise<Response>
   /** The base URL of the HTTP routes of the server. The default is `''` (the same origin). */
   url?: string
-  /** The token of the user. The inbox sends it as `Authorization: Bearer <token>`. */
+  /**
+   * The token of the user. The inbox calls it before each HTTP request, and sends the token as
+   * `Authorization: Bearer <token>`. It is necessary when the server has an `authenticate` hook:
+   * such a server refuses a request with no token with 401, unless it sets `allowAnonymous`.
+   */
   getToken?: () => string | undefined | Promise<string | undefined>
   /** The size of a page. The default is 20. */
   pageSize?: number
@@ -177,9 +181,12 @@ export class NotificationInbox {
         for (const op of message.ops) client.ledger.receive(op)
       }),
     )
+    // A reset join lost the changes after the cursor of the client (ADR 0024): load again.
+    const stopReset = client.connection.onReset(room, () => void this.load())
     void this.load()
     return () => {
       stopFeed()
+      stopReset()
       release()
       this.#stopReadAll?.()
       this.#stopReadAll = undefined
@@ -264,19 +271,12 @@ export class NotificationInbox {
 
   async #write(id: string, attributes: Record<string, string>): Promise<void> {
     const client = this.#client
-    const record = this.records.get(id)
     if (!client) throw new Error('NotificationInbox: call connect(client) first')
-    if (!record) return
-    // The smallest write that parseMessage takes: `readAt` and `seenAt` must be there, and
-    // `archivedAt` can be absent. Each other field the write leaves out, so it cannot set back a
-    // newer value of the server, for example an archive of another device.
-    const { verb, createdAt, readAt, seenAt } = record.attributes
-    const data = {
-      type: record.type,
-      id: record.id,
-      attributes: { verb, createdAt, readAt, seenAt, ...attributes },
-      relationships: record.relationships,
-    }
+    if (!this.records.has(id)) return
+    // A partial notification (ADR 0024): only the time that changes. The server sets a time only
+    // when it is null, and acks with the full record. The ledger merges the time into the local
+    // record, so the change shows at once.
+    const data = { type: NOTIFICATION_TYPE, id, attributes }
     await client.write(userRoom(this.#options.userId), { op: 'upsert', document: { data } })
   }
 

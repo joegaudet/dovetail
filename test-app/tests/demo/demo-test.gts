@@ -135,6 +135,21 @@ module('Demo | the two panes of the marketing page', function (hooks) {
     }
   })
 
+  test('the demo server has an authorize hook, so it writes no warning', async function () {
+    const warnings: string[] = []
+    const checked = createDemo({
+      dbPrefix: `${demo!.dbPrefix}-warn`,
+      onWarning: message => warnings.push(message),
+    })
+    try {
+      await checked.ready
+      // A plain value: the pattern of the service tests, as no harness reads it.
+      if (warnings.length > 0) throw new Error(`The demo server warned: ${warnings.join(' ')}`)
+    } finally {
+      await checked.destroy()
+    }
+  })
+
   test('passes axe in the light and the dark theme', async function () {
     const { ana } = await start()
     await ana.badge.state.should.equal('online')

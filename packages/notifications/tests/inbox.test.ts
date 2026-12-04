@@ -80,6 +80,42 @@ describe('NotificationInbox', () => {
     expect(stored?.attributes.readAt).not.toBeNull()
   })
 
+  /** The ops of the writes that the clients sent. */
+  const writes = () => w.received.flatMap(m => (m.type === 'write' ? [m.op] : []))
+  const timesOnly = (id: string, attributes: Record<string, string>) => ({
+    op: 'upsert',
+    document: { data: { type: 'notification', id, attributes } },
+  })
+
+  it('sends only the changed time in a mark read and an archive', async () => {
+    const a = await w.notify()
+    const b = await w.notify()
+    const { inbox } = await w.tab()
+    await inbox.markRead(a.id)
+    expect(inbox.items.find(n => n.id === a.id)?.verb).toBe('commented')
+    await settle(w.clock)
+    await inbox.archive(b.id)
+    await settle(w.clock)
+    const at = new Date(w.clock.now()).toISOString()
+    expect(writes()).toEqual([timesOnly(a.id, { readAt: at }), timesOnly(b.id, { archivedAt: at })])
+    const stored = await w.server.notifications.get('u1', a.id)
+    expect(stored?.attributes.verb).toBe('commented')
+    expect(inbox.items.map(n => [n.id, n.verb, n.read])).toEqual([[a.id, 'commented', true]])
+  })
+
+  it('sends only readAt in each queued write of an offline mark all read', async () => {
+    const a = await w.notify()
+    const b = await w.notify()
+    const { inbox } = await w.tab()
+    w.network.set('offline')
+    await settle(w.clock)
+    await inbox.markAllRead()
+    const at = new Date(w.clock.now()).toISOString()
+    w.network.set('online')
+    await settle(w.clock, 1000)
+    expect(writes()).toEqual([timesOnly(b.id, { readAt: at }), timesOnly(a.id, { readAt: at })])
+  })
+
   it('archives an item: it is removed from the list', async () => {
     const n = await w.notify()
     const { inbox } = await w.tab()
@@ -160,6 +196,36 @@ describe('NotificationInbox', () => {
     expect(inbox.unread).toBe(0)
   })
 
+  it('sends the token of getToken on each HTTP request', async () => {
+    for (let i = 0; i < 3; i++) await w.notify('commented', `n${i}`)
+    const requests: string[] = []
+    let token = 't1'
+    const { inbox } = await w.tab({
+      pageSize: 2,
+      getToken: () => token,
+      fetch: (path, init) => {
+        const auth = new Headers(init?.headers).get('authorization')
+        requests.push(`${init?.method} ${path.split('?')[0]} ${auth}`)
+        return w.fetch(path, init)
+      },
+    })
+    await inbox.loadMore()
+    token = 't2'
+    await inbox.markAllRead()
+    expect(requests).toEqual([
+      'GET /notifications Bearer t1',
+      'GET /notifications Bearer t1',
+      'POST /notifications/read-all Bearer t2',
+    ])
+  })
+
+  it('shows the error of a server that refuses a request with no token', async () => {
+    await w.notify()
+    const { inbox } = await w.tab({ getToken: () => undefined })
+    expect(inbox.state).toBe('error')
+    expect(inbox.error).toBe('The server answered 401.')
+  })
+
   it('records an error when a page does not load, and loads again on retry', async () => {
     await w.notify()
     let fail = true
@@ -213,16 +279,34 @@ describe('NotificationInbox', () => {
         target: { data: { type: 'note', id: 'x' } },
       },
     })
-    w.server.publish('note:1', { data: fake('fake-1', 'approved') })
-    w.server.publish('note:1', {
-      data: { type: 'note', id: '1', attributes: {} },
-      included: [fake('fake-2', 'approved')],
-    })
-    w.server.publish('note:1', { data: fake(real.id, 'approved') })
-    w.server.remove('note:1', { type: 'notification', id: real.id })
+    // A hostile server sends these frames: the Dovetail server refuses to publish them.
+    w.rawFeed('note:1', [
+      w.upsert({ data: fake('fake-1', 'approved') }),
+      w.upsert({
+        data: { type: 'note', id: '1', attributes: {} },
+        included: [fake('fake-2', 'approved')],
+      }),
+      w.upsert({ data: fake(real.id, 'approved') }),
+      { op: 'delete', ref: { type: 'notification', id: real.id } },
+    ])
     await settle(w.clock)
     expect(inbox.items.map(n => [n.id, n.verb])).toEqual([[real.id, 'commented']])
     expect(seen).toEqual([])
+  })
+
+  it('loads the first page again when the join of the per-user room gets a reset', async () => {
+    await w.notify('commented', 'n1')
+    const { inbox } = await w.tab()
+    // The cursor of the client is now one that the server cannot replay from.
+    w.rawFeed('user:u1', [])
+    await settle(w.clock)
+    w.network.set('offline')
+    await settle(w.clock)
+    await w.notify('mentioned', 'n2')
+    w.network.set('online')
+    await settle(w.clock, 1000)
+    expect(inbox.items.map(n => n.verb)).toEqual(['mentioned', 'commented'])
+    expect(inbox.unread).toBe(2)
   })
 
   it('gives a text for each notification, which the host can change', async () => {

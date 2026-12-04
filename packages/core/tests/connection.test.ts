@@ -318,6 +318,98 @@ describe('Connection rooms', () => {
     expect(joined).toBe(true)
   })
 
+  it('takes the ack cursor of a reset join, and tells the reset listeners first', async () => {
+    let reset = false
+    const { server, clock, connection } = setup({
+      onJoin: (_room, since) =>
+        since === undefined ? { cursor: 'c5' } : { cursor: 'c1764759600000044', reset },
+    })
+    const events: string[] = []
+    connection.onJoin('note:1', () => events.push('join'))
+    connection.onReset('note:1', () => events.push(`reset ${connection.cursor('note:1')}`))
+    connection.connect()
+    void connection.join('note:1')
+    await settle(clock)
+    server.peer.close(1011, 'restart')
+    await settle(clock, 1000)
+    // A join with since and no reset keeps since until the replay.
+    expect(connection.cursor('note:1')).toBe('c5')
+    reset = true
+    server.peer.close(1011, 'restart')
+    await settle(clock, 1000)
+    expect(connection.cursor('note:1')).toBe('c1764759600000044')
+    expect(events).toEqual(['join', 'join', 'reset c1764759600000044', 'join'])
+    server.peer.close(1011, 'restart')
+    await settle(clock, 1000)
+    expect(server.sent('join').map(j => j.since)).toEqual([
+      undefined,
+      'c5',
+      'c5',
+      'c1764759600000044',
+    ])
+  })
+
+  it('joins a held room again with backoff after a join error, while the connection stays open', async () => {
+    let errors = 2
+    const { server, clock, connection } = setup({
+      onJoin: (): JoinAnswer => (errors-- > 0 ? { error: 'rate-limited' } : {}),
+    })
+    connection.retain('note:1')
+    connection.connect()
+    await settle(clock)
+    expect(server.sent('join')).toHaveLength(1)
+    await settle(clock, 100)
+    expect(server.sent('join')).toHaveLength(2)
+    await settle(clock, 200)
+    expect(server.sent('join')).toHaveLength(3)
+    let joined = false
+    void connection.join('note:1').then(() => (joined = true))
+    await settle(clock, 5000)
+    expect(joined).toBe(true)
+    expect(server.sent('join')).toHaveLength(3)
+    expect(server.sent('hello')).toHaveLength(1)
+  })
+
+  it('joins a held room again after a join with no answer in time', async () => {
+    let silent = 1
+    const { server, clock, connection } = setup(
+      { onJoin: (): JoinAnswer => (silent-- > 0 ? 'none' : {}) },
+      { ackTimeout: 1000, heartbeatInterval: 0 },
+    )
+    connection.retain('note:1')
+    connection.connect()
+    await settle(clock)
+    await settle(clock, 1000)
+    await settle(clock, 100)
+    expect(server.sent('join')).toHaveLength(2)
+    expect(server.sent('hello')).toHaveLength(1)
+    expect(connection.state).toBe(ConnectionState.Open)
+  })
+
+  it('does not join a held room again after a forbidden join, nor a room that is not held', async () => {
+    const { server, clock, connection } = setup({
+      onJoin: (room): JoinAnswer => ({ error: room === 'secret' ? 'forbidden' : 'internal' }),
+    })
+    connection.retain('secret')
+    connection.connect()
+    await settle(clock)
+    void connection.join('note:1').catch(() => {})
+    await settle(clock, 5000)
+    expect(server.sent('join').map(j => j.room)).toEqual(['secret', 'note:1'])
+  })
+
+  it('stops the join retry of a held room when the last holder releases it', async () => {
+    const { server, clock, connection } = setup({
+      onJoin: (): JoinAnswer => ({ error: 'internal' }),
+    })
+    const release = connection.retain('note:1')
+    connection.connect()
+    await settle(clock)
+    release()
+    await settle(clock, 5000)
+    expect(server.sent('join')).toHaveLength(1)
+  })
+
   it('joins the per-user room after the welcome when joinUserRoom is set', async () => {
     const { server, clock, connection } = setup({ user: 'u1' }, { joinUserRoom: true })
     connection.connect()
@@ -477,6 +569,20 @@ describe('Connection writes', () => {
     server.push({ type: 'error', ref: 'w1', code: 'rate-limited', message: 'slow down' })
     await settle(clock)
     expect(await caught).toBeInstanceOf(NetworkError)
+  })
+})
+
+describe('Connection server limits', () => {
+  it('reconnects after a close with 1013, as after each drop', async () => {
+    const { server, clock, connection } = setup()
+    connection.connect()
+    await settle(clock)
+    server.peer.close(1013, 'try again later')
+    await settle(clock)
+    expect(connection.state).toBe(ConnectionState.Reconnecting)
+    await settle(clock, 1000)
+    expect(connection.state).toBe(ConnectionState.Open)
+    expect(server.sent('hello')).toHaveLength(2)
   })
 })
 

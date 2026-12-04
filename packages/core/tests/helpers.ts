@@ -28,10 +28,15 @@ export async function settle(clock: FakeClock, ms = 0): Promise<void> {
 
 /** What the fake server answers to a write. */
 export type WriteAnswer =
-  { ack: true; document?: JsonApiDocument } | Omit<RejectMessage, 'type' | 'ref'> | 'drop' | 'none'
+  | { ack: true; document?: JsonApiDocument }
+  | Omit<RejectMessage, 'type' | 'ref'>
+  | { error: ErrorCode }
+  | 'drop'
+  | 'none'
 
 /** What the fake server answers to a join. */
-export type JoinAnswer = { cursor?: string } | { error: ErrorCode } | 'drop' | 'none'
+export type JoinAnswer =
+  { cursor?: string; reset?: boolean } | { error: ErrorCode } | 'drop' | 'none'
 
 export interface FakeServerOptions {
   version?: number
@@ -116,6 +121,7 @@ export class FakeServer {
           type: 'ack',
           ref: message.id,
           ...(answer.cursor === undefined ? {} : { cursor: answer.cursor }),
+          ...(answer.reset ? { reset: true } : {}),
         })
         return
       }
@@ -133,6 +139,10 @@ export class FakeServer {
         if (answer === 'none') return
         if (answer === 'drop') {
           peer.close(1006, 'drop')
+          return
+        }
+        if ('error' in answer) {
+          peer.send({ type: 'error', ref: message.id, code: answer.error, message: answer.error })
           return
         }
         if ('ack' in answer) {

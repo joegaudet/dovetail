@@ -153,6 +153,39 @@ describe('PartySocketTransport', () => {
     expect(FakeSocket.all).toHaveLength(1)
   })
 
+  it('closes a socket that is still opening, and rejects the open', async () => {
+    FakeSocket.all = []
+    const transport = new PartySocketTransport({
+      host: 'party.example.com',
+      room: 'notes',
+      party: 'dovetail',
+      WebSocket: FakeSocket,
+    })
+    const opened = transport.open()
+    await until(() => FakeSocket.all.length === 1)
+    const socket = FakeSocket.all[0]!
+    transport.close()
+    await expect(opened).rejects.toThrow(/closed while it opened/)
+    expect(socket.closedWith).toBeDefined()
+    socket.serverOpen()
+    expect(transport.isOpen).toBe(false)
+  })
+
+  it('rejects the open when it closes before PartySocket makes a socket', async () => {
+    FakeSocket.all = []
+    const transport = new PartySocketTransport({
+      host: 'party.example.com',
+      room: 'notes',
+      party: 'dovetail',
+      WebSocket: FakeSocket,
+    })
+    const opened = transport.open()
+    transport.close()
+    await expect(opened).rejects.toThrow(/closed while it opened/)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(FakeSocket.all).toHaveLength(0)
+  })
+
   it('opens only once', async () => {
     const { transport } = await openTransport()
     await expect(transport.open()).rejects.toThrow('PartySocketTransport: open only once')

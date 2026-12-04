@@ -47,7 +47,8 @@ const transport = () =>
 ```
 
 - The transport opens once and does not reconnect. The `Connection` makes a new transport for
-  each attempt, with its own backoff (ADR 0011).
+  each attempt, with its own backoff (ADR 0011). A `close()` while the socket opens closes the
+  socket and rejects `open()`, so no socket stays open.
 - Each frame of the party goes through `parseMessage`. A frame that is not valid closes the
   transport with the code 1007.
 - Through this connection, the store feed, doc sync and presence all use the Dovetail

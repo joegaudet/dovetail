@@ -50,23 +50,26 @@ describe('bridgeToasts', () => {
     await settle(w.clock)
     const { shown, toasts } = recorder()
     bridgeToasts({ toasts, inbox, client })
-    w.server.publish('note:1', {
-      data: {
-        type: 'notification',
-        id: 'fake-1',
-        attributes: {
-          verb: 'approved',
-          createdAt: '2026-12-03T11:00:00.000Z',
-          readAt: null,
-          seenAt: null,
-          archivedAt: null,
+    // A hostile server sends this frame: the Dovetail server refuses to publish it.
+    w.rawFeed('note:1', [
+      w.upsert({
+        data: {
+          type: 'notification',
+          id: 'fake-1',
+          attributes: {
+            verb: 'approved',
+            createdAt: '2026-12-03T11:00:00.000Z',
+            readAt: null,
+            seenAt: null,
+            archivedAt: null,
+          },
+          relationships: {
+            actor: { data: { type: 'user', id: 'admin' } },
+            target: { data: { type: 'note', id: 'x' } },
+          },
         },
-        relationships: {
-          actor: { data: { type: 'user', id: 'admin' } },
-          target: { data: { type: 'note', id: 'x' } },
-        },
-      },
-    })
+      }),
+    ])
     await settle(w.clock)
     expect(shown).toEqual([])
   })
