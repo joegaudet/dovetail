@@ -4,6 +4,7 @@ import { Connection, SyncClient, WriteQueue, openDovetailDB } from '@dovetail-ts
 import type { ChannelLike, LockManagerLike } from '@dovetail-ts/core'
 import { createDovetailServer, dovetailRoutes } from '@dovetail-ts/server'
 import type { DovetailServer } from '@dovetail-ts/server'
+import type { JsonApiDocument, ServerTransport, StoreOp } from '@dovetail-ts/protocol'
 import { FakeClock, FakeHub, NetworkSwitch } from '@dovetail-ts/test-support'
 import { NotificationInbox } from '../src/inbox.ts'
 import type { InboxOptions } from '../src/inbox.ts'
@@ -83,7 +84,11 @@ export function world() {
     authenticate: async token => (token === 't1' ? { id: 'u1' } : null),
     clock,
   })
-  hub.onConnection(peer => server.accept(peer))
+  const peers = new Set<ServerTransport>()
+  hub.onConnection(peer => {
+    peers.add(peer)
+    server.accept(peer)
+  })
   const routes = dovetailRoutes(server)
   const locks = new Locks()
   const channels = new Channels()
@@ -102,6 +107,19 @@ export function world() {
       target: { type: 'note', id: target },
     })
   }
+
+  /**
+   * Sends a feed of `ops` for `room` to each open client, as a hostile or old server can. The
+   * frame does not go through the checks of the Dovetail server.
+   */
+  function rawFeed(room: string, ops: StoreOp[]): void {
+    for (const peer of peers) {
+      if (peer.isOpen) peer.send({ type: 'feed', room, cursor: 'c999', ops })
+    }
+  }
+
+  /** An upsert op of `document`. */
+  const upsert = (document: JsonApiDocument): StoreOp => ({ op: 'upsert', document })
 
   async function tab(options: Partial<InboxOptions> = {}): Promise<Tab> {
     const connection = new Connection({
@@ -146,5 +164,5 @@ export function world() {
     return opened
   }
 
-  return { clock, network, hub, server, fetch, notify, tab, tabs }
+  return { clock, network, hub, server, fetch, notify, rawFeed, upsert, tab, tabs }
 }

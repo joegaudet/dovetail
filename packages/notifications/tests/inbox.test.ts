@@ -213,13 +213,16 @@ describe('NotificationInbox', () => {
         target: { data: { type: 'note', id: 'x' } },
       },
     })
-    w.server.publish('note:1', { data: fake('fake-1', 'approved') })
-    w.server.publish('note:1', {
-      data: { type: 'note', id: '1', attributes: {} },
-      included: [fake('fake-2', 'approved')],
-    })
-    w.server.publish('note:1', { data: fake(real.id, 'approved') })
-    w.server.remove('note:1', { type: 'notification', id: real.id })
+    // A hostile server sends these frames: the Dovetail server refuses to publish them.
+    w.rawFeed('note:1', [
+      w.upsert({ data: fake('fake-1', 'approved') }),
+      w.upsert({
+        data: { type: 'note', id: '1', attributes: {} },
+        included: [fake('fake-2', 'approved')],
+      }),
+      w.upsert({ data: fake(real.id, 'approved') }),
+      { op: 'delete', ref: { type: 'notification', id: real.id } },
+    ])
     await settle(w.clock)
     expect(inbox.items.map(n => [n.id, n.verb])).toEqual([[real.id, 'commented']])
     expect(seen).toEqual([])
