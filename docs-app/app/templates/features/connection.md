@@ -42,7 +42,7 @@ The Ember service shows a simpler `status`: `online`, `connecting`, `reconnectin
 | Option              | Default                      | What it does                                                                    |
 | ------------------- | ---------------------------- | ------------------------------------------------------------------------------- |
 | `transport`         | (required)                   | Makes a new transport for each attempt.                                         |
-| `getToken`          | none                         | The auth hook. The connection calls it before each attempt.                     |
+| `getToken`          | none                         | The auth hook. The connection calls it before each attempt. See below.          |
 | `network`           | `browserNetwork()`           | The online state of the device.                                                 |
 | `clock`             | `globalThis`                 | The timers of the backoff, the ack timeout and the heartbeat.                   |
 | `backoff`           | `{ base: 500, max: 30_000 }` | The steps of the reconnect delay. Each delay is between half and all of a step. |
@@ -50,6 +50,9 @@ The Ember service shows a simpler `status`: `online`, `connecting`, `reconnectin
 | `heartbeatInterval` | `30_000`                     | The time between two pings. 0 sends no ping.                                    |
 | `joinUserRoom`      | `false`                      | Joins the per-user room of the user, for notifications.                         |
 | `client`            | none                         | The name and the version of the client, for the `hello`.                        |
+
+`getToken` is necessary when the server has an `authenticate` hook. Such a server refuses a
+missing or blank token with `unauthorized`, unless the host sets `allowAnonymous` on the server.
 
 ## Reconnect and backoff
 
@@ -68,9 +71,12 @@ The Ember service shows a simpler `status`: `online`, `connecting`, `reconnectin
 
 - `state`, `isOpen`, `isOnline`, `attempt`, `session`, `version`, `user` and `error`.
 - `connect()` and `close()`.
-- `onStateChange(listener)`, `onMessage(type, listener)`, `onFeed(room, listener)` and
-  `onJoin(room, listener)`. Each one gives a function that stops it. `onJoin` runs after each
-  join ack, also after a reconnect.
+- `onStateChange(listener)`, `onMessage(type, listener)`, `onFeed(room, listener)`,
+  `onJoin(room, listener)` and `onReset(room, listener)`. Each one gives a function that stops
+  it. `onJoin` runs after each join ack, also after a reconnect.
+- `onReset` runs after a join ack with `reset: true`, before the `onJoin` listeners. The server
+  could not send each change after the cursor, so load the data of the room again. The sync
+  client does this with its `reload` option: read [The store feed](store-feed.md).
 - `retain(room)` joins a room and gives a release function. The connection leaves the room when
   the last holder releases it. Use it, not `join` and `leave`, when more than one part of an app
   uses a room.

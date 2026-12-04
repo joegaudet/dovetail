@@ -23,6 +23,9 @@ transport: () => new WebSocketTransport({ url: 'wss://example.com/dovetail/ws' }
 A transport opens one time and does not reconnect. The connection makes a new transport for each
 attempt, with its own backoff.
 
+A `close()` of a `WebSocketTransport` or a `PartySocketTransport` while its socket opens closes
+the socket and rejects `open()`. Thus no socket stays open after the connection stops it.
+
 ## WebSocket
 
 ```ts
