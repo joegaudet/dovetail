@@ -20,11 +20,9 @@ Give the `Connection` (or the Ember service) a factory that makes a new transpor
 transport: () => new WebSocketTransport({ url: 'wss://example.com/dovetail/ws' })
 ```
 
-A transport opens one time and does not reconnect. The connection makes a new transport for each
-attempt, with its own backoff.
-
-A `close()` of a `WebSocketTransport` or a `PartySocketTransport` while its socket opens closes
-the socket and rejects `open()`. Thus no socket stays open after the connection stops it.
+A transport opens one time and does not reconnect: the connection makes a new transport for each
+attempt. A `close()` of a `WebSocketTransport` or a `PartySocketTransport` while its socket opens
+closes the socket and rejects `open()`.
 
 ## WebSocket
 
@@ -52,14 +50,14 @@ const transport = new SseTransport({
 
 - The server frames arrive on one event stream. Each client frame goes in its own POST, in order.
 - Options: `url`, `fetch`, `headers` and `limits`.
-- `open()` resolves on the `open` event of the stream. That event has a connection id. Each POST
-  goes to `<url>`, with the id in the `Dovetail-Connection` header, so the id does not go into
-  the access logs. The id is a secret.
+- `open()` resolves on the `open` event of the stream. That event has a connection id, which is a
+  secret. Each POST goes to `<url>`, with the id in the `Dovetail-Connection` header, so the id
+  does not go into the access logs.
 - Give the `Authorization` header in `headers`. The server needs the same header on the stream
   and on each POST, and refuses a POST with another header (403).
 - A failed POST or a stream that stops closes the transport.
 
-Use SSE when a proxy or a host does not let WebSockets through.
+Use SSE when a proxy or a host blocks WebSockets.
 
 ## ActionCable
 
@@ -82,6 +80,5 @@ Read [Rails](../servers/rails.md) for the server side.
 `limits` makes the limits of `parseMessage` smaller: `maxMessageBytes` (1 MiB), `maxNameLength`
 (256), `maxOps` (1000) and `maxDepth` (32).
 
-Each transport has `sendText(text)`, which sends a frame as it is. Use it for tests and proxies.
-In tests, use the in-page transports of `inPageServer()` or `FakeHub`: read
+Each transport has `sendText(text)`, which sends a frame as it is. Use it for tests and proxies. In tests, use the in-page transports of `inPageServer()` or `FakeHub`: read
 [Test support](../testing/test-support.md).

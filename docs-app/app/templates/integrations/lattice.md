@@ -4,7 +4,7 @@
 cells, and a transport bridge for the Lattice collab layer.
 
 Lattice (`@ember-lattice/*`) is not on npm yet. The entry types against local interfaces, and the
-Lattice classes fit them. When Lattice is on npm, the same code works with the real classes.
+Lattice classes fit them.
 
 ## Live rows
 
@@ -27,10 +27,9 @@ const source = liveRows(warpDriveDataSource({ store, buildRequest }), {
 - Each upsert of `type` in the store feed of `room` is an `update` of a row that the grid
   loaded, or else an `add`. Each delete is a `remove`. The feed of other types does not change
   the grid.
-- The rows go to the grid in a microtask, after the other feed listeners. So `rowOf` reads the
-  record that the store has now.
-- Also put the feed in the WarpDrive store (`sync.subscribe(room)`), so the rows that the grid
-  loads again are new.
+- The rows go to the grid in a microtask, after the other feed listeners, so `rowOf` reads the
+  current record.
+- Also call `sync.subscribe(room)`, so the rows that the grid loads again are new.
 
 ## Presence on cells
 
@@ -38,20 +37,20 @@ const source = liveRows(warpDriveDataSource({ store, buildRequest }), {
   the user stops. A cell of a sheet also has `sheet`.
 - `cellPresence(state.peers)` gives the peers on each cell, by `cellKey(cell)`. Show a dot for
   each peer on the cell.
-- Remote states are not trusted, so `cellPresence` ignores a `cell` field that is not valid.
+- `cellPresence` ignores a `cell` field that is not valid, because remote states are not trusted.
 
 Read [Presence](../features/presence.md) for the presence room.
 
 ## The transport bridge
 
-The bridge sends the Lattice collab messages through Dovetail. The app then has one connection,
-one auth hook and one offline state. A Lattice message goes as a write of a `lattice-message`
-record, and comes back on the store feed.
+The bridge sends the Lattice collab messages through Dovetail, so the app has one connection and
+one auth hook. A Lattice message goes as a write of a `lattice-message` record, and comes back on
+the store feed.
 
 ### The client
 
 Each Lattice client has its own room, `latticeRoom(docId, clientId)`, because the Lattice server
-sends some messages (the snapshot, an ack, a reject) to one client only.
+sends some messages (the snapshot, an ack, a reject) to one client.
 
 ```ts
 import { CollabSession } from '@ember-lattice/collab'
@@ -67,8 +66,7 @@ const stop = bridge.attach(session)
   not open. `stop()` stops it and releases the room.
 - The messages do not go through the write queue. The session keeps its pending ops and sends
   them again on each `open()`.
-- After a reconnect, the client joins the room again with its cursor, so the missed messages come
-  again. The session ignores the ops that it has.
+- After a reconnect, the missed messages come again. The session ignores the ops that it has.
 
 ### The server
 
@@ -98,18 +96,16 @@ const dovetail = createDovetailServer({
 ```
 
 - The `authorize` hook must let a user join and write only the `lattice:` rooms of the docs that
-  the user can open. Read the doc id with `parseLatticeRoom(room)`. It gives null for a room
-  name that is not `lattice:<docId>:<clientId>`.
-- `latticeRoom(docId, clientId)` throws when an id has a `:`, so a room name has one meaning
-  only.
+  the user can open. `parseLatticeRoom(room)` gives null for a name that is not
+  `lattice:<docId>:<clientId>`.
+- `latticeRoom(docId, clientId)` throws when an id has a `:`.
 - The bridge refuses (403) a Lattice message to a room that is not a `lattice:` room. It also
   refuses a message whose doc and client are not the ones of its room.
 - Each client room has one Lattice connection, also after a reconnect, so the session goes on
   with its seq.
 - When a connection closes, `onSessionEnd` closes the Lattice connection of each client room of
-  that session, as the Lattice socket server does when a socket closes. It does not close a
-  connection that a newer session uses, because a reconnect can write before the end of the old
-  session arrives.
+  that session. It does not close a connection that a newer session uses, because a reconnect can
+  write before the end of the old session arrives.
 - `bridge.close(room)` closes the Lattice connection of one client room.
 - A message is one Dovetail message, so a snapshot must be smaller than `maxMessageBytes`
   (default 1 MB).

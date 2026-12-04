@@ -1,8 +1,8 @@
 # Benchdog
 
 `@dovetail-ts/integrations/benchdog` sends the Benchdog flag changes through Dovetail, and sends
-Dovetail notifications for approvals and scheduled changes. The types are structural, so the
-entry fits `@benchdog-ts/client`, `@benchdog-ts/core` and `@benchdog-ts/admin-api`.
+notifications for approvals and scheduled changes. The types are structural, so the entry fits
+`@benchdog-ts/client`, `@benchdog-ts/core` and `@benchdog-ts/admin-api`.
 
 ## The room of an environment
 
@@ -13,9 +13,8 @@ this room.
 ## liveFlags
 
 `liveFlags(client, connection, environment)` joins the room of the environment. For each change
-in the room, it calls `client.refresh()`. After a reconnect, it calls `refresh()` again, because
-a change can come while the client is offline. The client then needs no `live: true` and no
-`/stream` EventSource.
+in the room, and after a reconnect, it calls `client.refresh()`. The client needs no `live: true`
+and no `/stream` EventSource.
 
 ```ts
 import { createClient, readPayload } from '@benchdog-ts/client'
@@ -26,7 +25,7 @@ const stop = liveFlags(benchdog, connection, 'production')
 ```
 
 - It holds the room with `connection.retain`, and reads it with `onFeed`. The change documents do
-  not go into the store, which has no schema for them.
+  not go into the store.
 - A failed `refresh()` keeps the last values. The next change or reconnect tries again.
 - `stop()` stops it and releases the room.
 
@@ -41,7 +40,7 @@ with `liveFlags`.
 
 Two wrappers send notifications with `server.notify(user, payload)` of the
 [Node server](../servers/node-server.md). Each wrapper gives the store back with one method
-changed. The other methods of the store stay as they are.
+changed.
 
 | Wrapper                                          | Wraps           | Sends                                                                                                                                                      |
 | ------------------------------------------------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -75,5 +74,5 @@ const api = createAdminApi({
 startScheduler({ store, environments: ['production'] })
 ```
 
-`dovetail` is the server of `createDovetailServer`. The notifications go to the per-user rooms,
-and the inbox shows them. Read [Notifications](../features/notifications.md).
+`dovetail` is the server of `createDovetailServer`. Read
+[Notifications](../features/notifications.md).

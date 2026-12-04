@@ -1,7 +1,7 @@
 # Hosted adapters
 
 A hosted adapter connects Dovetail to a hosted real-time provider in place of a Dovetail server.
-Adapters are not all of one kind. Each adapter declares the kinds that it supports.
+Each adapter declares the kinds that it supports.
 
 ## The kinds
 
@@ -12,7 +12,7 @@ Adapters are not all of one kind. Each adapter declares the kinds that it suppor
 | `Presence`  | Moves awareness state: user, status, cursor, typing.  |
 
 Each adapter package exports `kinds`, a constant list of its kinds. A host can use one adapter for
-doc sync and another adapter for the store feed.
+each kind.
 
 ## The kinds matrix
 
@@ -35,9 +35,9 @@ The Hocuspocus adapter supports the Yjs engine only. This document uses the "lor
 
 ## The store sink of a feed
 
-The store feeds take a `StoreSink` (`apply(op)`), as the one of `@dovetail-ts/core`. With the
-optimistic ledger, give `{ apply: op => ledger.receive(op) }`, so a feed op does not overwrite a
-local change that waits.
+A store feed takes a `StoreSink`. With the optimistic ledger, give
+`{ apply: op => ledger.receive(op) }`, so a feed op does not overwrite a local change that waits.
+Read [The store feed](store-feed.md).
 
 ## Hocuspocus
 
@@ -56,7 +56,7 @@ sync.destroy()
 
 - `hocuspocusSync(handle, options)` takes the configuration of `HocuspocusProvider`, without
   `document` and `awareness`. Give `url` or a shared `websocketProvider`.
-- The provider uses the Yjs document and the awareness of the handle, so the Tiptap carets work.
+- The provider uses the Yjs document and the awareness of the handle.
 - `destroy()` stops the sync. The handle and its awareness stay usable.
 
 ## Liveblocks
@@ -98,9 +98,9 @@ const transport = () =>
 
 - `partykitSync` gives the Yjs document and awareness to a y-partykit provider (Yjs only).
 - `PartySocketTransport` is a Dovetail transport over `partysocket`. Give it to the `Connection`.
-  Through it, the store feed, doc sync and presence all use the Dovetail protocol, with any
-  engine. The party runs the server core of `@dovetail-ts/server`: the README of
-  `@dovetail-ts/partykit` shows the party.
+  The store feed, doc sync and presence then use the Dovetail protocol, with any engine. The
+  party runs the server core of `@dovetail-ts/server`: the README of `@dovetail-ts/partykit` shows
+  the party.
 
 ## Supabase
 
@@ -131,9 +131,9 @@ const stopPresence = supabasePresence(supabase, handle.awareness, { channel: 'ro
 ## Neon waits for 1.1
 
 Neon Realtime is in beta, and its transport protocol is not stable yet. So `@dovetail-ts/neon`
-is not on npm in 1.0. The package stays private in the repository. In 1.1, it will push the changes of a Neon live
-query into a `StoreSink`, with the row mapper of the Supabase adapter. Until then, use Supabase,
-the Dovetail server or the Rails gem for a store feed.
+is not on npm in 1.0: the package stays private in the repository. In 1.1, it will push the
+changes of a Neon live query into a `StoreSink`, with the row mapper of the Supabase adapter.
+Until then, use Supabase, the Dovetail server or the Rails gem for a store feed.
 
 ## Live tests
 

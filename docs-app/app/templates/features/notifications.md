@@ -2,7 +2,7 @@
 
 One notification stream feeds three surfaces: toasts, an inbox and activity feeds. A notification
 is a JSON:API resource of the type `notification`. The server sends it on the store feed of the
-per-user room `user:<id>`, so it goes to the client as any other record. Email is not in scope.
+per-user room `user:<id>`, as any other record. Email is not in scope.
 
 ## The notification resource
 
@@ -73,8 +73,8 @@ call `inbox.connect(dovetail.sync)` after it.
 | `describe` | see below          | The text of a notification.                                    |
 
 `getToken` is necessary when the server has an `authenticate` hook. Such a server refuses an HTTP
-request with no Bearer token with 401, unless the host sets `allowAnonymous` on the server. The
-inbox calls `getToken` before each request, so it always sends the newest token.
+request with no Bearer token with 401: read [Auth hooks](auth-hooks.md). The inbox calls
+`getToken` before each request.
 
 The default text is `<actor id> <verb> on <target type> <target id>`. Give `describe` to show
 names.
@@ -96,19 +96,17 @@ names.
 | `describe(item)`              | The text of an item.                                                          |
 
 - The inbox must be on the sink, because the server does not send the feed of a write back to its
-  sender. The optimistic change of "mark as read" reaches the inbox only through the ledger and
-  the sink.
+  sender.
 - The sink gets the ops of all the rooms of the sync client. Only the feed of the per-user room
   and the HTTP pages can add or delete a notification. A notification resource from another room
-  can change only the read, seen and archived times of a notification that the inbox has. The
-  inbox ignores its other fields, and it makes no toast.
+  can change only the read, seen and archived times of a notification that the inbox has. It makes
+  no toast.
 - `markRead(id)` and `archive(id)` send a partial notification with only the time that changes:
   `{ type, id, attributes: { readAt } }` or `{ type, id, attributes: { archivedAt } }`. The server
   sets a time only when it is null, so a queued mark read cannot undo a newer archive. The ledger
   merges the time into the local record.
 - Offline, `markAllRead()` queues a mark read for each loaded unread item, and sends the request
-  when the connection opens again. The wait for the request is in memory: after a reload, only
-  the queued mark reads stay.
+  when the connection opens again. After a reload, only the queued mark reads stay.
 - The unread count is the loaded unread items, plus the unread items on the server that are not
   loaded (`meta.unread` of the last page).
 
@@ -138,8 +136,7 @@ import { ActivityFeed, Inbox, InboxButton, ToastBridge } from '@dovetail-ts/noti
 
 The inbox has the Unread and All tabs (the arrow keys move between them), "Mark as read",
 "Archive", "Mark all as read", "Load more", an empty state and an error state with "Retry". Each
-button has an accessible name with the text of its notification. A status region tells a screen
-reader the unread count.
+button has an accessible name with the text of its notification.
 
 ## Toasts
 
@@ -150,8 +147,8 @@ The toast bridge shows each new notification and these sync events in the Joiner
 - `rollback`: a refused write of this tab that rolled back.
 
 One write gives one toast. `@types` is the list of the notification verbs that make a toast (the
-default is all verbs). `@mute` takes verbs and sync events. Dovetail has no toast component of
-its own. Without Ember, call `bridgeToasts({ toasts, inbox, client, types, mute })`.
+default is all verbs). `@mute` takes verbs and sync events. Without Ember, call
+`bridgeToasts({ toasts, inbox, client, types, mute })`.
 
 ## Activity feeds
 
@@ -169,8 +166,8 @@ when the user presses it. `groupActivity(events, { window, scope })` and
 
 ## The HTTP routes
 
-The protocol has no message for a page of older notifications or for "mark all as read". So the
-servers have two HTTP routes next to the socket:
+The protocol has no message for a page of older notifications or for "mark all as read". The
+servers have two HTTP routes for them:
 
 - `GET /notifications`: a page. Query: `filter` (`unread`, `all`, `archived`), `before` (the
   `meta.next` of the page before) and `limit`. The answer has `data` and

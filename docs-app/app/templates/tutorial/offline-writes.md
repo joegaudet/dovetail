@@ -46,7 +46,7 @@ another id, Dovetail changes the id in each write that waits. Read
 
 ## Show the state of the queue
 
-Three components read the service. Put them in the header of the app:
+Put the three status components in the header of the app:
 
 ```gts
 // app/components/sync-bar.gts

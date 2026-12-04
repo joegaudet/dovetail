@@ -26,8 +26,7 @@ await dovetail.configure({
   `allowAnonymous` on the server.
 - An `unauthorized` error means that the token expired. The connection closes, and the next
   attempt gets a new token.
-- The notification inbox takes its own `getToken`, and sends `Authorization: Bearer <token>` with
-  each HTTP request.
+- The notification inbox has its own `getToken`: read [Notifications](notifications.md).
 
 ## The server: authenticate and authorize
 
@@ -76,9 +75,8 @@ end
 
 - `authenticate` gives the user (an object with an `id`), or null to refuse the `hello`. Without
   the hook, each user is null.
-- The server refuses a missing or blank token before it calls `authenticate`. Set
-  `allowAnonymous: true` (Ruby: `allow_anonymous: true`) to give such a token to the hook as
-  `undefined` (Ruby: `nil`). Never give a blank token to a database query:
+- Set `allowAnonymous: true` (Ruby: `allow_anonymous: true`) to give a missing or blank token to
+  the hook as `undefined` (Ruby: `nil`). Never give a blank token to a database query:
   `User.find_by(dovetail_token: nil)` finds the first user with no token.
 - Keep a digest of each token, not the token, and compare it in constant time
   (`timingSafeEqual` of `node:crypto`, Ruby `ActiveSupport::SecurityUtils.secure_compare`).
@@ -89,12 +87,13 @@ end
   step 2.
 - The names in presence and comments are client data. When the session has a user, the server
   sets `state.user.id` of each awareness state to the id of that user. With no `authenticate`,
-  the server relays the state as it is. `authorizeAwareness(user, room, state)` (Ruby
-  `authorize_awareness`) gives the state to relay, or false to refuse it. With this hook, the
-  server does not set `state.user.id`, so set it in the hook.
+  the server relays the state as it is.
+- `authorizeAwareness(user, room, state)` (Ruby `authorize_awareness`) gives the state to relay,
+  or false to refuse it. With this hook, the server does not set `state.user.id`: set it in the
+  hook.
 - A user can join only the own per-user room (`user:<id>`), whatever `authorize` answers.
-- An exception in a hook goes to `onError`. The client gets an `internal` error with no detail.
-  An `error` message never has the token or the text of a server exception.
+- An exception in a hook goes to `onError`. The client gets an `internal` error with no detail,
+  and never the token or the text of the exception.
 
 ## Write rules
 

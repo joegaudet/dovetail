@@ -1,7 +1,7 @@
 # Security
 
-This page gives the trust model of Dovetail in short rules. The two servers (Node and Rails) have
-the same rules. Read it before you go to production.
+This page gives the trust model of Dovetail. The Node server and the Rails gem have the same
+rules. Read it before you go to production.
 
 ## The trust model
 
@@ -19,7 +19,7 @@ who the user is, what the user can do, and which data is valid.
 - Keep a digest of each token, not the token. Compare the digest in constant time
   (`timingSafeEqual`, Ruby `ActiveSupport::SecurityUtils.secure_compare`).
 - Never give a blank token to a database query. `User.find_by(dovetail_token: nil)` finds the
-  first user with no token.
+  first user with no token. Keep the blank check in the hook too.
 - An `error` message never has the token or the text of a server exception.
 
 Read [Auth hooks](../features/auth-hooks.md) for the code.
@@ -35,24 +35,24 @@ Read [Auth hooks](../features/auth-hooks.md) for the code.
   start (`onWarning`, Ruby `on_warning`).
 - `authorize` decides who can write. `handleWrite` decides if the write is valid. Check each
   field of a write there, and reject a bad write with a 4xx status.
-- The server calls `authorize` for each update. Keep a cache when the hook is slow.
+- The server calls `authorize` for each update, so keep the hook fast.
 
 ## The per-user room and notifications
 
 - A user can join only the own per-user room (`user:<id>`), whatever `authorize` answers.
 - A notification goes only to a per-user room. The server rejects (403) a write to another room
   that has a `notification` resource, and `publish` throws for it.
-- The inbox reads only the feed of the per-user room. A peer in a shared room cannot make a
-  notification or a toast.
-- A client write to the per-user room changes only `readAt`, `seenAt` and `archivedAt`. The server
-  sets each time only when it has no value.
+- The inbox reads only the feed of the per-user room, so a peer in a shared room cannot make a
+  notification.
+- A client write to the per-user room changes only `readAt`, `seenAt` and `archivedAt`, and only
+  when the stored time is null.
 
 ## Presence and comments are client data
 
 - The name, the color and the avatar URL of a presence state come from the client. They are not
   a verified identity.
-- When the session has a user, the server sets `state.user.id` to the id of that user. So only
-  the id is from the server.
+- When the session has a user, the server sets `state.user.id` to the id of that user. Only the
+  id is from the server.
 - `authorizeAwareness(user, room, state)` (Ruby `authorize_awareness`) gives the state to relay,
   or false to refuse it. Use it to set the name from your own data.
 - The components show a name only as text. They use a color only when it is a hex color, and an
@@ -64,18 +64,12 @@ Read [Auth hooks](../features/auth-hooks.md) for the code.
 
 - The server stores the bytes of a doc update and does not read them.
 - `validateUpdate(update, context)` (Ruby `validate_update`) gets the bytes of each update before
-  the server stores and relays it. False or an exception refuses it. For Yjs, apply the update to
-  an empty `Y.Doc` in a `try`. Read [Node server](node-server.md).
+  the server stores and relays it. False or an exception refuses it. Read
+  [Node server](node-server.md) for a Yjs example.
 
 ## Limits
 
-- `parseMessage` limits the size of a frame (`maxMessageBytes`, 1 MiB), the length of a name
-  (`maxNameLength`, 256), the ops of a feed (`maxOps`, 1000) and the depth of JSON (`maxDepth`,
-  32).
-- The Node server limits the connections (`maxConnections`), the frames that wait (`maxQueue`),
-  the frame rate (`maxMessagesPerSecond`), the time to the `hello` (`helloTimeoutMs`), the bytes
-  that wait to go to a slow client (`maxBufferedBytes`) and the feed history of a room
-  (`feedHistory`, `feedHistoryBytes`). Each one has a safe default.
+- Each limit has a safe default. The [Node server](node-server.md#limits) page has the table.
 - `MemoryDocPersistence({ maxDocBytes })` limits the size of a document (16 MiB of base64).
 - Give your `ws` server `maxPayload`, so it does not read a large frame into memory.
 - The Ruby gems have no socket limits. ActionCable and the Rack server own the sockets, so set
@@ -83,10 +77,9 @@ Read [Auth hooks](../features/auth-hooks.md) for the code.
 
 ## Rails
 
-- `broadcasts_dovetail` needs `attributes:` (an allowlist) or `document:`. Each member of the room
-  gets the document, so a column that is not in the allowlist never goes to the feed.
-- ActionCable logs the data of each action. The channel replaces the token of a `hello` frame
-  with `[FILTERED]` in that log line.
+- `broadcasts_dovetail` needs `attributes:` (an allowlist) or `document:`. A column that is not in
+  the allowlist never goes to the feed.
+- The channel replaces the token of a `hello` frame with `[FILTERED]` in the ActionCable log.
 
 ## A production checklist
 

@@ -1,8 +1,8 @@
 # Subscriptions and the store feed
 
-The store feed moves store records from the server to the client. The server sends JSON:API
-documents and deletes. The client puts them in the WarpDrive store. Store records do not use
-CRDTs: only documents (the Tiptap content and other shared state) use them.
+The store feed moves store records from the server to the client. The client puts the JSON:API
+documents and deletes in the WarpDrive store. Store records do not use CRDTs: only documents (the
+Tiptap content and other shared state) use them.
 
 ## The feed message
 
@@ -50,11 +50,10 @@ const stop = sync.subscribe('note:1')
 - The feed sends changes, not the first state. Load the records with the API of your app, and
   give the page to `sync.ledger.receive({ op: 'upsert', document })`, so it rebases on the
   writes that wait.
-- After a reconnect, the connection joins each room again with the last cursor.
 - When the server cannot send each change after that cursor (its history is shorter, it forgot
   the room, or it restarted), the `ack` of the join has `reset: true` and the current cursor, and
-  no feed comes after it. The changes in the gap are lost to the client. The `reload` option of
-  the sync client loads the room again (see below).
+  no feed comes after it. The client loses the changes in the gap. The `reload` option loads the
+  room again (see below).
 
 ## Load a room again after a reset
 
@@ -81,11 +80,10 @@ const sync = new SyncClient({
   that the feed of the room gave and that the documents do not have. A record that the feed of
   another subscribed room gave stays.
 - The feed ops that come during the reload apply after it.
-- When the hook throws, the room keeps the records that it has, and the feed goes on.
+- When the hook throws, the room keeps its records, and the feed goes on.
 - Without `reload`, a reset changes only the cursor.
 - In Ember, give the hook in the `sync` option of `configure()`: `sync: { reload }`.
-- `connection.onReset(room, listener)` is the lower-level hook. It runs after each join ack of
-  the room with `reset: true`, before the `onJoin` listeners.
+- `connection.onReset(room, listener)` is the lower-level hook: read [Connection](connection.md).
 
 ## The store sink
 
@@ -103,8 +101,7 @@ const sink = storeSink(store, {
 })
 ```
 
-A `StoreSink` is two calls: `apply(op)` and an optional `peek(ref)`. Another store can implement
-it too.
+A `StoreSink` is `apply(op)` and an optional `peek(ref)`. Another store can implement it.
 
 ## All server ops go through the ledger
 
@@ -114,5 +111,4 @@ that waits for its ack. Read [Optimistic updates](optimistic-updates.md).
 
 ## Feeds from a hosted provider
 
-Supabase and Liveblocks can also feed the store. Their adapters take a `StoreSink`. With the
-ledger, give `{ apply: op => ledger.receive(op) }`. Read [Hosted adapters](hosted-adapters.md).
+Supabase and Liveblocks can also feed the store: read [Hosted adapters](hosted-adapters.md).

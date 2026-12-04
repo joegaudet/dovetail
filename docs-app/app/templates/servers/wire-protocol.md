@@ -1,15 +1,13 @@
 # Wire protocol
 
 All Dovetail servers and clients speak one wire protocol, version 1. `@dovetail-ts/protocol`
-implements it: the message types, `parseMessage`, the version negotiation and the `Transport`
-interface. It has no runtime dependency. The full spec is
+implements it, with no runtime dependency. The full spec is
 [docs/protocol.md](https://github.com/joegaudet/dovetail/blob/main/docs/protocol.md).
 
 ## Frames
 
-Each message is one JSON object, sent as one text frame. Each message has a `type`. A transport
-moves frames and does not change them. Bytes (CRDT updates and state vectors) are standard base64
-strings.
+Each message is one JSON object with a `type`, sent as one text frame. A transport does not change
+frames. Bytes (CRDT updates and state vectors) are standard base64 strings.
 
 ## The messages
 
@@ -40,10 +38,9 @@ strings.
 ```
 
 The server sends the `ack` with the cursor of the room first. When the join has `since`, the feed
-after that cursor comes next. When the server cannot send each change after `since` (its history
-is shorter, it forgot the room, or it restarted), the `ack` has `reset: true`, and no feed comes
-after it. The client must load the data of the room again, and then use the new cursor. A cursor
-is opaque to the client.
+after that cursor comes next. When the server cannot send each change after `since`, the `ack` has
+`reset: true` and no feed follows. The client must load the data of the room again, and then use
+the new cursor. A cursor is opaque to the client.
 
 ```json
 { "type": "ack", "ref": "r2", "cursor": "c1764759600000044", "reset": true }
@@ -89,8 +86,8 @@ connection with the code 1007.
 ## The error codes
 
 `invalid-message`, `too-large`, `unsupported-version`, `unauthorized`, `forbidden`, `not-joined`,
-`rate-limited` and `internal`. A `write`, `doc-update`, `doc-sync` or `awareness` message for a
-room that the client did not join gets `not-joined`.
+`rate-limited` and `internal`. A `write`, `doc-update`, `doc-sync` or `awareness` message for a room
+that the client did not join gets `not-joined`.
 
 ## Documents
 
@@ -103,13 +100,11 @@ read them.
 { "type": "doc-update", "room": "note:1", "doc": "body", "update": "AAEC", "origin": "s-81f2" }
 ```
 
-A `doc-update` and a `doc-sync` step 2 change the stored document, so the server checks the
-`write` right for each one (`authorize(user, room, 'write')`). A refusal is an `error` with the
-code `forbidden`.
+A `doc-update` and a `doc-sync` step 2 change the stored document, so the server calls
+`authorize(user, room, 'write')` for each one. A refusal is an `error` with the code `forbidden`.
 
-A server that stores the updates and does not read them answers step 1 with one step 2 for each
-stored update, in order. With no stored update, it sends one step 2 with an empty `update`. A
-client skips an empty update.
+A server answers step 1 with one step 2 for each stored update, in order. With no stored update,
+it sends one step 2 with an empty `update`. A client skips an empty update.
 
 ## Awareness
 
@@ -131,18 +126,16 @@ user. The other fields are client data.
 A notification is a `notification` resource on the store feed of the per-user room `user:<id>`
 (`userRoom(id)`). The client marks it as read with a `write` of an upsert that sets `readAt`.
 
-- In a client `write` to a per-user room, a notification can be partial: `type`, `id`, and only
-  the times that change (`readAt`, `seenAt`, `archivedAt`). A feed from the server always has the
-  full resource.
+- A client `write` can be partial: `type`, `id`, and only the times that change (`readAt`,
+  `seenAt`, `archivedAt`). A feed from the server has the full resource.
 - The server sets each time only when the stored time is null. A write never clears a time.
-- A notification goes only to a per-user room. The server rejects (403) a write to another room
-  that has a `notification` resource.
 
-Read [Notifications](../features/notifications.md).
+The server rules for the per-user room are in [Security](security.md). Read
+[Notifications](../features/notifications.md).
 
 ## Change the protocol
 
 A change to the protocol needs a new protocol version and a new conformance case. An optional
-field that an old receiver can ignore (as `reset` of an `ack`) is not a change of version, but it
-needs a conformance case too. `parseMessage` accepts an `ack` with fields that it does not know.
-Read [Conformance](conformance.md).
+field that an old receiver can ignore (as `reset` of an `ack`) needs only the case.
+`parseMessage` accepts an `ack` with fields that it does not know. Read
+[Conformance](conformance.md).

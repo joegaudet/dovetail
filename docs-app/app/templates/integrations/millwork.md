@@ -22,16 +22,15 @@ const sink = storeSink(store, { codec })
 
 - For each listed attribute of each resource (in `data` and in `included`), the codec runs
   `serialize(hydrate(raw))`. The store then gets one wire form.
-- WarpDrive keeps raw JSON in its cache, and the schema fields hydrate on read. So the codec does
-  not put hydrated values in the store.
+- WarpDrive keeps raw JSON in its cache, so the codec does not put hydrated values in the store.
 - A value that is not valid becomes `null`, and Millwork reports it to `onInvalid`.
-- The codec gives the same document when it runs on its own output. This is necessary, because
-  the ledger pushes a rollback through the sink again.
+- The codec gives the same document when it runs on its own output, because the ledger pushes a
+  rollback through the sink again.
 
 ## rollbackShapes
 
-A Millwork shape keeps the local edit of the user over the remote value. When the server rejects
-a write, the ledger puts the server state back in the store, but the shape keeps the edit.
+A Millwork shape keeps the local edit over the remote value. When the server rejects a write, the
+ledger puts the server state back in the store, but the shape keeps the edit.
 `rollbackShapes(ledger, shapesOf)` calls `rollback()` on the shapes of each record of a new
 ledger error.
 
@@ -44,10 +43,9 @@ const stop = rollbackShapes(sync.ledger, ref =>
 ```
 
 - Give it `sync.ledger`. `shapesOf(ref)` gives the shapes (or shape arrays) of a record that the
-  app shows, for example the shape fields of a `checkout` copy. The ledger does not know the
-  records, so the app gives them.
-- `sync.retry(id)` dismisses an error and sends the write again with the same id. So the binding
-  compares with the errors of the last change, and a new reject of the retry rolls back again.
+  app shows. The ledger does not know the records, so the app gives them.
+- `sync.retry(id)` sends the write again with the same id. A new reject of the retry rolls back
+  again.
 - It gives a function that stops it.
 
 Read [Optimistic updates](../features/optimistic-updates.md) for the ledger and its errors.

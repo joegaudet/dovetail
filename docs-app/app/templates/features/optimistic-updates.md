@@ -27,7 +27,7 @@ queue sends it as a `write` message with one op:
 }
 ```
 
-The id of the queued write is also the id of the `write` message. So a server can see a resend
+The id of the queued write is also the id of the `write` message, so a server can see a resend
 after a lost ack.
 
 ## Ack: rebase on the server state
@@ -39,7 +39,7 @@ the ack has the server `document`. The ledger then:
 2. Applies again each change that still waits, on that base.
 3. Gives the result to the store.
 
-So a later local change is not lost, and the store shows the server fields.
+A later local change is not lost, and the store shows the server fields.
 
 ## Reject: roll back
 
@@ -68,8 +68,8 @@ again.
 
 The ledger keeps a base only for the records with a change that waits. It reads the base from the
 store (`peek`) before the first local change of a record. A feed op of such a record changes the
-base, and the ledger applies the waiting changes again on it. A feed op of another record goes to
-the store as it is.
+base, and the ledger applies the waiting changes again on it. Other feed ops go to the store as
+they are.
 
 ## Temporary ids
 
@@ -89,10 +89,9 @@ and are exported too.
 
 The server does not feed a write back to the connection that sent it. When the leader tab sends
 the write of another tab, each tab applies the ack (the ack document, or else the op) as a server
-op. So all tabs show the write.
+op.
 
 ## The ledger without the sync client
 
-`OptimisticLedger` takes a `StoreSink`. `apply(id, op)`, `ack(id, document?)`, `reject(id,
-status, errors)`, `receive(op)` and `discard(id)` are its calls. The sync client calls them for
-you.
+`OptimisticLedger` takes a `StoreSink`. Its calls are `apply(id, op)`, `ack(id, document?)`,
+`reject(id, status, errors)`, `receive(op)` and `discard(id)`. The sync client calls them.

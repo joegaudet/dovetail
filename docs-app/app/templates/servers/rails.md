@@ -4,8 +4,8 @@ Two gems give Dovetail to Ruby apps:
 
 - `dovetail`: the protocol, rooms, the store feed, the doc relay, awareness and notifications,
   for any Rack app.
-- `dovetail-rails`: an ActionCable channel, model macros, notifications, the auth hooks and a
-  generator. It passes the conformance suite over a real ActionCable server.
+- `dovetail-rails`: an ActionCable channel, model macros, the auth hooks and a generator. It
+  passes the [conformance suite](conformance.md) over a real ActionCable server.
 
 ## Install
 
@@ -45,7 +45,7 @@ end
 The options are the options of `Dovetail::Server`: `authenticate`, `authorize`, `handle_write`,
 `docs`, `merge_updates`, `notifications`, `limits`, `awareness_timeout`, `fanout`, `feed_log`,
 `on_error`, `on_session_end`, `allow_anonymous`, `validate_update`, `authorize_awareness` and
-`on_warning`. They work as the hooks of the [Node server](node-server.md):
+`on_warning`. They work as the hooks of the [Node server](node-server.md). Rails notes:
 
 - `authorize` allows only when it gives `true`. Without it, a server with `authenticate` warns at
   the start through `on_warning` (default `warn`).
@@ -53,17 +53,12 @@ The options are the options of `Dovetail::Server`: `authenticate`, `authorize`, 
   false to refuse it. Without it, the server sets `state["user"]["id"]` to the id of the user.
 - `validate_update: ->(update, context) { true }` gets the bytes of each doc update. False or an
   exception refuses the update with `invalid-message`.
-- The write hash of `handle_write` has the write `id`. The offline queue sends a write again with
-  the same id, so keep the ids that you applied and skip a resend.
+- The write hash of `handle_write` has the write `id`. Skip a resend with the same id.
+- `on_session_end` gets a hash with `:id`, `:user` and `:rooms` one time, when the channel
+  unsubscribes. An exception of the hook goes to `on_error`.
 
-Read [Security](security.md) before you go to production.
-
-Never give a missing or blank token to a database query: `User.find_by(dovetail_token: nil)`
-finds the first user with no token. The server refuses a missing or blank token before it calls
-`authenticate`, unless `config.allow_anonymous = true`. Keep the check in the hook too.
-
-`config.on_session_end` gets a hash with `:id`, `:user` and `:rooms` one time, when the channel
-unsubscribes. An exception of the hook goes to `on_error`.
+Never give a blank token to a database query. Keep the blank check in `authenticate`, as the
+example does. Read [Security](security.md) before you go to production.
 
 ## The channel
 
@@ -76,7 +71,7 @@ const transport = () => new CableTransport({ url: 'wss://example.com/cable' })
 ```
 
 `receive` is the only action of the channel. Each frame is the string field `frame` of the cable
-data. The gem checks the size of the string before it parses the JSON.
+data. The gem checks the size before it parses the JSON.
 
 ## broadcasts_dovetail
 
@@ -93,8 +88,8 @@ end
 - `type` is the JSON:API type. The default is the model name, as `note`.
 - `attributes` is the allowlist of the attributes to send, with camelCase keys in the document.
 - `document` is a proc that makes the document.
-- Give `attributes` or `document`. Each member of the room gets the document, so there is no
-  default of "each column": a secret column must never go to the feed by mistake.
+- Give `attributes` or `document`. There is no default of "each column", so a secret column
+  never goes to the feed by mistake.
 
 ## notifies_dovetail
 
@@ -107,9 +102,8 @@ end
 ```
 
 - `to` gives a user or a list of users (records or ids).
-- `actor` and `target` give a record or a JSON:API identifier. `target` is the record itself by
-  default.
-- Each one is a method name, a proc or a value. `on` is the commit event (`:create` by default).
+- `actor` and `target` give a record or a JSON:API identifier. `target` is the record by default.
+- Each option is a method name, a proc or a value. `on` is the commit event (`:create` by default).
 
 To notify from other code, call `Dovetail::Rails.notify`:
 
@@ -140,15 +134,14 @@ inbox `url: '/dovetail'`.
   of the `dovetail` gem are for development and tests only.
 - The gems have no socket limits (connections, frame rate, buffered bytes). ActionCable and the
   Rack server own the sockets: set the limits there, or in a proxy.
-- When the cache does not have each op after the `since` of a join (an entry expired, the
-  cursor is older than the history, or the cache was cleared), the `ack` has `reset: true`. Load
-  the records of the room again: read [The store feed](../features/store-feed.md).
-- The process runs one sweep of the old awareness states each 5 s, when the server starts.
+- When the cache does not have each op after the `since` of a join, the `ack` has `reset: true`.
+  Read [The store feed](../features/store-feed.md).
+- The process runs one sweep of the old awareness states each 5 s.
 - ActionCable logs the data of each action. The channel hides the token of a `hello` frame in
   that log line (`"token":"[FILTERED]"`).
-- ActionCable runs the actions of a connection on a worker pool, so two frames can arrive in a
-  different order. `@dovetail-ts/transport-cable` numbers each frame (`seq`), and the channel
-  runs the frames of a connection in that order. A frame with no number runs at once.
+- ActionCable can run two frames in a different order. `@dovetail-ts/transport-cable` numbers each
+  frame (`seq`), and the channel runs the frames of a connection in that order. A frame with no
+  number runs at once.
 - With the Redis adapter, `stream_from` subscribes after the `ack` of a join goes out. A feed in
   that short time does not reach the new member.
 - The awareness states and the default doc store are in the memory of each process. Give

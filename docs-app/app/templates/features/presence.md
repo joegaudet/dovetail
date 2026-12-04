@@ -1,7 +1,7 @@
 # Presence
 
 Presence tells each client who else is in a room: the user, the status (`online` or `away`),
-the pointer and typing. The state moves in `awareness` messages. It does not stay on the server.
+the pointer and typing. The state moves in `awareness` messages, and the server does not keep it.
 
 ## The Ember components
 
@@ -44,8 +44,7 @@ The `awareness` message has no document name, so a room has one awareness:
   before `dovetail.presence()`. `<Dovetail::Editor @room>` does this, and yields its presence.
 - A room with no document: the presence room joins the room and makes its own awareness.
 
-A presence that starts before the document of its room links the awareness two times. Keep the
-order above.
+A presence that starts before the document of its room links the awareness two times.
 
 ## PresenceRoom
 
@@ -89,9 +88,9 @@ The Ember service takes `awayAfter`, `typingTimeout`, `pointerThrottle` and `clo
 - The pointer field is `pointer`, not `cursor`, because the Yjs carets use the awareness field
   `cursor` for the editor selection.
 - Remote states are not trusted. `readPresence(state)` checks each one: a state with no valid
-  user is not a peer, and a field that is not valid gets its default. A color that is not
-  a hex color (`isHexColor`) becomes gray (`#6b7280`), and an `avatarUrl` that is not an absolute `https:` URL is
-  dropped.
+  user is not a peer, and a field that is not valid gets its default. Other peers show gray
+  (`#6b7280`) for a color that `isHexColor` refuses, and drop an `avatarUrl` that is not an
+  absolute `https:` URL.
 
 ## How the awareness moves
 
@@ -112,17 +111,16 @@ hook gives the state. Read [Security](../servers/security.md).
 
 Give each user these values:
 
-- `color`: a `#rrggbb` color, for example `#1d4ed8`. Other peers read a remote color only when
-  `isHexColor` of `@dovetail-ts/core` accepts it (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`), and
-  show gray (`#6b7280`) for another value. The Yjs carets of Tiptap accept only `#rrggbb`.
+- `color`: a `#rrggbb` color, for example `#1d4ed8`. `isHexColor` of `@dovetail-ts/core` accepts
+  `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`: use it to check a color in your own code. Another
+  value shows as gray (`#6b7280`). The Yjs carets of Tiptap accept only `#rrggbb`.
 - `avatarUrl`: an absolute `https:` URL. Other peers drop another URL, also a relative one.
 
 The components check the values again before they use them:
 
 - A name shows only as text.
-- A color goes into a style only when it is a hex color (`#rgb`, `#rgba`, `#rrggbb` or
-  `#rrggbbaa`). Another value, for example `url(...)`, shows as gray. `isHexColor(color)` of
-  `@dovetail-ts/core` is this check. Use it to check a color in your own code.
+- A color goes into a style only when `isHexColor` accepts it. Another value, for example
+  `url(...)`, shows as gray.
 - An avatar URL goes to the image only when it is an `https:` URL. Give `@allowAvatarUrl` (a
   function of the URL that returns true or false) to the avatar stack to use your own policy. An
   avatar with a refused URL shows the initials.

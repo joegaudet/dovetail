@@ -1,8 +1,7 @@
 # Conformance
 
 `@dovetail-ts/conformance` is the protocol conformance suite. It runs against any Dovetail server.
-The Node server and the Rails gem both pass it. A new server or a new transport is done when the
-suite passes.
+The Node server and the Rails gem both pass it. A new server or transport is done when it passes.
 
 ## Run the cases against your server
 
@@ -23,11 +22,11 @@ for (const c of conformanceCases()) {
 | `matches(actual, expected)` | The match of an `expect` step: the expected fields, and arrays item by item. |
 
 Each step sends a message, sends text that is not valid, closes the connection, or expects the
-next message on its connection. Each case has its own rooms, so the cases can share one server.
+next message. Each case has its own rooms, so the cases can share one server.
 
 ## The fixture contract
 
-A case can only send and expect messages. So the server under test must install these hooks:
+The server under test must install these hooks:
 
 | Hook           | Rule                                                                                                                                                                                                                                |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

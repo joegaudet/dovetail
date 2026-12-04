@@ -81,16 +81,15 @@ serve({
 
 - `authenticate` gets the token of the `hello` message. It gives the user, or `null` to refuse
   the connection. The client gets the token from its `getToken()` hook. The server refuses a
-  missing or blank token before it calls the hook. A real app keeps a digest of each token and
-  compares it in constant time: read [Auth hooks](../features/auth-hooks.md).
+  missing or blank token before it calls the hook. A real app compares token digests: read
+  [Auth hooks](../features/auth-hooks.md).
 - `authorize` decides each join and each write. A user can always join the own per-user room
   `user:<id>`, whatever this hook answers.
 - `handleWrite` applies a write. An answer with `ok: true` acks the write. The server then feeds
   the `document` (or the op, when there is no document) to the other members of the room. An
   answer with `ok: false` rejects the write with a 4xx status and JSON:API errors.
 
-The server writes `editedBy` into each note. The writer gets the acked document, so the optimistic
-change of the client rebases on it.
+The writer gets the acked document, so the optimistic change of the client rebases on it.
 
 ## The routes
 

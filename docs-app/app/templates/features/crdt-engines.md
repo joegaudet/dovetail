@@ -1,8 +1,7 @@
 # CRDT engines and the capability matrix
 
-A CRDT document lets two people change the same content at the same time, also offline. The
-changes merge, and no change is lost. Dovetail hides the CRDT library behind one interface,
-`DocEngine` of `@dovetail-ts/crdt`. Three engines ship in 1.0: Yjs, Loro and Automerge.
+Dovetail hides the CRDT library behind one interface, `DocEngine` of `@dovetail-ts/crdt`. Three
+engines ship in 1.0: Yjs, Loro and Automerge.
 
 ## The engines
 
@@ -33,13 +32,13 @@ const copy = engine.load(handle.snapshot())
 - `DocStorage` and `MemoryDocStorage`: the doc updates that wait while the client is offline.
   `IndexedDBDocStorage` of `@dovetail-ts/core` keeps them in IndexedDB.
 
-A server relays the bytes of an engine and does not read them. So each server works with each
+A server relays the bytes of an engine and does not read them, so each server works with each
 engine.
 
 ## The capability matrix
 
-An engine reports a feature only when tests of its `DocEngine` API prove it. We do not promise
-parity between the engines.
+An engine reports a feature only when tests of its `DocEngine` API prove it. The engines do not
+have the same features.
 
 | Feature         | Yjs (`y-prosemirror`)      | Loro (`loro-prosemirror`)                              | Automerge (`@automerge/prosemirror`)                                         |
 | --------------- | -------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- |
@@ -52,7 +51,7 @@ parity between the engines.
 The Yjs binding uses the Tiptap extensions on `@tiptap/y-tiptap`, a fork of `y-prosemirror`
 (ADR 0013).
 
-`engine.capabilities` has the same five fields: `tiptap`, `cursors`, `undo`, `history` and
+`engine.capabilities` has five fields: `tiptap`, `cursors`, `undo`, `history` and
 `commentAnchors`. Check a field before you show a feature. `requireCapability(engine, name)`
 throws a `CapabilityError` when the engine does not have the feature.
 

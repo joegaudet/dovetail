@@ -2,7 +2,7 @@
 
 `@dovetail-ts/tiptap` adds co-edit to a Tiptap 3 editor: collaboration, remote carets, per-user
 undo, version history, comment threads and activity events. It works on each `DocEngine` that
-has a binding. Tiptap's own comments and history extensions are paid cloud features. Dovetail
+has a binding. Tiptap's own comments and history extensions are paid cloud features: Dovetail
 builds its own on the `DocEngine` interface.
 
 ## The editor component
@@ -86,15 +86,14 @@ with a `DocSession` of `@dovetail-ts/core`, or with a hosted adapter.
 - The anchor of a thread follows the edits of all users. `threads.list()` gives `from` and `to`,
   the positions of the anchor now. They are null when the editor cannot find the anchor.
 - `threads.reply(id, body)`, `threads.resolve(id)` and `threads.reopen(id)` change a thread.
-  Each reply has its own key in the document, so two replies at the same time both stay.
+  Two replies at the same time both stay.
 - `threads.subscribe(listener)` tells you about each change, also the changes of peers.
 - The editor shows each open thread with the `dovetail-comment` class and a `data-thread-id`
   attribute. Give the class a style.
-- The author of a comment (`by`), and the name and color of a caret, come from the client of
-  that user. They are client data, not a verified identity. A changed client can write any
-  author or name. If the author must be true, make the server check it: the server
-  `authorizeAwareness` hook checks the presence state, and your own server code must check the
-  thread data.
+- The author of a comment (`by`), and the name and color of a caret, are client data, not a
+  verified identity. A changed client can write any author or name. If the author must be true,
+  make the server check it: the `authorizeAwareness` hook checks the presence state, and your own
+  server code must check the thread data.
 
 ### Activity events
 
@@ -136,5 +135,4 @@ its own entry, so an app installs only the libraries of its engine:
   after a timeout, so wait one task before the first edit. `loro-prosemirror` imports the
   `prosemirror-*` packages, not `@tiptap/pm`. Make sure that the app has one copy of each, or
   ProseMirror gives "Applying a mismatched transaction".
-- Automerge has no binding: `@automerge/prosemirror` makes its own schema, and it cannot use the
-  schema of a Tiptap editor.
+- Automerge has no binding: read [the capability matrix](crdt-engines.md).

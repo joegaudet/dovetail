@@ -1,8 +1,6 @@
 # Introduction
 
-Dovetail is the Ember Workbench tool for real-time and offline sync. A dovetail joint holds two
-boards together, and each board keeps its own shape. Dovetail holds the server and the client
-together in the same way.
+Dovetail is the Ember Workbench tool for real-time and offline sync.
 
 ## What Dovetail does
 

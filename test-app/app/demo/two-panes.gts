@@ -19,8 +19,8 @@ export interface TwoPanesSignature {
 const TwoPanes: TOC<TwoPanesSignature> = <template>
   <div class="demo">
     <p class="demo-hint">
-      Type in one note, point at it, or add a comment. Turn on Offline in one pane, make changes,
-      then turn it off again.
+      Type, point or comment in one note. Turn on Offline in one pane, change the note, then turn it
+      off.
     </p>
     <div class="demo-panes">
       <Pane @pane={{@demo.ana}} data-test-demo-pane-ana />

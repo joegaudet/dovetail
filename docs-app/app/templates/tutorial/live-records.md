@@ -1,8 +1,7 @@
 # Step 3: live records
 
 The server sends each change of a room as a `feed` message: an upsert of a JSON:API document, or
-a delete of one record. The sync client puts each op in the store. So a note that Ben changes
-shows in the browser of Ana at once.
+a delete of one record. The sync client puts each op in the store.
 
 ## Subscribe to the notes room
 

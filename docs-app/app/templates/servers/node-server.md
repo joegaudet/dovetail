@@ -1,8 +1,8 @@
 # Node server
 
 `@dovetail-ts/server` is the Node server of Dovetail: rooms, relay, presence, the store feed,
-notifications and the auth hooks. It is on Hono and `ws`. It passes the conformance suite over
-WebSocket and SSE.
+notifications and the auth hooks. It is on Hono and `ws`. It passes the
+[conformance suite](conformance.md) over WebSocket and SSE.
 
 ## Start a server
 
@@ -23,9 +23,8 @@ const { url, close } = await listen(server, { port: 3000, path: '/dovetail' })
 ```
 
 `listen(server, { port, hostname, path })` serves the routes on Node with `ws`, and gives
-`{ port, url, close() }`. The `authenticate` function is on the
-[Auth hooks](../features/auth-hooks.md) page. Read [Security](security.md) before you go to
-production.
+`{ port, url, close() }`. Read [Auth hooks](../features/auth-hooks.md) for `authenticate`, and
+[Security](security.md) before you go to production.
 
 ## The hooks
 
@@ -77,9 +76,8 @@ stores:
 
 When the history of a room does not have each op after the `since` of a join (the cursor is
 older, the room was forgotten, or the server restarted), the `ack` has `reset: true` and no feed
-follows. The client must load the room again: read
-[The store feed](../features/store-feed.md). The first cursor of a room comes from the clock, so
-a cursor of an earlier process never matches a new op.
+follows. Read [The store feed](../features/store-feed.md). The first cursor of a room comes from
+the clock, so a cursor of an earlier process never matches a new op.
 
 The memory stores (`MemoryDocPersistence`, `MemoryNotificationStore`) are for development and
 tests only. `MemoryDocPersistence({ maxDocBytes })` refuses an update that makes a document larger
@@ -87,9 +85,8 @@ than `maxDocBytes` (default 16 MiB of base64) with a `too-large` error.
 
 ### authorizeAwareness
 
-The name, the color and the avatar of a presence state are client data. Without this hook, the
-server sets only `state.user.id`, when the session has a user. With the hook, the server relays
-the state that the hook gives, so set the id in the hook:
+With the hook, the server relays the state that the hook gives, so set the id in the hook. The
+name, the color and the avatar are client data (read [Security](security.md)):
 
 ```ts
 const server = createDovetailServer<User>({
@@ -104,13 +101,13 @@ The hook gets each `awareness` message with a state. False refuses it with `forb
 `state: null` (the client leaves) does not go to the hook.
 
 Each hook can return a promise. The type parameter of `createDovetailServer<User>` is the type of
-your user: `authenticate` gives it, and the other hooks get it.
+your user.
 
 ### onSessionEnd
 
 `onSessionEnd` gets `{ id, user, rooms }` one time, when a connection closes. `id` is the session
-id of the `welcome`, and `rooms` are the rooms that the session had joined. Use it to free the
-data that your app keeps for a session.
+id of the `welcome`, and `rooms` are the rooms that the session joined. Use it to free the data
+that your app keeps for a session.
 
 ```ts
 const server = createDovetailServer({
@@ -118,7 +115,7 @@ const server = createDovetailServer({
 })
 ```
 
-- The hook runs after the frames of the session that are still in work. So no write of the
+- The hook runs after the frames of the session that are still in work, so no write of the
   session comes after it.
 - An exception of the hook goes to `onError`.
 - `latticeServerBridge` gives an `onSessionEnd` hook. Read [Lattice](../integrations/lattice.md).
@@ -133,9 +130,8 @@ const server = createDovetailServer({
 - `{ ok: false, status, errors }`: the server rejects the write with a 4xx status and JSON:API
   errors. The client rolls the change back, and the write goes to the dead letters.
 
-The write context has `user`, `session`, `id`, `room` and `op`. `id` is the id of the write. The
-offline queue sends a write again with the same id after a reconnect, when it did not get the
-`ack`. Keep the ids that you applied, and skip a resend:
+`id` is the id of the write. The offline queue sends a write again with the same id after a
+reconnect, when it did not get the `ack`. Keep the ids that you applied, and skip a resend:
 
 ```ts
 const applied = new Set<string>() // In a real app: a table with a unique key.
@@ -179,7 +175,7 @@ Call `publish` when a record changes outside Dovetail, for example in a job or i
 
 ## Persistence
 
-The default stores keep their data in memory. The data goes when the process stops. For a real
+The default stores keep their data in memory, and it goes when the process stops. For a real
 app, give your own stores:
 
 - `DocPersistence`: `append(room, doc, update)` and `load(room, doc)`. The updates are base64
@@ -188,13 +184,11 @@ app, give your own stores:
   user.
 
 The server answers a `doc-sync` step 1 with one step 2 for each stored update, in order. With
-`mergeUpdates` (for example `Y.mergeUpdates` for Yjs), it sends one merged update. When
-`mergeUpdates` throws (for example on a bad stored update), the error goes to `onError` and the
-server sends the stored updates one by one.
+`mergeUpdates`, it sends one merged update. When `mergeUpdates` throws, the error goes to
+`onError` and the server sends the stored updates one by one.
 
-`validateUpdate(update, { user, session, room, doc })` checks each update before the server
-stores and relays it. It gets the bytes. False, or an exception, refuses the update with an
-`invalid-message` error. With Yjs:
+`validateUpdate` checks the bytes of each update before the server stores and relays it. With
+Yjs:
 
 ```ts
 import * as Y from 'yjs'
@@ -245,23 +239,18 @@ The routes set no CORS headers. Serve the app and the server from one origin, or
 ## The server rules
 
 - The server handles the messages of one connection one at a time, in order.
-- A join gets its `ack` first, with the cursor of the room. When the join has `since`, the feed
-  after that cursor comes next. The server sends no presence state at a join.
+- A join gets its `ack` first. The server sends no presence state at a join.
 - A relay (`doc-update`, `awareness`, the feed of a write) does not go back to its sender.
 - After a `leave`, a disconnect or an awareness timeout, the other members get `awareness` with
   `state: null`, when that client sent an awareness state.
-- A user can join only the own per-user room. A write of a notification to that room changes only
-  `readAt`, `seenAt` and `archivedAt`, and sets each time only when it has no value.
-- A notification goes only to a per-user room. The server rejects (403) a write to another room
-  that has a `notification` resource, and `publish` throws for it.
+- The rules of the per-user room are in [Security](security.md#the-per-user-room-and-notifications).
 - A `leave` of a room that the client did not join gets an `ack`.
 
 ## In a browser
 
 `@dovetail-ts/server/browser` has no Node HTTP code and no `ws`. It exports
 `createDovetailServer`, `DovetailServer`, the memory stores, and `inPageServer(options)`: a server
-core and the client transports of the same page. Demos and stories run a full server with it.
-Read [Test support](../testing/test-support.md).
+core and the client transports of the same page. Read [Test support](../testing/test-support.md).
 
 ## PartyKit
 

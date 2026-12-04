@@ -8,8 +8,7 @@ dev dependency:
 pnpm add -D @dovetail-ts/test-support @harnessed-ts/core @harnessed-ts/ember @harnessed-ts/should
 ```
 
-Each component test uses a harness and the `@harnessed-ts/should` matchers. Read
-[Harnesses](harnesses.md) for the harnesses and the samples.
+Read [Harnesses](harnesses.md) for the component harnesses, the matchers and the samples.
 
 ## The parts
 
@@ -107,7 +106,7 @@ clock.tick(1000) // the status is now `away`
 
 - `tick(ms)` moves the clock and runs each timer that comes due, in time order.
 - `runAll()` runs each timer, also the timers that they set. It throws on a timer that sets
-  itself again for ever. An open connection always has a heartbeat timer, so a test that uses
+  itself again without end. An open connection always has a heartbeat timer, so a test that uses
   `runAll()` gives the connection `heartbeatInterval: 0`, or uses `tick`.
 - `pending` is the number of timers that did not run yet.
 

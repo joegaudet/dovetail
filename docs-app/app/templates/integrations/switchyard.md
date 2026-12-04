@@ -1,9 +1,8 @@
 # Switchyard
 
-`@dovetail-ts/integrations` has one entry for each Workbench library: Switchyard, Millwork,
-Benchdog and Lattice. Each library is an optional peer dependency, so install only the libraries
-that you use. No entry loads its library at run time, so an app without a library can load the
-other entries.
+`@dovetail-ts/integrations` has one entry for each Workbench library. Each library is an optional
+peer dependency, so install only the libraries that you use. No entry loads its library at run
+time.
 
 | Entry                                  | Library                                    |
 | -------------------------------------- | ------------------------------------------ |
@@ -30,12 +29,12 @@ The life cycle of a `Connection` is a Switchyard statechart, `ConnectionMachine`
 | `online`  | `offline`                            | `connecting`                 |
 | `close`   | any state                            | `closed`                     |
 
-`connect` and `dropped` go to `offline` when the device is offline. `failed` is a fatal error,
-for example no common protocol version. The connection does not retry after it.
+`connect` and `dropped` go to `offline` when the device is offline. `failed` is a fatal error, for
+example no common protocol version. The connection does not retry after it.
 
 ## The Switchyard tools
 
-The Switchyard tools take the machine as it is:
+Switchyard tools take the machine as it is:
 
 ```ts
 import { toMermaid } from '@switchyard-ts/graph'
@@ -47,8 +46,7 @@ toMermaid(ConnectionMachine) // The diagram of the states.
 In Ember, `<SwitchyardDebug @machine={{connection.machine}} />` of `@switchyard-ts/ember/debug`
 shows the live chart.
 
-To see the connection in the Stately inspector, install `@switchyard-ts/inspector` and
-`@statelyai/inspect`. Then connect the machine with one line:
+For the Stately inspector, install `@switchyard-ts/inspector` and `@statelyai/inspect`:
 
 ```ts
 import { connectInspector } from '@switchyard-ts/inspector'
@@ -76,8 +74,7 @@ connectInspector(connection.machine, createBrowserInspector())
 
 `transitionLog(connection, { limit, now })` records each transition from now on. Each entry has
 `event` (for example `dropped`), `from`, `to` and `at`. `at` comes from `now` (default
-`Date.now`). The log keeps the last `limit` entries (default 100), because a connection
-reconnects for the life of the app.
+`Date.now`). The log keeps the last `limit` entries (default 100).
 
 ```ts
 import { transitionLog } from '@dovetail-ts/integrations/switchyard'
