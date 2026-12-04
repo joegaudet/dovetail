@@ -251,4 +251,8 @@ ADR 0012 gives these rules for each server. They do not change the messages.
 - A `leave` of a room that the client did not join, or whose join the server refused, gets an
   `ack`.
 - A message before `hello` gets an `error` with the code `invalid-message`.
+- A server can limit the frames of a connection. A frame over the limit gets an `error` with the
+  code `rate-limited` (with `ref` when the frame has an `id`), and the server drops it.
+- A server can close a connection that sends no `hello` in a short time, that does not read its
+  frames, or that does not answer a WebSocket ping.
 - An `error` message never has the token or the text of a server exception.

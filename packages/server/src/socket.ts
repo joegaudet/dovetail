@@ -14,6 +14,13 @@ import type {
 export interface TextSink {
   send(text: string): void
   close(code: number, reason: string): void
+  /** The bytes that wait to go. Without it, the socket does not check the backpressure. */
+  buffered?(): number
+}
+
+export interface TextSocketLimits extends Limits {
+  /** The bytes that can wait in the sink. Over it, the socket closes with 1013. */
+  maxBufferedBytes: number
 }
 
 /** The longest text of an `error` message. A path comes from the client, so it has a limit. */
@@ -26,7 +33,7 @@ export class TextSocket implements ServerTransport {
 
   constructor(
     readonly sink: TextSink,
-    readonly limits: Partial<Limits> = {},
+    readonly limits: Partial<TextSocketLimits> = {},
   ) {}
 
   get isOpen(): boolean {
@@ -38,6 +45,9 @@ export class TextSocket implements ServerTransport {
   send(message: ServerMessage): void {
     if (!this.#open) throw new Error('TextSocket: the connection is closed')
     this.sink.send(encodeMessage(message))
+    // A client that does not read must not fill the memory of the server.
+    const max = this.limits.maxBufferedBytes
+    if (max !== undefined && (this.sink.buffered?.() ?? 0) > max) this.close(1013, 'too slow')
   }
 
   close(code = 1000, reason = ''): void {

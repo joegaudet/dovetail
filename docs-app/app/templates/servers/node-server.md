@@ -50,16 +50,26 @@ stores:
 
 `limits` takes these fields. Each one has a safe default.
 
-| Limit              | Default | What it limits                                                                        |
-| ------------------ | ------- | ------------------------------------------------------------------------------------- |
-| `maxMessageBytes`  | 1 MiB   | The size of a frame (`parseMessage`).                                                 |
-| `maxNameLength`    | 256     | A room, a doc name, an id or a cursor (`parseMessage`).                               |
-| `maxOps`           | 1000    | The ops of one feed message (`parseMessage`).                                         |
-| `maxDepth`         | 32      | The nesting of JSON (`parseMessage`).                                                 |
-| `maxRooms`         | 100     | The rooms that one connection can join.                                               |
-| `feedHistory`      | 1000    | The feed ops that each room keeps for a join with `since`.                            |
-| `feedHistoryBytes` | 1 MiB   | The size (JSON) of the feed ops that each room keeps.                                 |
-| `roomIdleMs`       | 600000  | The time after which the server forgets a room with no members, and its feed history. |
+| Limit                  | Default | What it limits                                                                                                  |
+| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------------- |
+| `maxMessageBytes`      | 1 MiB   | The size of a frame (`parseMessage`).                                                                           |
+| `maxNameLength`        | 256     | A room, a doc name, an id or a cursor (`parseMessage`).                                                         |
+| `maxOps`               | 1000    | The ops of one feed message (`parseMessage`).                                                                   |
+| `maxDepth`             | 32      | The nesting of JSON (`parseMessage`).                                                                           |
+| `maxRooms`             | 100     | The rooms that one connection can join.                                                                         |
+| `feedHistory`          | 1000    | The feed ops that each room keeps for a join with `since`.                                                      |
+| `feedHistoryBytes`     | 1 MiB   | The size (JSON) of the feed ops that each room keeps.                                                           |
+| `roomIdleMs`           | 600000  | The time after which the server forgets a room with no members, and its feed history.                           |
+| `maxConnections`       | 10000   | The open connections. A new WebSocket closes with 1013; a new SSE stream gets 503.                              |
+| `maxQueue`             | 1000    | The frames of one connection that wait. Over it, a frame gets `rate-limited`.                                   |
+| `maxMessagesPerSecond` | 200     | The frames per second of one connection. Over it, a frame gets `rate-limited`.                                  |
+| `helloTimeoutMs`       | 10000   | The time for the `hello` of a new connection. Then it closes with 1008.                                         |
+| `pingMs`               | 30000   | The time between two WebSocket pings. A socket with no pong in that time ends.                                  |
+| `maxBufferedBytes`     | 4 MiB   | The bytes that wait to go to a client (WebSocket buffer, SSE stream). Over it, the connection closes with 1013. |
+
+`dovetailRoutes` checks the size of each WebSocket frame, also when you mount it with your own
+`ws` server: a frame over `maxMessageBytes` closes the socket with 1009. Give your `ws` server
+`maxPayload: maxMessageBytes` too, so that it does not read a large frame into memory.
 
 When the history of a room does not have each op after the `since` of a join (the cursor is
 older, the room was forgotten, or the server restarted), the `ack` has `reset: true` and no feed

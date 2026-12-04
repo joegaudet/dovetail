@@ -12,7 +12,7 @@ export type {
   WriteResult,
 } from './server'
 export { TextSocket } from './socket'
-export type { TextSink } from './socket'
+export type { TextSink, TextSocketLimits } from './socket'
 export { MemoryDocPersistence, MemoryNotificationStore, TooLargeError } from './stores'
 export type {
   DocPersistence,

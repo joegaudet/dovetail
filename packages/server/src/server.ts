@@ -67,6 +67,18 @@ export interface ServerLimits extends Limits {
   feedHistoryBytes: number
   /** The time in ms after which the server forgets a room with no members. Default 600000. */
   roomIdleMs: number
+  /** The open connections. A new one over it closes with 1013. Default 10000. */
+  maxConnections: number
+  /** The frames of one connection that wait for the frame in work. Default 1000. */
+  maxQueue: number
+  /** The frames per second of one connection (a burst of the same size is allowed). Default 200. */
+  maxMessagesPerSecond: number
+  /** The time in ms for the `hello` of a new connection. Default 10000. */
+  helloTimeoutMs: number
+  /** The time in ms between two WebSocket pings. A socket with no pong closes. Default 30000. */
+  pingMs: number
+  /** The bytes that wait in the send buffer of a connection. Over it, it closes with 1013. Default 4 MiB. */
+  maxBufferedBytes: number
 }
 
 /** The timers of the server. A FakeClock of `@dovetail-ts/test-support` fits. */
@@ -147,6 +159,12 @@ class Session<U extends User> {
   user: U | null = null
   rooms = new Set<string>()
   queue = Promise.resolve()
+  /** The frames in the queue. */
+  pending = 0
+  /** The rate limit: the frames that the connection can send now, and the time of the count. */
+  tokens = 0
+  counted = 0
+  helloTimer: unknown
 
   constructor(
     readonly id: string,
@@ -220,6 +238,12 @@ export class DovetailServer<U extends User = User> {
       feedHistory: 1000,
       feedHistoryBytes: 1024 * 1024,
       roomIdleMs: 600_000,
+      maxConnections: 10_000,
+      maxQueue: 1000,
+      maxMessagesPerSecond: 200,
+      helloTimeoutMs: 10_000,
+      pingMs: 30_000,
+      maxBufferedBytes: 4 * 1024 * 1024,
       ...options.limits,
     }
     this.notifications = options.notifications ?? new MemoryNotificationStore()
@@ -239,16 +263,37 @@ export class DovetailServer<U extends User = User> {
 
   /** Serves one connection. The transport must parse each frame with parseMessage. */
   accept(transport: ServerTransport): void {
+    if (this.#sessions.size >= this.limits.maxConnections) {
+      transport.close(1013, 'too many connections')
+      return
+    }
     const session = new Session<U>(`s-${crypto.randomUUID()}`, transport)
     this.#sessions.add(session)
+    session.tokens = this.limits.maxMessagesPerSecond
+    session.counted = this.#clock.now()
+    session.helloTimer = this.#clock.setTimeout(() => {
+      if (session.version === undefined) transport.close(1008, 'no hello')
+    }, this.limits.helloTimeoutMs)
     transport.onMessage(message => {
+      if (session.pending >= this.limits.maxQueue || !this.#take(session)) {
+        session.send({
+          type: 'error',
+          ...refId(message),
+          code: 'rate-limited',
+          message: 'Slow down.',
+        })
+        return
+      }
+      session.pending++
       session.queue = session.queue
         .then(() => this.#handle(session, message))
         .catch(error => this.#fail(session, message, error))
+        .then(() => void session.pending--)
     })
     transport.onClose(() => {
       if (!this.#sessions.delete(session)) return
       session.closed = true
+      this.#clock.clearTimeout(session.helloTimer)
       // After the frames of the session that are still in work, so a join that waits for a
       // hook cannot add the closed session to a room after the leave.
       session.queue = session.queue
@@ -259,6 +304,17 @@ export class DovetailServer<U extends User = User> {
         })
         .catch(error => this.#options.onError?.(error))
     })
+  }
+
+  /** Takes one frame from the rate limit of the session. False when it has none. */
+  #take(session: Session<U>): boolean {
+    const max = this.limits.maxMessagesPerSecond
+    const now = this.#clock.now()
+    session.tokens = Math.min(max, session.tokens + ((now - session.counted) / 1000) * max)
+    session.counted = now
+    if (session.tokens < 1) return false
+    session.tokens--
+    return true
   }
 
   /**
@@ -477,6 +533,7 @@ export class DovetailServer<U extends User = User> {
       session.user = user
     }
     session.version = version
+    this.#clock.clearTimeout(session.helloTimer)
     session.send({
       type: 'welcome',
       version,

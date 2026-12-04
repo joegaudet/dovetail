@@ -111,3 +111,21 @@ host must do the same.
 - The memory stores of Node and Ruby no longer add an entry on a read. The READMEs say that the
   memory stores are for development and tests only. The Ruby `MemoryFeedLog` keeps each room
   that got an op, with its limits, as a development store.
+
+### Slow clients, floods and idle sockets (S6)
+
+The new `limits` of the Node server have safe defaults: `maxConnections` (10000), `maxQueue`
+(1000 frames), `maxMessagesPerSecond` (200, with a burst of the same size), `helloTimeoutMs`
+(10 s), `pingMs` (30 s) and `maxBufferedBytes` (4 MiB).
+
+- The rate limit and the queue limit are in the server core, so each transport gets them. A frame
+  over a limit gets `rate-limited` and the server drops it. The connection stays open.
+- `TextSocket` closes the wire with 1013 when its sink has more than `maxBufferedBytes` waiting.
+  The WebSocket sink reads `bufferedAmount` of the `ws` socket. The SSE sink counts the bytes of
+  each `writeSSE` until the stream takes them, because the writer of Hono is private.
+- The routes ping each `ws` socket and end a socket that gives no pong in one interval. The SSE
+  stream keeps its comment heartbeat.
+- `dovetailRoutes` closes a WebSocket frame over `maxMessageBytes` with 1009, also when the host
+  gives its own `ws` server without `maxPayload`. The README tells the host to set `maxPayload`
+  too, because only `maxPayload` stops `ws` before it reads the frame.
+- The Ruby gems do not get these limits. ActionCable and the Rack server own the sockets there.

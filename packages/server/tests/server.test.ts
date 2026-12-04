@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ClientTransport, ServerMessage } from '@dovetail-ts/protocol'
 import { FakeClock, FakeHub } from '../../test-support/src/index.ts'
-import { MemoryDocPersistence, createDovetailServer } from '../src/index.ts'
+import { MemoryDocPersistence, TextSocket, createDovetailServer } from '../src/index.ts'
 import type { DovetailServer, DovetailServerOptions } from '../src/index.ts'
 
 /** A client of the fake hub that keeps each message in a queue. */
@@ -261,6 +261,84 @@ describe('rooms and the store feed', () => {
     const a = await joined(hub, 'note:1')
     a.send({ type: 'join', id: 'j2', room: 'note:2' })
     expect(await a.next()).toMatchObject({ type: 'error', ref: 'j2', code: 'rate-limited' })
+  })
+})
+
+describe('floods and idle connections (S6)', () => {
+  it('answers rate-limited over maxMessagesPerSecond, and takes more after a second', async () => {
+    let now = 0
+    const { hub } = setup({
+      limits: { maxMessagesPerSecond: 2 },
+      clock: { now: () => now, setTimeout, clearTimeout },
+    })
+    const c = await client(hub)
+    c.send({ type: 'hello', versions: [1], token: 'guest' })
+    await c.next()
+    c.send({ type: 'ping', id: 'p1' })
+    c.send({ type: 'ping', id: 'p2' })
+    expect(await c.next()).toMatchObject({ type: 'pong', ref: 'p1' })
+    expect(await c.next()).toMatchObject({ type: 'error', ref: 'p2', code: 'rate-limited' })
+    now = 1000
+    c.send({ type: 'ping', id: 'p3' })
+    expect(await c.next()).toMatchObject({ type: 'pong', ref: 'p3' })
+  })
+
+  it('answers rate-limited when the queue of a connection is full', async () => {
+    let allow: (ok: boolean) => void = () => {}
+    const { hub } = setup({
+      limits: { maxQueue: 1 },
+      authorize: (_user, room) => room !== 'slow' || new Promise<boolean>(r => (allow = r)),
+    })
+    const a = await joined(hub, 'note:1')
+    a.send({ type: 'join', id: 'j1', room: 'slow' })
+    a.send({ type: 'ping', id: 'p1' })
+    expect(await a.next()).toMatchObject({ type: 'error', ref: 'p1', code: 'rate-limited' })
+    allow(true)
+    expect(await a.next()).toMatchObject({ type: 'ack', ref: 'j1' })
+  })
+
+  it('closes a connection with no hello after helloTimeoutMs', async () => {
+    const clock = new FakeClock()
+    const { hub } = setup({ clock, limits: { helloTimeoutMs: 1000 } })
+    const c = await client(hub)
+    clock.tick(999)
+    expect(c.transport.isOpen).toBe(true)
+    clock.tick(1)
+    expect(c.transport.isOpen).toBe(false)
+    const d = await client(hub)
+    d.send({ type: 'hello', versions: [1], token: 'guest' })
+    await d.next()
+    clock.tick(5000)
+    expect(d.transport.isOpen).toBe(true)
+  })
+
+  it('closes a connection over maxConnections', async () => {
+    const { hub, server } = setup({ limits: { maxConnections: 1 } })
+    await client(hub)
+    const extra = await client(hub)
+    await new Promise(r => setTimeout(r, 0))
+    expect(extra.transport.isOpen).toBe(false)
+    expect(server.connections).toBe(1)
+  })
+})
+
+describe('TextSocket backpressure (S6)', () => {
+  it('closes the wire when the buffer of the sink is over maxBufferedBytes', () => {
+    const closes: number[] = []
+    let buffered = 0
+    const socket = new TextSocket(
+      {
+        send: () => void (buffered += 100),
+        close: code => void closes.push(code),
+        buffered: () => buffered,
+      },
+      { maxBufferedBytes: 150 },
+    )
+    socket.send({ type: 'pong', ref: 'p1' })
+    expect(closes).toEqual([])
+    socket.send({ type: 'pong', ref: 'p2' })
+    expect(closes).toEqual([1013])
+    expect(socket.isOpen).toBe(false)
   })
 })
 
