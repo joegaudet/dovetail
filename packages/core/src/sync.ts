@@ -1,13 +1,18 @@
 // The sync client: the optimistic ledger, the offline queue and the connection together
 // (ADR 0004, ADR 0005). Each tab has one. The leader tab (Web Locks) drains the queue, and
 // tells the other tabs about each answer over a BroadcastChannel.
-import type { JsonApiDocument, JsonApiError, StoreOp } from '@dovetail-ts/protocol'
+import type {
+  JsonApiDocument,
+  JsonApiError,
+  ResourceIdentifier,
+  StoreOp,
+} from '@dovetail-ts/protocol'
 import { backoffDelay } from './backoff'
 import type { BackoffOptions, Timers } from './backoff'
 import { NetworkError, ProtocolError } from './connection'
 import type { Connection } from './connection'
 import type { DeadLetter, QueuedWrite } from './db'
-import { OptimisticLedger, remapOp, tempIdMapping } from './ledger'
+import { OptimisticLedger, keyOf, refsOf, remapOp, tempIdMapping } from './ledger'
 import type { LedgerError, StoreSink } from './ledger'
 import type { WriteQueue } from './queue'
 import { browserChannel, browserLocks } from './tabs'
@@ -29,6 +34,34 @@ export interface SyncClientOptions {
   clock?: Timers
   random?: () => number
   backoff?: BackoffOptions
+  /**
+   * Loads the records of a subscribed room again, for example with an HTTP request. The client
+   * calls it when a join gets `reset: true`: the server could not send each change after the
+   * cursor of the client (ADR 0024). The documents go through the ledger, so the pending local
+   * changes stay on top. With `complete: true`, the documents are all the records of the room,
+   * and the client removes each other record that it got from the feed of the room. A record
+   * that the feed of another subscribed room gave stays. Without this hook, a reset changes
+   * only the cursor.
+   */
+  reload?: (room: string) => Promise<RoomReload | undefined>
+}
+
+/** The answer of the `reload` hook. */
+export interface RoomReload {
+  documents: JsonApiDocument[]
+  /** True when `documents` has each record of the room. */
+  complete?: boolean
+}
+
+/** A subscribed room. */
+interface RoomSubscription {
+  count: number
+  stop: () => void
+  release: () => void
+  /** The records that the feed or a reload of the room gave, by `type:id`. */
+  records: Map<string, ResourceIdentifier>
+  /** The feed ops that come during a reload. They apply after it. */
+  buffer: StoreOp[] | undefined
 }
 
 /** The state that the UI shows. It does not depend on a framework: wrap it to make it reactive. */
@@ -79,8 +112,8 @@ export class SyncClient {
   /** Resolves at `stop()`, so a drain that waits for a join ends. */
   #halt: Promise<void>
   #halted: () => void = () => {}
-  /** The subscribed rooms: the count of subscribers, and the function that stops the feed. */
-  #rooms = new Map<string, { count: number; stop: () => void; release: () => void }>()
+  /** The subscribed rooms: the count of subscribers, the feed, and the records of the room. */
+  #rooms = new Map<string, RoomSubscription>()
 
   constructor(options: SyncClientOptions) {
     this.#options = options
@@ -179,14 +212,30 @@ export class SyncClient {
    * client leaves the room when the last subscriber of the room stops.
    */
   subscribe(room: string): () => void {
-    const entry = this.#rooms.get(room) ?? {
-      count: 0,
-      stop: this.connection.onFeed(room, message => {
-        for (const op of message.ops) this.ledger.receive(op)
-      }),
-      release: () => {},
+    let entry = this.#rooms.get(room)
+    if (!entry) {
+      const created: RoomSubscription = {
+        count: 0,
+        stop: () => {},
+        release: () => {},
+        records: new Map(),
+        buffer: undefined,
+      }
+      const stopFeed = this.connection.onFeed(room, message => {
+        if (created.buffer) created.buffer.push(...message.ops)
+        else for (const op of message.ops) this.#receiveFrom(created, op)
+      })
+      const stopReset = this.connection.onReset(room, () => {
+        void this.#track(this.#reload(room, created))
+      })
+      created.stop = () => {
+        stopFeed()
+        stopReset()
+      }
+      entry = created
     }
-    if (entry.count++ === 0) {
+    const subscription = entry
+    if (subscription.count++ === 0) {
       this.#rooms.set(room, entry)
       entry.release = this.connection.retain(room)
     }
@@ -194,11 +243,57 @@ export class SyncClient {
     return () => {
       if (stopped) return
       stopped = true
-      if (--entry.count > 0) return
-      entry.stop()
+      if (--subscription.count > 0) return
+      subscription.stop()
       this.#rooms.delete(room)
-      entry.release()
+      subscription.release()
     }
+  }
+
+  /** Puts a server op of the room `entry` through the ledger, and records its records. */
+  #receiveFrom(entry: RoomSubscription, op: StoreOp): void {
+    for (const ref of refsOf(op)) {
+      if (op.op === 'delete') entry.records.delete(keyOf(ref))
+      else entry.records.set(keyOf(ref), { type: ref.type, id: ref.id })
+    }
+    this.ledger.receive(op)
+  }
+
+  /** Loads `room` again after a reset join, with the `reload` hook of the host. */
+  async #reload(room: string, entry: RoomSubscription): Promise<void> {
+    const reload = this.#options.reload
+    if (!reload || this.#stopped) return
+    const buffer: StoreOp[] = []
+    entry.buffer = buffer
+    try {
+      const result = await reload(room)
+      if (!result || this.#stopped || this.#rooms.get(room) !== entry) return
+      const loaded = new Set<string>()
+      for (const document of result.documents) {
+        const op: StoreOp = { op: 'upsert', document }
+        for (const ref of refsOf(op)) loaded.add(keyOf(ref))
+        this.#receiveFrom(entry, op)
+      }
+      if (!result.complete) return
+      for (const [key, ref] of [...entry.records]) {
+        if (loaded.has(key) || this.#inOtherRoom(key, entry)) continue
+        this.#receiveFrom(entry, { op: 'delete', ref })
+      }
+    } catch (error) {
+      // The host hook failed: the room keeps the records that it has, and the feed goes on.
+      console.error(error)
+    } finally {
+      // A later reset can start a new reload. Only the newest one applies the buffer.
+      if (entry.buffer === buffer) {
+        entry.buffer = undefined
+        for (const op of buffer) this.#receiveFrom(entry, op)
+      }
+    }
+  }
+
+  /** True when the feed of a subscribed room other than `entry` gave the record `key`. */
+  #inOtherRoom(key: string, entry: RoomSubscription): boolean {
+    return [...this.#rooms.values()].some(other => other !== entry && other.records.has(key))
   }
 
   /** Sends a dead letter again. Its change applies again at once. */

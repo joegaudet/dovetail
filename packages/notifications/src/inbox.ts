@@ -177,9 +177,12 @@ export class NotificationInbox {
         for (const op of message.ops) client.ledger.receive(op)
       }),
     )
+    // A reset join lost the changes after the cursor of the client (ADR 0024): load again.
+    const stopReset = client.connection.onReset(room, () => void this.load())
     void this.load()
     return () => {
       stopFeed()
+      stopReset()
       release()
       this.#stopReadAll?.()
       this.#stopReadAll = undefined

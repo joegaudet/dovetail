@@ -228,6 +228,21 @@ describe('NotificationInbox', () => {
     expect(seen).toEqual([])
   })
 
+  it('loads the first page again when the join of the per-user room gets a reset', async () => {
+    await w.notify('commented', 'n1')
+    const { inbox } = await w.tab()
+    // The cursor of the client is now one that the server cannot replay from.
+    w.rawFeed('user:u1', [])
+    await settle(w.clock)
+    w.network.set('offline')
+    await settle(w.clock)
+    await w.notify('mentioned', 'n2')
+    w.network.set('online')
+    await settle(w.clock, 1000)
+    expect(inbox.items.map(n => n.verb)).toEqual(['mentioned', 'commented'])
+    expect(inbox.unread).toBe(2)
+  })
+
   it('gives a text for each notification, which the host can change', async () => {
     await w.notify('commented', 'n1', 'ana')
     const { inbox } = await w.tab({ describe: n => `${n.actor.id}!` })

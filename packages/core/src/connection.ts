@@ -200,6 +200,10 @@ interface RoomEntry {
   /** The join request in flight, or undefined. */
   joining: Promise<unknown> | undefined
   waiters: { resolve(): void; reject(error: Error): void }[]
+  /** The failed joins of a held room since its last ack, for the backoff of the next join. */
+  failures: number
+  /** Cancels the timer of the next join of a held room, or undefined. */
+  cancelRetry: (() => void) | undefined
 }
 
 type Listener<T extends ServerMessage['type']> = (
@@ -239,6 +243,7 @@ export class Connection implements ConnectionHost {
   #listeners = new Map<string, Set<(message: ServerMessage) => void>>()
   #feeds = new Map<string, Set<(message: FeedMessage) => void>>()
   #joins = new Map<string, Set<() => void>>()
+  #resets = new Map<string, Set<() => void>>()
   #holds = new Map<string, number>()
   #holderListeners = new Set<(room: string) => void>()
   #states = new Set<(state: ConnectionState) => void>()
@@ -329,7 +334,14 @@ export class Connection implements ConnectionHost {
   join(room: string, since?: string): Promise<void> {
     let entry = this.#rooms.get(room)
     if (!entry) {
-      entry = { cursor: since, joined: false, joining: undefined, waiters: [] }
+      entry = {
+        cursor: since,
+        joined: false,
+        joining: undefined,
+        waiters: [],
+        failures: 0,
+        cancelRetry: undefined,
+      }
       this.#rooms.set(room, entry)
     }
     if (entry.joined) return Promise.resolve()
@@ -399,11 +411,25 @@ export class Connection implements ConnectionHost {
     return () => set.delete(listener)
   }
 
+  /**
+   * Calls `listener` after each join ack of `room` with `reset: true`, before the join
+   * listeners. The server could not send each change after the cursor of the client
+   * (ADR 0024), so the client must load the data of the room again. Returns a function that
+   * stops it.
+   */
+  onReset(room: string, listener: () => void): () => void {
+    const set = this.#resets.get(room) ?? new Set()
+    set.add(listener)
+    this.#resets.set(room, set)
+    return () => set.delete(listener)
+  }
+
   /** Leaves `room`. Resolves when the server acks, or at once when the connection is not open. */
   async leave(room: string): Promise<void> {
     const entry = this.#rooms.get(room)
     if (!entry) return
     this.#rooms.delete(room)
+    entry.cancelRetry?.()
     for (const waiter of entry.waiters) waiter.reject(new NetworkError(`left ${room}`))
     if (this.isOpen) await this.#request({ type: 'leave', id: this.#id(), room })
   }
@@ -511,6 +537,8 @@ export class Connection implements ConnectionHost {
     for (const entry of this.#rooms.values()) {
       entry.joined = false
       entry.joining = undefined
+      entry.cancelRetry?.()
+      entry.cancelRetry = undefined
     }
   }
 
@@ -646,8 +674,13 @@ export class Connection implements ConnectionHost {
           for (const waiter of entry.waiters.splice(0)) waiter.reject(error)
           return
         }
-        if (answer.type === 'ack') this.#joinCursor(entry, since, answer.cursor)
+        const reset = answer.type === 'ack' && answer.reset === true
+        if (answer.type === 'ack') this.#joinCursor(entry, since, answer.cursor, reset)
         entry.joined = true
+        entry.failures = 0
+        if (reset)
+          for (const listener of [...(this.#resets.get(room) ?? [])])
+            this.#call(listener, undefined)
         for (const waiter of entry.waiters.splice(0)) waiter.resolve()
         for (const listener of [...(this.#joins.get(room) ?? [])]) this.#call(listener, undefined)
       },
@@ -658,17 +691,40 @@ export class Connection implements ConnectionHost {
         entry.joining = undefined
         const failure = error instanceof Error ? error : new NetworkError(String(error))
         for (const waiter of entry.waiters.splice(0)) waiter.reject(failure)
+        this.#retryJoin(room, entry)
       },
     )
   }
 
   /**
+   * Joins a held room again after the backoff, when its join failed and the connection stays
+   * open. Nothing else would join it before the next reconnect.
+   */
+  #retryJoin(room: string, entry: RoomEntry): void {
+    if (this.holders(room) === 0) return
+    const delay = backoffDelay(entry.failures++, this.#options.backoff, this.#options.random)
+    const timer = this.#clock.setTimeout(() => {
+      entry.cancelRetry = undefined
+      // The drain loop or a reconnect can join the room first.
+      if (this.#rooms.get(room) !== entry || !this.isOpen || entry.joined || entry.joining) return
+      if (this.holders(room) > 0) this.#sendJoin(room, entry)
+    }, delay)
+    entry.cancelRetry = () => this.#clock.clearTimeout(timer)
+  }
+
+  /**
    * Sets the cursor of a room at the join ack. A join with `since` keeps that cursor: the
    * replay comes after the ack, and its feed messages move the cursor. When the socket drops
-   * before the replay, the next join asks for the same ops again.
+   * before the replay, the next join asks for the same ops again. A `reset` ack has no replay,
+   * so its cursor is the cursor of the client after the reload of the room.
    */
-  #joinCursor(entry: RoomEntry, since: string | undefined, cursor: string | undefined): void {
-    if (since === undefined && cursor !== undefined) entry.cursor = cursor
+  #joinCursor(
+    entry: RoomEntry,
+    since: string | undefined,
+    cursor: string | undefined,
+    reset: boolean,
+  ): void {
+    if ((since === undefined || reset) && cursor !== undefined) entry.cursor = cursor
   }
 
   #request(message: Extract<ClientMessage, { id: string }>): Promise<Answer> {

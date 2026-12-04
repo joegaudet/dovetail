@@ -17,7 +17,7 @@ export type { DeadLetter, DovetailDB, DovetailSchema, QueuedWrite, StoredDocUpda
 export { IndexedDBDocStorage } from './doc-storage'
 export { WriteQueue } from './queue'
 export { SyncClient } from './sync'
-export type { SyncClientOptions, SyncState } from './sync'
+export type { RoomReload, SyncClientOptions, SyncState } from './sync'
 export { LOCAL_LOCKS, browserChannel, browserLocks } from './tabs'
 export type { ChannelLike, LockManagerLike } from './tabs'
 export { linkAwareness } from './awareness-link'

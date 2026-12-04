@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Resource, ResourceIdentifier, StoreOp } from '@dovetail-ts/protocol'
 import { Connection, SyncClient, WriteQueue, openDovetailDB } from '../src/index.ts'
-import type { StoreSink, SyncState } from '../src/index.ts'
+import type { StoreSink, SyncClientOptions, SyncState } from '../src/index.ts'
 import { installFakeIndexedDB } from '../../test-support/src/index.ts'
 import { FakeServer, settle } from './helpers.ts'
 import type { FakeServerOptions, JoinAnswer } from './helpers.ts'
@@ -47,7 +47,7 @@ function origin(options: FakeServerOptions = {}) {
   const channels = new FakeChannels()
   const tabs: SyncClient[] = []
   /** Opens a tab: a connection, a store, a queue on the shared IndexedDB, and a sync client. */
-  const tab = async () => {
+  const tab = async (extra: Partial<SyncClientOptions> = {}) => {
     const connection = new Connection({
       transport: () => server.hub.connect(),
       clock: server.clock,
@@ -66,6 +66,7 @@ function origin(options: FakeServerOptions = {}) {
       clock: server.clock,
       random: () => 1,
       backoff: { base: 100, max: 1000 },
+      ...extra,
     })
     tabs.push(client)
     await client.start()
@@ -85,9 +86,9 @@ describe('SyncClient', () => {
     uninstall()
   })
 
-  async function setup(options: FakeServerOptions = {}) {
+  async function setup(options: FakeServerOptions = {}, extra: Partial<SyncClientOptions> = {}) {
     const o = origin(options)
-    const first = await o.tab()
+    const first = await o.tab(extra)
     open = o.tabs
     await settle(o.clock)
     return { ...o, ...first }
@@ -489,6 +490,111 @@ describe('SyncClient', () => {
     server.push({ type: 'feed', room: 'note:1', cursor: 'c1', ops: [edit('1', 'Server')] })
     await settle(clock)
     expect(sink.title('1')).toBe('Server')
+  })
+
+  it('keeps a rate-limited write in the queue, and sends it again after the backoff', async () => {
+    let limited = 2
+    const { server, clock, client } = await setup({
+      onWrite: () => (limited-- > 0 ? { error: 'rate-limited' } : { ack: true }),
+    })
+    await client.write('note:1', edit('1', 'A'))
+    await settle(clock)
+    expect(client.state.queued).toBe(1)
+    expect(client.state.deadLetters).toEqual([])
+    await settle(clock, 1000)
+    await settle(clock, 1000)
+    expect(server.sent('write')).toHaveLength(3)
+    expect(client.state.queued).toBe(0)
+    expect(client.state.deadLetters).toEqual([])
+  })
+
+  /** A server that answers each join with `since` with a reset, and a store with two rooms. */
+  async function resetSetup(reload: SyncClientOptions['reload']) {
+    const o = await setup(
+      {
+        onJoin: (room, since) =>
+          since !== undefined && room === 'note:1'
+            ? { cursor: 'c1764759600000044', reset: true }
+            : { cursor: 'c5' },
+        onWrite: () => 'none',
+      },
+      { reload },
+    )
+    o.client.subscribe('note:1')
+    o.client.subscribe('list:1')
+    await settle(o.clock)
+    o.server.push({
+      type: 'feed',
+      room: 'note:1',
+      cursor: 'c6',
+      ops: [edit('1', 'Old'), edit('2', 'Shared'), edit('3', 'Gone')],
+    })
+    o.server.push({ type: 'feed', room: 'list:1', cursor: 'c6', ops: [edit('2', 'Shared')] })
+    await settle(o.clock)
+    return o
+  }
+
+  it('loads a room again after a reset join, and rebases the pending changes on it', async () => {
+    const rooms: string[] = []
+    const { server, clock, client, sink, connection } = await resetSetup(async room => {
+      rooms.push(room)
+      return {
+        documents: [
+          { data: { type: 'note', id: '1', attributes: { title: 'Server', body: 'b' } } },
+        ],
+        complete: true,
+      }
+    })
+    await client.write('note:1', edit('1', 'Local'))
+    await settle(clock)
+    server.peer.close(1011, 'restart')
+    await settle(clock, 1000)
+    expect(rooms).toEqual(['note:1'])
+    expect(connection.cursor('note:1')).toBe('c1764759600000044')
+    // The pending change stays on top of the loaded record.
+    expect(sink.title('1')).toBe('Local')
+    expect(sink.records.get('note:1')?.attributes?.['body']).toBe('b')
+    // A record that the full set does not have goes, unless another room has it.
+    expect(sink.records.has('note:3')).toBe(false)
+    expect(sink.title('2')).toBe('Shared')
+    // Let the write end, so stop() does not wait for its ack timeout.
+    server.options.onWrite = () => ({ ack: true })
+    await settle(clock, 5000)
+    await settle(clock, 1000)
+    expect(client.state.queued).toBe(0)
+  })
+
+  it('keeps the records that the reload does not have when the set is not complete', async () => {
+    const { server, clock, sink } = await resetSetup(async () => ({
+      documents: [{ data: { type: 'note', id: '1', attributes: { title: 'Server' } } }],
+    }))
+    server.peer.close(1011, 'restart')
+    await settle(clock, 1000)
+    expect(sink.title('1')).toBe('Server')
+    expect(sink.title('3')).toBe('Gone')
+  })
+
+  it('applies the feed that comes during a reload after the reload', async () => {
+    let finish: (title: string) => void = () => {}
+    const { server, clock, sink } = await resetSetup(
+      () =>
+        new Promise(resolve => {
+          finish = title =>
+            resolve({ documents: [{ data: { type: 'note', id: '1', attributes: { title } } }] })
+        }),
+    )
+    server.peer.close(1011, 'restart')
+    await settle(clock, 1000)
+    server.push({
+      type: 'feed',
+      room: 'note:1',
+      cursor: 'c1764759600000045',
+      ops: [edit('1', 'Newer')],
+    })
+    await settle(clock)
+    finish('Older')
+    await settle(clock)
+    expect(sink.title('1')).toBe('Newer')
   })
 
   it('calls the state listeners', async () => {
