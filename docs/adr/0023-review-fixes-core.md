@@ -83,9 +83,14 @@ It keeps `avatarUrl` only for an `https:` URL. `extra` never has the keys `__pro
 `constructor` or `prototype`, and `Object.fromEntries` makes it, so a key cannot set the
 prototype. `PresenceRoom.set` also skips these keys.
 
+Changed after the review fixes: `readPresence` now uses `isHexColor` of `@dovetail-ts/core`. It
+accepts a hex color in four forms: `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`. The components
+of `@dovetail-ts/ember` use the same function, so the client has one color rule. Give `#rrggbb`
+when the app uses the Yjs carets of Tiptap: they accept only that form.
+
 ## Consequences
 
-- A host that gave a 3-digit color, a CSS color name or a relative avatar URL must change it.
-  Remote peers now see gray or no avatar.
+- A host that gave a CSS color name or a relative avatar URL must change it. Remote peers now
+  see gray or no avatar. A 3-digit color is valid again since the change above.
 - A write to a room that nothing holds now sends a `leave` after the send.
 - The servers must send the replay of a join with `since` after the `ack`, as they do now.

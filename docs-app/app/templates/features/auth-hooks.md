@@ -21,6 +21,9 @@ await dovetail.configure({
 
 - The connection calls `getToken()` before each attempt, and sends the token in the `hello`.
   The hook can return a promise.
+- `getToken` is necessary when the server has an `authenticate` hook. The server refuses a
+  missing or blank token with `unauthorized` before it calls `authenticate`, unless the host sets
+  `allowAnonymous` on the server.
 - An `unauthorized` error means that the token expired. The connection closes, and the next
   attempt gets a new token.
 - The notification inbox takes its own `getToken`, and sends `Authorization: Bearer <token>` with

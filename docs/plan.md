@@ -270,9 +270,10 @@ some decisions. Each change has an ADR:
 | 0024 | Server fixes: write right for doc edits, blank tokens, limits, `reset`, the SSE header, Rails order.    |
 | 0025 | Client fixes: only the per-user room adds a notification, small notification writes, safe presence.     |
 
-The color contract: a presence color is a hex color. Give `#rrggbb`. `readPresence` of
-`@dovetail-ts/core` accepts only `#rrggbb` from a peer, and shows gray (`#6b7280`) for another
-value. The components accept `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa` in a style. An avatar URL
+The color contract: a presence color is a hex color. `isHexColor` of `@dovetail-ts/core` is the
+one rule: `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`. `readPresence` and the components use it, and
+show gray (`#6b7280`) for another value. Give `#rrggbb`, because the Yjs carets of Tiptap accept
+only that form. An avatar URL
 of a peer must be an absolute `https:` URL. Presence names are client data: only `user.id` comes
 from the server.
 

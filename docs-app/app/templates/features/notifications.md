@@ -67,10 +67,14 @@ call `inbox.connect(dovetail.sync)` after it.
 | `userId`   | (required)         | The user. The inbox subscribes to `user:<userId>`.             |
 | `fetch`    | the global `fetch` | Sends `GET /notifications` and `POST /notifications/read-all`. |
 | `url`      | `''`               | The base URL of the HTTP routes.                               |
-| `getToken` | none               | The token. The inbox sends `Authorization: Bearer <token>`.    |
+| `getToken` | (see below)        | The token. The inbox sends `Authorization: Bearer <token>`.    |
 | `pageSize` | 20                 | The size of a page.                                            |
 | `now`      | `Date.now`         | The clock of the read and archive times.                       |
 | `describe` | see below          | The text of a notification.                                    |
+
+`getToken` is necessary when the server has an `authenticate` hook. Such a server refuses an HTTP
+request with no Bearer token with 401, unless the host sets `allowAnonymous` on the server. The
+inbox calls `getToken` before each request, so it always sends the newest token.
 
 The default text is `<actor id> <verb> on <target type> <target id>`. Give `describe` to show
 names.
@@ -86,7 +90,7 @@ names.
 | `connect(client)`             | Subscribes and loads the first page. Returns a function that stops it.        |
 | `load()`, `loadMore()`        | Loads the first page again, or the next older page.                           |
 | `retry()`                     | Sends the request that failed last again.                                     |
-| `markRead(id)`, `archive(id)` | Optimistic writes through the sync client. They queue offline.                |
+| `markRead(id)`, `archive(id)` | Optimistic writes through the sync client. They queue offline. See below.     |
 | `markAllRead()`               | `POST /notifications/read-all`. It rolls back when the request fails.         |
 | `onNotification(listener)`    | Calls `listener` for each new notification of the live feed.                  |
 | `describe(item)`              | The text of an item.                                                          |
@@ -98,6 +102,10 @@ names.
   and the HTTP pages can add or delete a notification. A notification resource from another room
   can change only the read, seen and archived times of a notification that the inbox has. The
   inbox ignores its other fields, and it makes no toast.
+- `markRead(id)` and `archive(id)` send a partial notification with only the time that changes:
+  `{ type, id, attributes: { readAt } }` or `{ type, id, attributes: { archivedAt } }`. The server
+  sets a time only when it is null, so a queued mark read cannot undo a newer archive. The ledger
+  merges the time into the local record.
 - Offline, `markAllRead()` queues a mark read for each loaded unread item, and sends the request
   when the connection opens again. The wait for the request is in memory: after a reload, only
   the queued mark reads stay.

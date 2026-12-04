@@ -2,7 +2,7 @@
 // (`inPageServer`), a SyncClient and a NotificationInbox for the user `u1`. With a fake clock,
 // time moves only when a test moves it. Without one, the demo uses the real timers.
 import { Connection, LOCAL_LOCKS, SyncClient, WriteQueue, openDovetailDB } from '@dovetail-ts/core'
-import { NOTIFICATION_TYPE } from '@dovetail-ts/protocol'
+import { NOTIFICATION_TYPE, userRoom } from '@dovetail-ts/protocol'
 import type { NotificationResource } from '@dovetail-ts/protocol'
 import { NotificationInbox } from '@dovetail-ts/notifications'
 import type { InboxOptions } from '@dovetail-ts/notifications'
@@ -27,6 +27,8 @@ export interface DemoOptions {
   inbox?: Partial<InboxOptions>
   /** True: each HTTP request fails with a 500. */
   failHttp?: boolean
+  /** Gets each warning of the in-page server. Default: `console.warn`. */
+  onWarning?: (message: string) => void
 }
 
 /** The names of the demo users. */
@@ -40,6 +42,9 @@ export function demo(options: DemoOptions = {}) {
   const now = () => (clock ? clock.now() : Date.now())
   const page = inPageServer({
     authenticate: token => Promise.resolve(token === 't1' ? { id: 'u1' } : null),
+    // The demo has no shared room: each user may join and write only the own per-user room.
+    authorize: (user, room) => user !== null && room === userRoom(user.id),
+    ...(options.onWarning ? { onWarning: options.onWarning } : {}),
     ...(clock ? { clock } : {}),
   })
   const { server, network } = page

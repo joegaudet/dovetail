@@ -53,8 +53,39 @@ const stop = sync.subscribe('note:1')
 - After a reconnect, the connection joins each room again with the last cursor.
 - When the server cannot send each change after that cursor (its history is shorter, it forgot
   the room, or it restarted), the `ack` of the join has `reset: true` and the current cursor, and
-  no feed comes after it. The changes in the gap are lost to the client. Load the records of the
-  room again with the API of your app, and give them to `sync.ledger.receive`, as at the start.
+  no feed comes after it. The changes in the gap are lost to the client. The `reload` option of
+  the sync client loads the room again (see below).
+
+## Load a room again after a reset
+
+Give the sync client a `reload(room)` hook. The client calls it for a subscribed room after a
+join ack with `reset: true`. The hook gives a `RoomReload`: `{ documents, complete? }`.
+
+```ts
+import type { RoomReload } from '@dovetail-ts/core'
+
+const sync = new SyncClient({
+  connection,
+  sink: storeSink(store),
+  queue: new WriteQueue(await openDovetailDB()),
+  // The API of the app gives a list of JSON:API documents: all the records of the room.
+  reload: async (room): Promise<RoomReload> => {
+    const response = await fetch(`/api/rooms/${encodeURIComponent(room)}/records`)
+    return { documents: await response.json(), complete: true }
+  },
+})
+```
+
+- Each document goes through the ledger, so the pending local writes stay on top.
+- With `complete: true`, `documents` has each record of the room. The client removes each record
+  that the feed of the room gave and that the documents do not have. A record that the feed of
+  another subscribed room gave stays.
+- The feed ops that come during the reload apply after it.
+- When the hook throws, the room keeps the records that it has, and the feed goes on.
+- Without `reload`, a reset changes only the cursor.
+- In Ember, give the hook in the `sync` option of `configure()`: `sync: { reload }`.
+- `connection.onReset(room, listener)` is the lower-level hook. It runs after each join ack of
+  the room with `reset: true`, before the `onJoin` listeners.
 
 ## The store sink
 

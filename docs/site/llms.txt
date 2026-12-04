@@ -22,7 +22,8 @@ Source: https://github.com/joegaudet/dovetail
 ## Rules for writing code with Dovetail
 
 1. Call `configure()` of the `dovetail` service one time, for example in the application
-   route. Give it `transport`, `user`, `getToken` and `sink: storeSink(store)`.
+   route. Give it `transport`, `user`, `getToken` and `sink: storeSink(store)`. `getToken` is
+   necessary when the server has `authenticate`, unless the server sets `allowAnonymous`.
 2. Write through `dovetail.write(room, op)`, not through the store. Then the write is
    optimistic, and it waits in the queue while the client is offline.
 3. For a room with a document, call `dovetail.doc()` before `dovetail.presence()`, or use
@@ -36,9 +37,15 @@ Source: https://github.com/joegaudet/dovetail
    `'write'`. Never trust a write of a client: check it in `handleWrite`, and skip a resend with
    the write `id`. Check doc updates with `validateUpdate`.
 7. Presence names, colors and avatars are client data. Only `user.id` comes from the server.
-   Give each user a `#rrggbb` color and an absolute `https:` avatar URL.
+   Give each user a `#rrggbb` color and an absolute `https:` avatar URL. The client accepts a
+   remote color only when `isHexColor` of `@dovetail-ts/core` accepts it (`#rgb`, `#rgba`,
+   `#rrggbb` or `#rrggbbaa`). The Yjs carets of Tiptap accept only `#rrggbb`.
 8. A notification goes only to the per-user room (`user:<id>`). Send it with `server.notify`.
-9. When the `ack` of a join has `reset: true`, load the records of the room again.
+   The inbox sends a mark read or an archive as a partial notification with only the time that
+   changes (`readAt` or `archivedAt`).
+9. When the `ack` of a join has `reset: true`, the client must load the records of the room
+   again. Give the sync client `reload: room => Promise<{ documents, complete? }>` (in Ember:
+   `configure({ sync: { reload } })`). `connection.onReset(room, fn)` is the lower-level hook.
 10. The memory stores of the servers are for development and tests only. On Rails, give
     `broadcasts_dovetail` an `attributes:` allowlist.
 11. Read the security page of the guide before production:

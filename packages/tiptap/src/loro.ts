@@ -34,6 +34,12 @@ function syncState(state: EditorState) {
 /** The awareness field of the Loro carets: the bytes of a `CursorEphemeralStore` update. */
 const CURSOR_FIELD = 'loroCursor'
 
+/**
+ * A hex color: `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`. It is the rule of `isHexColor` of
+ * `@dovetail-ts/core`. This package does not depend on core, so it has its own copy.
+ */
+const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+
 /** The color of a caret when the color of the peer is not a hex color. */
 const FALLBACK_COLOR = '#6b7280'
 
@@ -45,10 +51,7 @@ const FALLBACK_COLOR = '#6b7280'
 function caret(store: CursorEphemeralStore, peer: PeerID): HTMLElement {
   const user = store.getAll()[peer]?.user
   const color =
-    typeof user?.color === 'string' &&
-    /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(user.color)
-      ? user.color
-      : FALLBACK_COLOR
+    typeof user?.color === 'string' && HEX_COLOR.test(user.color) ? user.color : FALLBACK_COLOR
   const element = document.createElement('span')
   element.classList.add('ProseMirror-loro-cursor')
   element.style.borderColor = color

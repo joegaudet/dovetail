@@ -55,6 +55,13 @@ server ignores a null value, so the server state is correct. To remove the limit
 must let a write to the per-user room leave out `readAt` and `seenAt`. That is a protocol change,
 and this fix does not make it.
 
+Changed after the review fixes: the server agent added this protocol change (ADR 0024, R4). A
+client write to a per-user room can send a partial notification. The inbox now sends a mark read
+as `{ type, id, attributes: { readAt } }`, and an archive as
+`{ type, id, attributes: { archivedAt } }`. Mark all as read offline sends the same shape for
+each item. The ledger merges the time into the local record. Thus the limit above is gone: a
+write does not send old local values of the other times.
+
 ### C3: remote presence values do not reach a style or an image unchecked
 
 The name, the color and the avatar URL of a peer come from that peer. The core agent checks

@@ -69,7 +69,7 @@ input.addEventListener('input', () => presence.typing())
 
 | Option               | Default      | What it does                                                              |
 | -------------------- | ------------ | ------------------------------------------------------------------------- |
-| `user`               | (required)   | `{ id, name, color, avatarUrl? }`. `color` is `#rrggbb`.                  |
+| `user`               | (required)   | `{ id, name, color, avatarUrl? }`. `color` is a hex color.                |
 | `connection`, `room` | none         | A room without a document. The presence room joins it.                    |
 | `awareness`          | none         | The awareness of a document (`docSession.handle.awareness`).              |
 | `clock`              | `globalThis` | The timers.                                                               |
@@ -90,7 +90,7 @@ The Ember service takes `awayAfter`, `typingTimeout`, `pointerThrottle` and `clo
   `cursor` for the editor selection.
 - Remote states are not trusted. `readPresence(state)` checks each one: a state with no valid
   user is not a peer, and a field that is not valid gets its default. A color that is not
-  `#rrggbb` becomes gray (`#6b7280`), and an `avatarUrl` that is not an absolute `https:` URL is
+  a hex color (`isHexColor`) becomes gray (`#6b7280`), and an `avatarUrl` that is not an absolute `https:` URL is
   dropped.
 
 ## How the awareness moves
@@ -112,15 +112,17 @@ hook gives the state. Read [Security](../servers/security.md).
 
 Give each user these values:
 
-- `color`: a `#rrggbb` color, for example `#1d4ed8`. Other peers read a remote color only in
-  this form, and show gray (`#6b7280`) for another value.
+- `color`: a `#rrggbb` color, for example `#1d4ed8`. Other peers read a remote color only when
+  `isHexColor` of `@dovetail-ts/core` accepts it (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`), and
+  show gray (`#6b7280`) for another value. The Yjs carets of Tiptap accept only `#rrggbb`.
 - `avatarUrl`: an absolute `https:` URL. Other peers drop another URL, also a relative one.
 
 The components check the values again before they use them:
 
 - A name shows only as text.
 - A color goes into a style only when it is a hex color (`#rgb`, `#rgba`, `#rrggbb` or
-  `#rrggbbaa`). Another value, for example `url(...)`, shows as gray.
+  `#rrggbbaa`). Another value, for example `url(...)`, shows as gray. `isHexColor(color)` of
+  `@dovetail-ts/core` is this check. Use it to check a color in your own code.
 - An avatar URL goes to the image only when it is an `https:` URL. Give `@allowAvatarUrl` (a
   function of the URL that returns true or false) to the avatar stack to use your own policy. An
   avatar with a refused URL shows the initials.
