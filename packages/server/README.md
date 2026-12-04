@@ -33,19 +33,57 @@ await server.notify('u2', {
 
 `createDovetailServer(options)` gives a `DovetailServer`.
 
-| Option             | Default           |                                                                          |
-| ------------------ | ----------------- | ------------------------------------------------------------------------ |
-| `authenticate`     | none (user null)  | `(token) => user \| null`. Null refuses the `hello`.                     |
-| `authorize`        | allow             | `(user, room, action) => boolean`, for each join and each write.         |
-| `handleWrite`      | ack, feed the op  | `({ user, session, room, op }) => WriteResult`.                          |
-| `docs`             | memory            | A `DocPersistence`: the doc updates of each document, as base64.         |
-| `mergeUpdates`     | none              | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2.    |
-| `notifications`    | memory            | A `NotificationStore`.                                                   |
-| `limits`           | protocol defaults | The limits of `parseMessage`, `maxRooms` (100) and `feedHistory` (1000). |
-| `awarenessTimeout` | 30000 ms          | The time after which an awareness state with no update goes.             |
-| `clock`            | the system clock  | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                 |
-| `onError`          | none              | Gets each exception of a hook. The client gets a safe `internal` error.  |
-| `onSessionEnd`     | none              | Called once when a connection closes, with `{ id, user, rooms }`.        |
+| Option               | Default             |                                                                                                                                                                            |
+| -------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `authenticate`       | none (user null)    | `(token) => user \| null`. Null refuses the `hello`.                                                                                                                       |
+| `allowAnonymous`     | false               | Gives a missing or blank token to `authenticate` as `undefined`. Without it, the server refuses such a token before the hook.                                              |
+| `authorize`          | allow               | `(user, room, action) => boolean`. Only `true` allows. Called for each join, and with `write` for each write, doc update and doc sync step 2.                              |
+| `authorizeAwareness` | set `state.user.id` | `(user, room, state) => state \| false`. Gives the state to relay, or false to refuse it (`forbidden`). Without it, the server sets `state.user.id` to the id of the user. |
+| `onWarning`          | `console.warn`      | Gets each warning, as the one for `authenticate` with no `authorize`.                                                                                                      |
+| `handleWrite`        | ack, feed the op    | `({ user, session, id, room, op }) => WriteResult`. `id` is the write id, so a host can skip a resend.                                                                     |
+| `docs`               | memory              | A `DocPersistence`: the doc updates of each document, as base64.                                                                                                           |
+| `mergeUpdates`       | none                | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2. When it throws, the sync sends each update.                                                          |
+| `validateUpdate`     | none                | `(update, { user, session, room, doc }) => boolean`. False refuses a doc update with `invalid-message`.                                                                    |
+| `notifications`      | memory              | A `NotificationStore`.                                                                                                                                                     |
+| `limits`             | protocol defaults   | The limits of `parseMessage` and of the server. Read [Limits](#limits).                                                                                                    |
+| `awarenessTimeout`   | 30000 ms            | The time after which an awareness state with no update goes.                                                                                                               |
+| `clock`              | the system clock    | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                                                                                                                   |
+| `onError`            | none                | Gets each exception of a hook. The client gets a safe `internal` error.                                                                                                    |
+| `onSessionEnd`       | none                | Called once when a connection closes, with `{ id, user, rooms }`.                                                                                                          |
+
+### Limits
+
+`limits` takes these fields. Each one has a safe default.
+
+| Limit                  | Default | What it limits                                                                                                  |
+| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------------- |
+| `maxMessageBytes`      | 1 MiB   | The size of a frame (`parseMessage`).                                                                           |
+| `maxNameLength`        | 256     | A room, a doc name, an id or a cursor (`parseMessage`).                                                         |
+| `maxOps`               | 1000    | The ops of one feed message (`parseMessage`).                                                                   |
+| `maxDepth`             | 32      | The nesting of JSON (`parseMessage`).                                                                           |
+| `maxRooms`             | 100     | The rooms that one connection can join.                                                                         |
+| `feedHistory`          | 1000    | The feed ops that each room keeps for a join with `since`.                                                      |
+| `feedHistoryBytes`     | 1 MiB   | The size (JSON) of the feed ops that each room keeps.                                                           |
+| `roomIdleMs`           | 600000  | The time after which the server forgets a room with no members, and its feed history.                           |
+| `maxConnections`       | 10000   | The open connections. A new WebSocket closes with 1013; a new SSE stream gets 503.                              |
+| `maxQueue`             | 1000    | The frames of one connection that wait. Over it, a frame gets `rate-limited`.                                   |
+| `maxMessagesPerSecond` | 200     | The frames per second of one connection. Over it, a frame gets `rate-limited`.                                  |
+| `helloTimeoutMs`       | 10000   | The time for the `hello` of a new connection. Then it closes with 1008.                                         |
+| `pingMs`               | 30000   | The time between two WebSocket pings. A socket with no pong in that time ends.                                  |
+| `maxBufferedBytes`     | 4 MiB   | The bytes that wait to go to a client (WebSocket buffer, SSE stream). Over it, the connection closes with 1013. |
+
+`dovetailRoutes` checks the size of each WebSocket frame, also when you mount it with your own
+`ws` server: a frame over `maxMessageBytes` closes the socket with 1009. Give your `ws` server
+`maxPayload: maxMessageBytes` too, so that it does not read a large frame into memory.
+
+When the history of a room does not have each op after the `since` of a join (the cursor is
+older, the room was forgotten, or the server restarted), the `ack` has `reset: true` and no feed
+follows. The client must load the room again. The first cursor of a room comes from the clock,
+so a cursor of an earlier process never matches a new op.
+
+The memory stores (`MemoryDocPersistence`, `MemoryNotificationStore`) are for development and
+tests only. `MemoryDocPersistence({ maxDocBytes })` refuses an update that makes a document larger
+than `maxDocBytes` (default 16 MiB of base64) with a `too-large` error.
 
 A user can join only the own per-user room (`user:<id>`), whatever `authorize` answers.
 
@@ -101,7 +139,7 @@ on Node with `ws`, and gives `{ port, url, close() }`.
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /ws`                      | The WebSocket endpoint.                                                                                                                                                                                                                |
 | `GET /sse`                     | The SSE stream. Its first event is `open` with `{ connection }`.                                                                                                                                                                       |
-| `POST /sse/:connection`        | One client frame. The answer is 202. The body limit is `maxMessageBytes`.                                                                                                                                                              |
+| `POST /sse`                    | One client frame, with the `Dovetail-Connection` header (the id of the `open` event) and the `Authorization` header of the stream. 202, or 404 (unknown id), 403 (other `Authorization`). The body limit is `maxMessageBytes`.         |
 | `GET /notifications`           | A page of the notifications of the user of `Authorization: Bearer <token>`. Query: `filter` (`unread`, `all`, `archived`), `before` (the `meta.next` of the page before), `limit`. The answer has `data` and `meta: { next, unread }`. |
 | `POST /notifications/read-all` | Marks each unread notification as read. The answer is `{ meta: { updated } }`.                                                                                                                                                         |
 

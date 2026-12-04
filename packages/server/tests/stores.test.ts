@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MemoryDocPersistence, MemoryNotificationStore } from '../src/index.ts'
+import { MemoryDocPersistence, MemoryNotificationStore, TooLargeError } from '../src/index.ts'
 import type { NotificationResource } from '@dovetail-ts/protocol'
 
 const make = (id: string, createdAt: string): NotificationResource => ({
@@ -68,5 +68,25 @@ describe('MemoryDocPersistence', () => {
     await docs.append('r', 'title', 'Ag==')
     expect(await docs.load('r', 'body')).toEqual(['AA==', 'AQ=='])
     expect(await docs.load('r', 'none')).toEqual([])
+  })
+})
+
+describe('MemoryDocPersistence', () => {
+  it('keeps the updates in order, and refuses an update over maxDocBytes', () => {
+    const docs = new MemoryDocPersistence({ maxDocBytes: 8 })
+    docs.append('r', 'd', 'AAEC')
+    docs.append('r', 'd', 'AAED')
+    expect(docs.load('r', 'd')).toEqual(['AAEC', 'AAED'])
+    expect(() => docs.append('r', 'd', 'AAEE')).toThrow(TooLargeError)
+    expect(docs.load('r', 'other')).toEqual([])
+  })
+})
+
+describe('MemoryNotificationStore reads', () => {
+  it('does not keep a user that it only read', async () => {
+    const store = new MemoryNotificationStore()
+    await store.list('nobody', {})
+    await store.unreadCount('nobody')
+    expect(store.users).toBe(0)
   })
 })

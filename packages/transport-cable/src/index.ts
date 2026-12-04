@@ -51,6 +51,8 @@ export class CableTransport implements ClientTransport {
   #consumer: CableConsumer | undefined
   #subscription: CableSubscription | undefined
   #open = false
+  /** The number of the last frame that went. The channel runs the frames in this order. */
+  #seq = 0
   #messages = new Set<(message: ServerMessage) => void>()
   #closes = new Set<(info: CloseInfo) => void>()
 
@@ -96,7 +98,9 @@ export class CableTransport implements ClientTransport {
     if (!this.#open || !this.#subscription) {
       throw new Error('CableTransport: the transport is not open')
     }
-    this.#subscription.send({ frame: text })
+    // ActionCable runs the actions of a connection on a worker pool, in any order. The channel
+    // runs the frames in the order of `seq` (R6).
+    this.#subscription.send({ frame: text, seq: ++this.#seq })
   }
 
   close(code = 1000, reason = ''): void {

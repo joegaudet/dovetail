@@ -150,6 +150,12 @@ export interface AckMessage {
   type: 'ack'
   ref: string
   cursor?: string
+  /**
+   * On the ack of a join with `since`: the server cannot send the changes after `since` (its
+   * history is shorter, or it restarted). It sends no feed, and `cursor` is the current cursor.
+   * The client must load the data of the room again. A client that does not know it ignores it.
+   */
+  reset?: boolean
   document?: JsonApiDocument
 }
 

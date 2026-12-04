@@ -38,12 +38,12 @@ end
 Migrate.up
 
 class Note < ActiveRecord::Base
-  broadcasts_dovetail to: ->(note) { "note:#{note.id}" }
+  broadcasts_dovetail to: ->(note) { "note:#{note.id}" }, attributes: %i[title created_at updated_at]
 end
 
 class Comment < ActiveRecord::Base
   belongs_to :note
-  broadcasts_dovetail to: ->(comment) { "note:#{comment.note_id}" }, type: "comment"
+  broadcasts_dovetail to: ->(comment) { "note:#{comment.note_id}" }, type: "comment", attributes: %i[body]
   notifies_dovetail to: :recipient_id, verb: "commented",
                     actor: ->(comment) { { "type" => "user", "id" => comment.author_id } },
                     target: :note

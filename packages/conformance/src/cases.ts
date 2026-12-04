@@ -27,8 +27,8 @@ export interface ConformanceCase {
   steps: Step[]
 }
 
-const hello = (client: ClientName = 'a', token?: string): Step[] => [
-  { client, send: { type: 'hello', versions: [1], ...(token ? { token } : {}) } },
+const hello = (client: ClientName = 'a', token = 'guest'): Step[] => [
+  { client, send: { type: 'hello', versions: [1], token } },
   { client, expect: { type: 'welcome', version: 1 } },
 ]
 
@@ -56,7 +56,11 @@ const comment = (id: string, notify: string) => ({
   document: { data: { type: 'comment', id, attributes: { body: 'Hi', notify } } },
 })
 
-const notification = (id: string, readAt: string | null): NotificationResource => ({
+const notification = (
+  id: string,
+  readAt: string | null,
+  archivedAt: string | null = null,
+): NotificationResource => ({
   type: 'notification',
   id,
   attributes: {
@@ -64,7 +68,7 @@ const notification = (id: string, readAt: string | null): NotificationResource =
     createdAt: '2026-12-03T10:00:00.000Z',
     readAt,
     seenAt: null,
-    archivedAt: null,
+    archivedAt,
   },
   relationships: {
     actor: { data: { type: 'user', id: 'u1' } },
@@ -113,11 +117,55 @@ export function conformanceCases(): ConformanceCase[] {
       ],
     },
     {
+      id: 'auth-no-token',
+      title: 'The server refuses a hello with no token or a blank token, before authenticate',
+      steps: [
+        { send: { type: 'hello', versions: [1] } },
+        { expect: { type: 'error', code: 'unauthorized' } },
+        { client: 'b', send: { type: 'hello', versions: [1], token: ' ' } },
+        { client: 'b', expect: { type: 'error', code: 'unauthorized' } },
+      ],
+    },
+    {
       id: 'invalid-message',
       title: 'The server answers a message that is not valid with an invalid-message error',
       steps: [
         ...hello(),
         { sendRaw: '{"type":"join","id":"r1"}' },
+        { expect: { type: 'error', code: 'invalid-message' } },
+      ],
+    },
+    {
+      id: 'parse-name-utf16',
+      title: 'The server counts the length of a name in UTF-16 units',
+      steps: [
+        ...hello(),
+        { sendRaw: JSON.stringify({ type: 'join', id: 'j1', room: '\u{1F600}'.repeat(200) }) },
+        { expect: { type: 'error', code: 'too-large' } },
+      ],
+    },
+    {
+      id: 'parse-impossible-date',
+      title: 'The server refuses a notification with an impossible date-time',
+      steps: [
+        ...joined('a', 'user:u1', 'u1'),
+        {
+          sendRaw: JSON.stringify({
+            type: 'write',
+            id: 'w1',
+            room: 'user:u1',
+            op: {
+              op: 'upsert',
+              document: {
+                data: {
+                  type: 'notification',
+                  id: 'n1',
+                  attributes: { readAt: '2026-99-99T99:99:99Z' },
+                },
+              },
+            },
+          }),
+        },
         { expect: { type: 'error', code: 'invalid-message' } },
       ],
     },
@@ -151,6 +199,19 @@ export function conformanceCases(): ConformanceCase[] {
         ...joined('a', room('leave-ack')),
         { send: { type: 'leave', id: 'r2', room: room('leave-ack') } },
         { expect: { type: 'ack', ref: 'r2' } },
+      ],
+    },
+    {
+      id: 'leave-not-joined',
+      title: 'The server acks a leave of a room that was never joined or whose join it refused',
+      steps: [
+        ...hello(),
+        { send: { type: 'join', id: 'j1', room: 'conformance:forbidden' } },
+        { expect: { type: 'error', ref: 'j1', code: 'forbidden' } },
+        { send: { type: 'leave', id: 'l1', room: 'conformance:forbidden' } },
+        { expect: { type: 'ack', ref: 'l1' } },
+        { send: { type: 'leave', id: 'l2', room: room('leave-not-joined') } },
+        { expect: { type: 'ack', ref: 'l2' } },
       ],
     },
     {
@@ -208,6 +269,23 @@ export function conformanceCases(): ConformanceCase[] {
       ],
     },
     {
+      id: 'join-reset',
+      title: 'The server answers a join with reset when it cannot replay the feed after since',
+      steps: [
+        ...joined('a', room('join-reset')),
+        { send: { type: 'write', id: 'w1', room: room('join-reset'), op: note('Plan') } },
+        { expect: { type: 'ack', ref: 'w1' } },
+        ...hello('b'),
+        {
+          client: 'b',
+          send: { type: 'join', id: 'j1', room: room('join-reset'), since: 'c99999999999999999' },
+        },
+        { client: 'b', expect: { type: 'ack', ref: 'j1', reset: true } },
+        { client: 'b', send: { type: 'ping', id: 'p1' } },
+        { client: 'b', expect: { type: 'pong', ref: 'p1' } },
+      ],
+    },
+    {
       id: 'write-reject',
       title: 'The server sends the reject of handleWrite, with the status and the errors',
       steps: [
@@ -249,6 +327,22 @@ export function conformanceCases(): ConformanceCase[] {
       ],
     },
     {
+      id: 'write-notification-shared-room',
+      title: 'The server refuses a notification in a write to a room that is not a per-user room',
+      steps: [
+        ...joined('a', room('write-notification-shared-room')),
+        {
+          send: {
+            type: 'write',
+            id: 'w1',
+            room: room('write-notification-shared-room'),
+            op: { op: 'upsert', document: { data: notification('n-fake', null) } },
+          },
+        },
+        { expect: { type: 'reject', ref: 'w1', status: 403 } },
+      ],
+    },
+    {
       id: 'doc-update-relay',
       title: 'The server relays a doc update to the other members of the room',
       steps: [
@@ -267,6 +361,42 @@ export function conformanceCases(): ConformanceCase[] {
             update: 'AAEC',
           },
         },
+      ],
+    },
+    {
+      id: 'doc-update-read-only',
+      title: 'The server refuses a doc update without the write right, and does not store it',
+      steps: [
+        ...joined('a', 'conformance:read-only'),
+        {
+          send: {
+            type: 'doc-update',
+            room: 'conformance:read-only',
+            doc: 'doc-update-read-only',
+            update: 'AAEC',
+          },
+        },
+        { expect: { type: 'error', code: 'forbidden' } },
+        {
+          send: {
+            type: 'doc-sync',
+            room: 'conformance:read-only',
+            doc: 'doc-update-read-only',
+            step: 2,
+            update: 'AAED',
+          },
+        },
+        { expect: { type: 'error', code: 'forbidden' } },
+        {
+          send: {
+            type: 'doc-sync',
+            room: 'conformance:read-only',
+            doc: 'doc-update-read-only',
+            step: 1,
+            stateVector: 'AA==',
+          },
+        },
+        { expect: { type: 'doc-sync', doc: 'doc-update-read-only', step: 2, update: '' } },
       ],
     },
     {
@@ -345,6 +475,25 @@ export function conformanceCases(): ConformanceCase[] {
         {
           client: 'b',
           expect: { type: 'awareness', room: room('awareness-relay'), state: { typing: true } },
+        },
+      ],
+    },
+    {
+      id: 'awareness-user-id',
+      title: 'The server sets state.user.id of an awareness state to the user of the session',
+      steps: [
+        ...joined('a', room('awareness-user-id'), 'u1'),
+        ...joined('b', room('awareness-user-id'), 'u2'),
+        {
+          send: {
+            type: 'awareness',
+            room: room('awareness-user-id'),
+            state: { user: { id: 'u2', name: 'Not me' } },
+          },
+        },
+        {
+          client: 'b',
+          expect: { type: 'awareness', state: { user: { id: 'u1', name: 'Not me' } } },
         },
       ],
     },
@@ -459,6 +608,116 @@ export function conformanceCases(): ConformanceCase[] {
                 type: 'notification',
                 id: 'n-c-read',
                 attributes: { readAt: '2026-12-03T11:00:00.000Z' },
+              },
+            },
+          },
+        },
+      ],
+    },
+    {
+      id: 'notification-write-keeps-times',
+      title: 'A notification write sets a time only when it has no value',
+      steps: [
+        ...joined('b', 'user:u2', 'u2'),
+        ...joined('a', room('notification-write-keeps-times'), 'u1'),
+        {
+          send: {
+            type: 'write',
+            id: 'w1',
+            room: room('notification-write-keeps-times'),
+            op: comment('c-keep', 'u2'),
+          },
+        },
+        { expect: { type: 'ack', ref: 'w1' } },
+        { client: 'b', expect: { type: 'feed', room: 'user:u2' } },
+        {
+          client: 'b',
+          send: {
+            type: 'write',
+            id: 'w2',
+            room: 'user:u2',
+            op: {
+              op: 'upsert',
+              document: { data: notification('n-c-keep', null, '2026-12-03T11:00:00.000Z') },
+            },
+          },
+        },
+        { client: 'b', expect: { type: 'ack', ref: 'w2' } },
+        {
+          client: 'b',
+          send: {
+            type: 'write',
+            id: 'w3',
+            room: 'user:u2',
+            op: {
+              op: 'upsert',
+              document: { data: notification('n-c-keep', '2026-12-03T12:00:00.000Z', null) },
+            },
+          },
+        },
+        {
+          client: 'b',
+          expect: {
+            type: 'ack',
+            ref: 'w3',
+            document: {
+              data: {
+                type: 'notification',
+                id: 'n-c-keep',
+                attributes: {
+                  readAt: '2026-12-03T12:00:00.000Z',
+                  archivedAt: '2026-12-03T11:00:00.000Z',
+                },
+              },
+            },
+          },
+        },
+      ],
+    },
+    {
+      id: 'notification-write-partial',
+      title: 'A notification write to the per-user room can send only the times that change',
+      steps: [
+        ...joined('b', 'user:u2', 'u2'),
+        ...joined('a', room('notification-write-partial'), 'u1'),
+        {
+          send: {
+            type: 'write',
+            id: 'w1',
+            room: room('notification-write-partial'),
+            op: comment('c-partial', 'u2'),
+          },
+        },
+        { expect: { type: 'ack', ref: 'w1' } },
+        { client: 'b', expect: { type: 'feed', room: 'user:u2' } },
+        {
+          client: 'b',
+          send: {
+            type: 'write',
+            id: 'w2',
+            room: 'user:u2',
+            op: {
+              op: 'upsert',
+              document: {
+                data: {
+                  type: 'notification',
+                  id: 'n-c-partial',
+                  attributes: { seenAt: '2026-12-03T11:00:00.000Z' },
+                },
+              },
+            },
+          },
+        },
+        {
+          client: 'b',
+          expect: {
+            type: 'ack',
+            ref: 'w2',
+            document: {
+              data: {
+                type: 'notification',
+                id: 'n-c-partial',
+                attributes: { verb: 'commented', seenAt: '2026-12-03T11:00:00.000Z', readAt: null },
               },
             },
           },

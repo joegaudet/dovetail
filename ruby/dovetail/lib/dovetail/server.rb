@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require "monitor"
 require "securerandom"
 require "time"
 
@@ -9,7 +10,7 @@ module Dovetail
   # so that a broadcast reaches the members in each process.
   class LocalFanout
     def initialize
-      @rooms = Hash.new { |hash, key| hash[key] = {} }
+      @rooms = {}
       @lock = Mutex.new
     end
 
@@ -17,15 +18,24 @@ module Dovetail
     # later, when the session gets the broadcasts of the room. The server sends the ack of the
     # join in the block.
     def join(session, room)
-      @lock.synchronize { @rooms[room][session.id] = session }
+      @lock.synchronize { (@rooms[room] ||= {})[session.id] = session }
       yield
     end
 
-    def leave(session, room) = @lock.synchronize { @rooms[room].delete(session.id) }
+    def leave(session, room)
+      @lock.synchronize do
+        members = @rooms[room] or next
+        members.delete(session.id)
+        @rooms.delete(room) if members.empty?
+      end
+    end
+
+    # The rooms with members.
+    def size = @lock.synchronize { @rooms.size }
 
     # Sends a message to each member of the room, but not to the session `except`.
     def deliver(room, message, except: nil)
-      members = @lock.synchronize { @rooms[room].values }
+      members = @lock.synchronize { @rooms.fetch(room, {}).values }
       members.each { |member| member.send_message(message) unless member.id == except }
     end
   end
@@ -41,7 +51,8 @@ module Dovetail
       @sink = sink
       @id = "s-#{SecureRandom.uuid}"
       @rooms = Set.new
-      @lock = Mutex.new
+      # A Monitor, not a Mutex: a frame can close the session (a bad hello) while it holds it.
+      @lock = Monitor.new
       @open = true
     end
 
@@ -52,12 +63,15 @@ module Dovetail
       @lock.synchronize { @server.handle(self, text) if @open }
     end
 
-    # Tells the session that the wire closed.
+    # Tells the session that the wire closed. It waits for the frame in work, so a join that
+    # waits for a hook cannot add the closed session to a room after the leave.
     def closed
-      return unless @open
+      @lock.synchronize do
+        next unless @open
 
-      @open = false
-      @server.drop(self)
+        @open = false
+        @server.drop(self)
+      end
     end
 
     def send_message(message)
@@ -84,9 +98,9 @@ module Dovetail
   # notifications. The same rules as @dovetail-ts/server (docs/protocol.md, ADR 0012).
   #
   #   server = Dovetail::Server.new(
-  #     authenticate: ->(token) { User.find_by_token(token) },
+  #     authenticate: ->(token) { User.find_by_token(token) }, # never called with a blank token
   #     authorize: ->(user, room, action) { true },
-  #     handle_write: ->(write) { { ok: true } }  # write: { user:, session:, room:, op: }
+  #     handle_write: ->(write) { { ok: true } }  # write: { user:, session:, id:, room:, op: }
   #   )
   #   session = server.connect(sink)
   #   session.receive(frame)
@@ -98,8 +112,15 @@ module Dovetail
     def initialize(authenticate: nil, authorize: nil, handle_write: nil, docs: MemoryDocPersistence.new,
                    merge_updates: nil, notifications: MemoryNotificationStore.new, limits: {},
                    awareness_timeout: 30, clock: -> { Time.now }, fanout: LocalFanout.new,
-                   feed_log: MemoryFeedLog.new, on_error: nil, on_session_end: nil)
+                   feed_log: MemoryFeedLog.new, on_error: nil, on_session_end: nil, allow_anonymous: false,
+                   validate_update: nil, authorize_awareness: nil, on_warning: ->(message) { warn(message) })
+      @validate_update = validate_update
+      @authorize_awareness = authorize_awareness
+      if authenticate && !authorize
+        on_warning.call("dovetail: the server has no authorize hook, so each user can join and write each room.")
+      end
       @authenticate = authenticate
+      @allow_anonymous = allow_anonymous
       @authorize = authorize
       @handle_write = handle_write
       @docs = docs
@@ -112,7 +133,7 @@ module Dovetail
       @feed_log = feed_log
       @on_error = on_error
       @on_session_end = on_session_end
-      @awareness = Hash.new { |hash, key| hash[key] = {} }
+      @awareness = {}
       @lock = Mutex.new
     end
 
@@ -120,15 +141,25 @@ module Dovetail
     def connect(sink) = Session.new(self, sink)
 
     # The user of a token. Nil without the hook, for a token that is not valid, or on an error.
+    # A missing or blank token gives nil before the hook, unless `allow_anonymous`.
     def authenticate(token)
-      @authenticate&.call(token)
+      blank = token.nil? || token.strip.empty?
+      return nil if blank && !@allow_anonymous
+
+      @authenticate&.call(blank ? nil : token)
     rescue StandardError => e
       @on_error&.call(e)
       nil
     end
 
     # Sends a JSON:API document to the store feed of a room. Gives the cursor after it.
-    def publish(room, document) = feed(room, [{ "op" => "upsert", "document" => document }])
+    def publish(room, document)
+      if !Protocol.user_room?(room) && notification?(document)
+        raise ArgumentError, "dovetail: a notification goes only to a per-user room"
+      end
+
+      feed(room, [{ "op" => "upsert", "document" => document }])
+    end
 
     # Sends the delete of one record to the store feed of a room. Gives the cursor after it.
     def remove(room, ref) = feed(room, [{ "op" => "delete", "ref" => ref }])
@@ -170,16 +201,20 @@ module Dovetail
       stale.each { |room, id| clear_awareness(id, room) }
     end
 
+    # The rooms with awareness states. @api private
+    def awareness_rooms = @lock.synchronize { @awareness.size }
+
     # @api private
     def handle(session, text)
-      result = Protocol.parse(text, from: :client, limits: @limits.slice(*Protocol::DEFAULT_LIMITS.keys))
-      unless result.ok?
-        return session.send_message("type" => "error", "code" => result.error[:code],
-                                    "message" => result.error[:message][0, 200])
-      end
-
-      message = result.message
+      message = {}
       begin
+        result = Protocol.parse(text, from: :client, limits: @limits.slice(*Protocol::DEFAULT_LIMITS.keys))
+        unless result.ok?
+          return session.send_message("type" => "error", "code" => result.error[:code],
+                                      "message" => result.error[:message][0, 200])
+        end
+
+        message = result.message
         dispatch(session, message)
       rescue Refusal => e
         session.send_message(error(message, e.code, e.message))
@@ -203,6 +238,13 @@ module Dovetail
     private
 
     def now = @clock.call.utc.iso8601(3)
+
+    # True when the document has a notification resource, in `data` or in `included`.
+    def notification?(document)
+      [document["data"], document["included"]].flatten(1).any? do |resource|
+        resource.is_a?(Hash) && resource["type"] == Protocol::NOTIFICATION_TYPE
+      end
+    end
 
     def user_id(user)
       return nil if user.nil?
@@ -235,11 +277,17 @@ module Dovetail
     def allowed?(user, room, action)
       return false if Protocol.user_room?(room) && (user.nil? || room != Protocol.user_room(user_id(user)))
 
-      @authorize.nil? || @authorize.call(user, room, action) ? true : false
+      @authorize.nil? || @authorize.call(user, room, action) == true
     end
 
     def joined!(session, room)
       raise Refusal.new("not-joined", "Join the room first.") unless session.rooms.include?(room)
+    end
+
+    # A write, a doc update and a step 2 change the room, so each one needs the write right.
+    def writable!(session, room)
+      joined!(session, room)
+      raise Refusal.new("forbidden", "You cannot write to this room.") unless allowed?(session.user, room, "write")
     end
 
     def dispatch(session, message)
@@ -254,18 +302,18 @@ module Dovetail
         session.send_message("type" => "ack", "ref" => message["id"])
       when "write" then write(session, message)
       when "doc-update"
-        joined!(session, message["room"])
         store_update(session, message["room"], message["doc"], message["update"])
       when "doc-sync"
-        joined!(session, message["room"])
         if message["step"] == 2
           store_update(session, message["room"], message["doc"], message["update"])
         else
+          joined!(session, message["room"])
           sync(session, message["room"], message["doc"])
         end
       when "awareness"
         joined!(session, message["room"])
-        awareness(session, message["room"], message["state"])
+        state = message["state"]
+        awareness(session, message["room"], state.nil? ? nil : check_awareness(session, message["room"], state))
       end
     end
 
@@ -306,13 +354,17 @@ module Dovetail
     end
 
     def joined(session, room, message)
-      session.send_message("type" => "ack", "ref" => message["id"], "cursor" => @feed_log.cursor(room))
+      ack = { "type" => "ack", "ref" => message["id"], "cursor" => @feed_log.cursor(room) }
       since = message["since"]
-      return unless since&.match?(/\Ac\d+\z/)
+      entries = @feed_log.since(room, since[1..].to_i) if since&.match?(/\Ac\d+\z/)
+      # The log cannot give each op after `since`: the client must load the room again (R11).
+      ack["reset"] = true if since && entries.nil?
+      session.send_message(ack)
+      return unless entries
 
-      @feed_log.since(room, since[1..].to_i).each_slice(@limits[:max_ops]) do |entries|
-        session.send_message("type" => "feed", "room" => room, "cursor" => "c#{entries.last[0]}",
-                             "ops" => entries.map(&:last))
+      entries.each_slice(@limits[:max_ops]) do |chunk|
+        session.send_message("type" => "feed", "room" => room, "cursor" => "c#{chunk.last[0]}",
+                             "ops" => chunk.map(&:last))
       end
     end
 
@@ -324,11 +376,14 @@ module Dovetail
 
     def write(session, message)
       room = message["room"]
-      joined!(session, room)
-      raise Refusal.new("forbidden", "You cannot write to this room.") unless allowed?(session.user, room, "write")
+      writable!(session, room)
       return notification_write(session, message) if Protocol.user_room?(room)
+      if message["op"]["op"] == "upsert" && notification?(message["op"]["document"])
+        return reject(session, message, 403, "A notification goes only to a per-user room.")
+      end
 
-      result = @handle_write&.call(user: session.user, session: session.id, room: room, op: message["op"]) || { ok: true }
+      result = @handle_write&.call(user: session.user, session: session.id, id: message["id"], room: room,
+                                   op: message["op"]) || { ok: true }
       unless result[:ok]
         return session.send_message("type" => "reject", "ref" => message["id"], "status" => result[:status],
                                     "errors" => result[:errors])
@@ -349,7 +404,13 @@ module Dovetail
         return reject(session, message, 422, "A per-user room takes only notification upserts.")
       end
 
+      # A time goes from nil to a value only once. So a queued write with old values does not
+      # undo a newer change (for example, a mark read with `archivedAt: nil` after an archive).
+      stored = @notifications.get(user_id(session.user), data["id"])
+      return reject(session, message, 404, "Not found") unless stored
+
       changes = (data["attributes"] || {}).slice("readAt", "seenAt", "archivedAt")
+                                           .select { |key, value| value.is_a?(String) && stored["attributes"][key].nil? }
       changed = @notifications.update(user_id(session.user), data["id"], changes)
       return reject(session, message, 404, "Not found") unless changed
 
@@ -364,9 +425,25 @@ module Dovetail
     end
 
     def store_update(session, room, doc, update)
-      @docs.append(room, doc, update)
+      writable!(session, room)
+      if @validate_update && !valid_update?(session, room, doc, update)
+        raise Refusal.new("invalid-message", "The update is not valid.")
+      end
+
+      begin
+        @docs.append(room, doc, update)
+      rescue TooLarge => e
+        raise Refusal.new("too-large", e.message)
+      end
       @fanout.deliver(room, { "type" => "doc-update", "room" => room, "doc" => doc, "update" => update,
                               "origin" => session.id }, except: session.id)
+    end
+
+    def valid_update?(session, room, doc, update)
+      @validate_update.call(update.unpack1("m"), { user: session.user, session: session.id, room: room, doc: doc }) == true
+    rescue StandardError => e
+      @on_error&.call(e)
+      false
     end
 
     def sync(session, room, doc)
@@ -374,23 +451,45 @@ module Dovetail
       if updates.empty?
         updates = [""]
       elsif updates.size > 1 && @merge_updates
-        updates = [[@merge_updates.call(updates.map { |u| u.unpack1("m") })].pack("m0")]
+        begin
+          updates = [[@merge_updates.call(updates.map { |u| u.unpack1("m") })].pack("m0")]
+        rescue StandardError => e
+          # One bad stored update must not make the doc unloadable: send them one by one.
+          @on_error&.call(e)
+        end
       end
       updates.each do |update|
         session.send_message("type" => "doc-sync", "room" => room, "doc" => doc, "step" => 2, "update" => update)
       end
     end
 
+    # The state to relay: the one of `authorize_awareness`, or the state with the user id.
+    def check_awareness(session, room, state)
+      if @authorize_awareness
+        checked = @authorize_awareness.call(session.user, room, state)
+        raise Refusal.new("forbidden", "You cannot send this awareness state.") unless checked.is_a?(Hash)
+
+        return checked
+      end
+      return state unless session.user && state["user"].is_a?(Hash)
+
+      # The name and the other fields are client data. Only the id comes from the server.
+      state.merge("user" => state["user"].merge("id" => user_id(session.user)))
+    end
+
     def awareness(session, room, state)
       return clear_awareness(session.id, room) if state.nil?
 
-      @lock.synchronize { @awareness[room][session.id] = [state, @clock.call] }
+      @lock.synchronize { (@awareness[room] ||= {})[session.id] = [state, @clock.call] }
       @fanout.deliver(room, { "type" => "awareness", "room" => room, "clientId" => session.id, "state" => state },
                       except: session.id)
     end
 
     def clear_awareness(session_id, room)
-      had = @lock.synchronize { @awareness[room].delete(session_id) }
+      had = @lock.synchronize do
+        states = @awareness[room]
+        states&.delete(session_id).tap { @awareness.delete(room) if states&.empty? }
+      end
       return unless had
 
       @fanout.deliver(room, { "type" => "awareness", "room" => room, "clientId" => session_id, "state" => nil },

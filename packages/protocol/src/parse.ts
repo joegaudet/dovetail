@@ -2,7 +2,7 @@
 // every message that arrives, before the message goes anywhere else.
 import { CLIENT_TYPES, ERROR_CODES, SERVER_TYPES } from './messages'
 import type { ClientMessage, Message, ServerMessage } from './messages'
-import { checkNotification, NOTIFICATION_TYPE } from './notifications'
+import { checkNotification, isUserRoom, NOTIFICATION_TYPE } from './notifications'
 
 /** The limits that parseMessage applies. */
 export interface Limits {
@@ -61,6 +61,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> => {
 
 /** The checks of one message, with the limits and the path of each field. */
 class Checker {
+  /** True in a client write to a per-user room: a notification can be partial there. */
+  partialNotifications = false
+
   constructor(readonly limits: Limits) {}
 
   fail(path: string, message: string, code: ParseError['code'] = 'invalid-message'): never {
@@ -156,7 +159,8 @@ class Checker {
     }
     this.optionalJsonObject(resource, 'links', path)
     this.optionalJsonObject(resource, 'meta', path)
-    if (type === NOTIFICATION_TYPE) checkNotification(this, resource, path)
+    if (type === NOTIFICATION_TYPE)
+      checkNotification(this, resource, path, this.partialNotifications)
   }
 
   document(value: unknown, path: string): void {
@@ -216,7 +220,7 @@ const BODIES: Record<string, (c: Checker, m: Record<string, unknown>) => void> =
   },
   write(c, m) {
     c.name(m['id'], 'id')
-    c.name(m['room'], 'room')
+    c.partialNotifications = isUserRoom(c.name(m['room'], 'room'))
     c.storeOp(m['op'], 'op')
   },
   ping(c, m) {
@@ -248,6 +252,8 @@ const BODIES: Record<string, (c: Checker, m: Record<string, unknown>) => void> =
   ack(c, m) {
     c.name(m['ref'], 'ref')
     c.optionalName(m, 'cursor', '')
+    if (m['reset'] !== undefined && typeof m['reset'] !== 'boolean')
+      c.fail('reset', 'must be a boolean')
     if (m['document'] !== undefined) c.document(m['document'], 'document')
   },
   reject(c, m) {

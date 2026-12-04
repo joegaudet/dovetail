@@ -30,19 +30,57 @@ const { url, close } = await listen(server, { port: 3000, path: '/dovetail' })
 `createDovetailServer(options)` gives a `DovetailServer`. Its options are the hooks and the
 stores:
 
-| Option             | Default           | What it does                                                             |
-| ------------------ | ----------------- | ------------------------------------------------------------------------ |
-| `authenticate`     | none (user null)  | `(token) => user \| null`. Null refuses the `hello`.                     |
-| `authorize`        | allow             | `(user, room, action) => boolean`, for each join and each write.         |
-| `handleWrite`      | ack, feed the op  | `({ user, session, room, op }) => WriteResult`.                          |
-| `docs`             | memory            | A `DocPersistence`: the doc updates of each document, as base64.         |
-| `mergeUpdates`     | none              | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2.    |
-| `notifications`    | memory            | A `NotificationStore`.                                                   |
-| `limits`           | protocol defaults | The limits of `parseMessage`, `maxRooms` (100) and `feedHistory` (1000). |
-| `awarenessTimeout` | 30000 ms          | The time after which an awareness state with no update goes.             |
-| `clock`            | the system clock  | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                 |
-| `onError`          | none              | Gets each exception of a hook. The client gets a safe `internal` error.  |
-| `onSessionEnd`     | none              | `(session) => void`, once when a connection closes. Read below.          |
+| Option               | Default             | What it does                                                                                                                                                               |
+| -------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `authenticate`       | none (user null)    | `(token) => user \| null`. Null refuses the `hello`.                                                                                                                       |
+| `allowAnonymous`     | false               | Gives a missing or blank token to `authenticate` as `undefined`. Without it, the server refuses such a token before the hook.                                              |
+| `authorize`          | allow               | `(user, room, action) => boolean`. Only `true` allows. Called for each join, and with `write` for each write, doc update and doc sync step 2.                              |
+| `authorizeAwareness` | set `state.user.id` | `(user, room, state) => state \| false`. Gives the state to relay, or false to refuse it (`forbidden`). Without it, the server sets `state.user.id` to the id of the user. |
+| `onWarning`          | `console.warn`      | Gets each warning, as the one for `authenticate` with no `authorize`.                                                                                                      |
+| `handleWrite`        | ack, feed the op    | `({ user, session, id, room, op }) => WriteResult`. `id` is the write id, so a host can skip a resend.                                                                     |
+| `docs`               | memory              | A `DocPersistence`: the doc updates of each document, as base64.                                                                                                           |
+| `mergeUpdates`       | none                | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2. When it throws, the sync sends each update.                                                          |
+| `validateUpdate`     | none                | `(update, { user, session, room, doc }) => boolean`. False refuses a doc update with `invalid-message`.                                                                    |
+| `notifications`      | memory              | A `NotificationStore`.                                                                                                                                                     |
+| `limits`             | protocol defaults   | The limits of `parseMessage` and of the server. Read [Limits](#limits).                                                                                                    |
+| `awarenessTimeout`   | 30000 ms            | The time after which an awareness state with no update goes.                                                                                                               |
+| `clock`              | the system clock    | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                                                                                                                   |
+| `onError`            | none                | Gets each exception of a hook. The client gets a safe `internal` error.                                                                                                    |
+| `onSessionEnd`       | none                | `(session) => void`, once when a connection closes. Read below.                                                                                                            |
+
+### Limits
+
+`limits` takes these fields. Each one has a safe default.
+
+| Limit                  | Default | What it limits                                                                                                  |
+| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------------- |
+| `maxMessageBytes`      | 1 MiB   | The size of a frame (`parseMessage`).                                                                           |
+| `maxNameLength`        | 256     | A room, a doc name, an id or a cursor (`parseMessage`).                                                         |
+| `maxOps`               | 1000    | The ops of one feed message (`parseMessage`).                                                                   |
+| `maxDepth`             | 32      | The nesting of JSON (`parseMessage`).                                                                           |
+| `maxRooms`             | 100     | The rooms that one connection can join.                                                                         |
+| `feedHistory`          | 1000    | The feed ops that each room keeps for a join with `since`.                                                      |
+| `feedHistoryBytes`     | 1 MiB   | The size (JSON) of the feed ops that each room keeps.                                                           |
+| `roomIdleMs`           | 600000  | The time after which the server forgets a room with no members, and its feed history.                           |
+| `maxConnections`       | 10000   | The open connections. A new WebSocket closes with 1013; a new SSE stream gets 503.                              |
+| `maxQueue`             | 1000    | The frames of one connection that wait. Over it, a frame gets `rate-limited`.                                   |
+| `maxMessagesPerSecond` | 200     | The frames per second of one connection. Over it, a frame gets `rate-limited`.                                  |
+| `helloTimeoutMs`       | 10000   | The time for the `hello` of a new connection. Then it closes with 1008.                                         |
+| `pingMs`               | 30000   | The time between two WebSocket pings. A socket with no pong in that time ends.                                  |
+| `maxBufferedBytes`     | 4 MiB   | The bytes that wait to go to a client (WebSocket buffer, SSE stream). Over it, the connection closes with 1013. |
+
+`dovetailRoutes` checks the size of each WebSocket frame, also when you mount it with your own
+`ws` server: a frame over `maxMessageBytes` closes the socket with 1009. Give your `ws` server
+`maxPayload: maxMessageBytes` too, so that it does not read a large frame into memory.
+
+When the history of a room does not have each op after the `since` of a join (the cursor is
+older, the room was forgotten, or the server restarted), the `ack` has `reset: true` and no feed
+follows. The client must load the room again. The first cursor of a room comes from the clock,
+so a cursor of an earlier process never matches a new op.
+
+The memory stores (`MemoryDocPersistence`, `MemoryNotificationStore`) are for development and
+tests only. `MemoryDocPersistence({ maxDocBytes })` refuses an update that makes a document larger
+than `maxDocBytes` (default 16 MiB of base64) with a `too-large` error.
 
 Each hook can return a promise. The type parameter of `createDovetailServer<User>` is the type of
 your user: `authenticate` gives it, and the other hooks get it.
@@ -73,6 +111,23 @@ const server = createDovetailServer({
   The writer rebases its local changes on it.
 - `{ ok: false, status, errors }`: the server rejects the write with a 4xx status and JSON:API
   errors. The client rolls the change back, and the write goes to the dead letters.
+
+The write context has `user`, `session`, `id`, `room` and `op`. `id` is the id of the write. The
+offline queue sends a write again with the same id after a reconnect, when it did not get the
+`ack`. Keep the ids that you applied, and skip a resend:
+
+```ts
+const applied = new Set<string>() // In a real app: a table with a unique key.
+
+const server = createDovetailServer({
+  async handleWrite({ id, op }) {
+    if (applied.has(id)) return { ok: true } // A resend: the change is in the database.
+    const document = await save(op)
+    applied.add(id)
+    return { ok: true, document }
+  },
+})
+```
 
 ## Push changes from your code
 
@@ -112,19 +167,40 @@ app, give your own stores:
   user.
 
 The server answers a `doc-sync` step 1 with one step 2 for each stored update, in order. With
-`mergeUpdates` (for example `Y.mergeUpdates` for Yjs), it sends one merged update.
+`mergeUpdates` (for example `Y.mergeUpdates` for Yjs), it sends one merged update. When `mergeUpdates` throws (for example on a bad stored update), the
+error goes to `onError` and the server sends the stored updates one by one.
+
+`validateUpdate(update, { user, session, room, doc })` checks each update before the server
+stores and relays it. It gets the bytes. False, or an exception, refuses the update with an
+`invalid-message` error. With Yjs:
+
+```ts
+import * as Y from 'yjs'
+
+const server = createDovetailServer({
+  mergeUpdates: updates => Y.mergeUpdates(updates),
+  validateUpdate: update => {
+    try {
+      Y.applyUpdate(new Y.Doc(), update)
+      return true
+    } catch {
+      return false
+    }
+  },
+})
+```
 
 ## The HTTP routes
 
 `dovetailRoutes(server)` gives a Hono app. Mount it in your own Hono app to add your own routes:
 
-| Route                          | What it does                                                                          |
-| ------------------------------ | ------------------------------------------------------------------------------------- |
-| `GET /ws`                      | The WebSocket endpoint. It needs the `ws` server of `listen` or of your `serve` call. |
-| `GET /sse`                     | The SSE stream. Its first event is `open` with `{ connection }`.                      |
-| `POST /sse/:connection`        | One client frame. The answer is 202. The body limit is `maxMessageBytes`.             |
-| `GET /notifications`           | A page of the notifications of the user of `Authorization: Bearer <token>`.           |
-| `POST /notifications/read-all` | Marks each unread notification as read. The answer is `{ meta: { updated } }`.        |
+| Route                          | What it does                                                                                                                                                                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /ws`                      | The WebSocket endpoint. It needs the `ws` server of `listen` or of your `serve` call.                                                                                                                                          |
+| `GET /sse`                     | The SSE stream. Its first event is `open` with `{ connection }`.                                                                                                                                                               |
+| `POST /sse`                    | One client frame, with the `Dovetail-Connection` header (the id of the `open` event) and the `Authorization` header of the stream. 202, or 404 (unknown id), 403 (other `Authorization`). The body limit is `maxMessageBytes`. |
+| `GET /notifications`           | A page of the notifications of the user of `Authorization: Bearer <token>`.                                                                                                                                                    |
+| `POST /notifications/read-all` | Marks each unread notification as read. The answer is `{ meta: { updated } }`.                                                                                                                                                 |
 
 ```ts
 import { serve } from '@hono/node-server'
@@ -153,7 +229,10 @@ The routes set no CORS headers. Serve the app and the server from one origin, or
 - After a `leave`, a disconnect or an awareness timeout, the other members get `awareness` with
   `state: null`, when that client sent an awareness state.
 - A user can join only the own per-user room. A write of a notification to that room changes only
-  `readAt`, `seenAt` and `archivedAt`.
+  `readAt`, `seenAt` and `archivedAt`, and sets each time only when it has no value.
+- A notification goes only to a per-user room. The server rejects (403) a write to another room
+  that has a `notification` resource, and `publish` throws for it.
+- A `leave` of a room that the client did not join gets an `ack`.
 
 ## In a browser
 

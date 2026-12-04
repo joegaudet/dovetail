@@ -25,6 +25,18 @@ RSpec.describe "the model concerns" do
     expect(wire.next["ops"]).to eq([{ "op" => "delete", "ref" => { "type" => "note", "id" => note.id.to_s } }])
   end
 
+  it "sends only the attributes of the allowlist" do
+    comment = Comment.create!(note: Note.create!(title: "Plan"), body: "Hi", author_id: "u1", recipient_id: "u2")
+    wire = member("note:#{comment.note_id}")
+    comment.update!(body: "Edit")
+    expect(wire.next["ops"].first["document"]["data"]["attributes"]).to eq("body" => "Edit")
+  end
+
+  it "needs an attributes allowlist or a document block, so it never sends each column" do
+    expect { Class.new(Note) { broadcasts_dovetail to: "x" } }.to raise_error(ArgumentError, /attributes/)
+    expect { Class.new(Note) { broadcasts_dovetail to: "x", document: ->(n) { { "data" => nil } } } }.not_to raise_error
+  end
+
   it "sends nothing for a transaction that rolls back" do
     note = Note.create!(title: "Draft")
     wire = member("note:#{note.id}")

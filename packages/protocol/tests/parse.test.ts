@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_LIMITS, encodeMessage, parseMessage } from '../src/index.ts'
 import type { ClientMessage, Message, ParseResult, ServerMessage } from '../src/index.ts'
@@ -27,6 +28,7 @@ const SERVER: ServerMessage[] = [
   { type: 'welcome', version: 1, session: 's1', user: { id: 'u1' } },
   { type: 'ack', ref: 'r1' },
   { type: 'ack', ref: 'r4', cursor: 'c10', document: doc },
+  { type: 'ack', ref: 'j1', cursor: 'c12', reset: true },
   {
     type: 'reject',
     ref: 'r4',
@@ -126,6 +128,46 @@ describe('parseMessage', () => {
     ).toBe('update')
   })
 
+  it('accepts a partial notification only in a client write to a per-user room', () => {
+    const partial = {
+      type: 'notification',
+      id: 'n1',
+      attributes: { readAt: '2026-12-03T10:00:00Z' },
+    }
+    const write = (room: string, data: unknown) => ({
+      type: 'write',
+      id: 'w1',
+      room,
+      op: { op: 'upsert', document: { data } },
+    })
+    expect(parseMessage(write('user:u1', partial), { from: 'client' }).ok).toBe(true)
+    expect(
+      parseMessage(write('user:u1', { type: 'notification', id: 'n1' }), { from: 'client' }).ok,
+    ).toBe(true)
+    expect(failure(parseMessage(write('note:1', partial), { from: 'client' })).path).toBe(
+      'op.document.data.attributes.verb',
+    )
+    const bad = { ...partial, attributes: { readAt: 'yesterday' } }
+    expect(failure(parseMessage(write('user:u1', bad), { from: 'client' })).path).toBe(
+      'op.document.data.attributes.readAt',
+    )
+    const feed = {
+      type: 'feed',
+      room: 'user:u1',
+      cursor: 'c1',
+      ops: [{ op: 'upsert', document: { data: partial } }],
+    }
+    expect(failure(parseMessage(feed, { from: 'server' })).path).toBe(
+      'ops[0].document.data.attributes.verb',
+    )
+  })
+
+  it('refuses an ack with a reset that is not a boolean', () => {
+    expect(
+      failure(parseMessage({ type: 'ack', ref: 'j1', reset: 'yes' }, { from: 'server' })).path,
+    ).toBe('reset')
+  })
+
   it('refuses a JSON:API document with a resource that has no type or id', () => {
     const bad = {
       type: 'write',
@@ -208,5 +250,26 @@ describe('the limits of parseMessage', () => {
     const state: Record<string, unknown> = {}
     state['self'] = state
     expect(failure(parseMessage({ type: 'awareness', room: 'a', state })).code).toBe('too-large')
+  })
+})
+
+/** The parity cases: the Ruby specs (protocol_spec.rb) run the same file. */
+const PARITY = JSON.parse(readFileSync(new URL('./parity.json', import.meta.url), 'utf8')) as {
+  name: string
+  from: 'client' | 'server'
+  limits?: Record<string, number>
+  message: unknown
+  ok?: true
+  code?: string
+  path?: string
+}[]
+
+describe('parity with Dovetail::Protocol.parse', () => {
+  it.each(PARITY.map(c => [c.name, c]))('%s', (_name, c) => {
+    for (const input of [c.message, JSON.stringify(c.message)]) {
+      const result = parseMessage(input, { from: c.from, limits: c.limits })
+      if (c.ok) expect(result.ok).toBe(true)
+      else expect(failure(result)).toMatchObject({ code: c.code, path: c.path })
+    }
   })
 })

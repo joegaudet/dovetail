@@ -25,9 +25,18 @@ The generator writes two files:
 ```ruby
 # config/initializers/dovetail.rb
 Dovetail::Rails.configure do |config|
-  config.authenticate = ->(token) { User.find_by(dovetail_token: token) }
+  # The token is "<user id>.<secret>". The table keeps only the SHA-256 digest of the secret.
+  config.authenticate = lambda do |token|
+    id, secret = token.to_s.split(".", 2)
+    next nil if id.blank? || secret.blank?
+
+    user = User.find_by(id: id)
+    digest = Digest::SHA256.hexdigest(secret)
+    user if user&.dovetail_token_digest &&
+            ActiveSupport::SecurityUtils.secure_compare(user.dovetail_token_digest, digest)
+  end
   config.authorize = ->(user, room, action) { user.can?(action, room) }
-  config.handle_write = ->(write) { { ok: true } } # write: { user:, session:, room:, op: }
+  config.handle_write = ->(write) { { ok: true } } # write: { user:, session:, id:, room:, op: }
   config.notifications = Dovetail::Rails::RecordNotificationStore.new
   config.on_session_end = ->(info) { Rails.logger.info("left #{info[:rooms]}") }
 end
@@ -35,7 +44,11 @@ end
 
 The options are the options of `Dovetail::Server`: `authenticate`, `authorize`, `handle_write`,
 `docs`, `merge_updates`, `notifications`, `limits`, `awareness_timeout`, `fanout`, `feed_log`,
-`on_error` and `on_session_end`. They work as the hooks of the [Node server](node-server.md).
+`on_error`, `on_session_end`, `allow_anonymous` and `validate_update`. They work as the hooks of the [Node server](node-server.md).
+
+Never give a missing or blank token to a database query: `User.find_by(dovetail_token: nil)`
+finds the first user with no token. The server refuses a missing or blank token before it calls
+`authenticate`, unless `config.allow_anonymous = true`. Keep the check in the hook too.
 
 `config.on_session_end` gets a hash with `:id`, `:user` and `:rooms` one time, when the channel
 unsubscribes. An exception of the hook goes to `on_error`.
@@ -60,14 +73,16 @@ destroy:
 
 ```ruby
 class Note < ApplicationRecord
-  broadcasts_dovetail to: ->(note) { "note:#{note.id}" }
+  broadcasts_dovetail to: ->(note) { "note:#{note.id}" }, attributes: %i[title body updated_at]
 end
 ```
 
 - `to` is a room, a list of rooms, a method name or a proc.
 - `type` is the JSON:API type. The default is the model name, as `note`.
-- `document` is a proc that makes the document. The default document has the attributes of
-  `as_json` without the primary key, with camelCase keys.
+- `attributes` is the allowlist of the attributes to send, with camelCase keys in the document.
+- `document` is a proc that makes the document.
+- Give `attributes` or `document`. Each member of the room gets the document, so there is no
+  default of "each column": a secret column must never go to the feed by mistake.
 
 ## notifies_dovetail
 
@@ -107,8 +122,15 @@ inbox `url: '/dovetail'`.
 - A broadcast goes through ActionCable, so each process gets it (`CableFanout`).
 - The feed cursors come from `Rails.cache` (`CacheFeedLog`). The cache must have an atomic
   `increment`.
-- ActionCable runs the actions of a connection on a worker pool, so two frames can run in a
-  different order. Set `config.action_cable.worker_pool_size = 1` when the order matters.
+- When the cache does not have each op after the `since` of a join (an entry expired, the
+  cursor is older than the history, or the cache was cleared), the `ack` has `reset: true` and
+  the client loads the room again.
+- The process runs one sweep of the old awareness states each 5 s, when the server starts.
+- ActionCable logs the data of each action. The channel hides the token of a `hello` frame in
+  that log line (`"token":"[FILTERED]"`).
+- ActionCable runs the actions of a connection on a worker pool, so two frames can arrive in a
+  different order. `@dovetail-ts/transport-cable` numbers each frame (`seq`), and the channel
+  runs the frames of a connection in that order. A frame with no number runs at once.
 - With the Redis adapter, `stream_from` subscribes after the `ack` of a join goes out. A feed in
   that short time does not reach the new member.
 - The awareness states and the default doc store are in the memory of each process. Give
@@ -120,7 +142,14 @@ The `dovetail` gem has the same server for any Rack app:
 
 ```ruby
 server = Dovetail::Server.new(
-  authenticate: ->(token) { User.find_by(token: token) },
+  # The token is "<user id>.<secret>". The table keeps only the SHA-256 digest of the secret.
+  authenticate: lambda do |token|
+    id, secret = token.to_s.split(".", 2)
+    next nil if id.to_s.empty? || secret.to_s.empty?
+
+    user = User.find_by(id: id)
+    user if user&.token_digest && OpenSSL.secure_compare(user.token_digest, Digest::SHA256.hexdigest(secret))
+  end,
   authorize: ->(user, room, action) { true },
   handle_write: ->(write) { { ok: true } }
 )

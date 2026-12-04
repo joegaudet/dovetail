@@ -39,16 +39,24 @@ export interface NotificationResource extends Resource {
 
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
 
-/** The notification checks of parseMessage, for a resource of type `notification`. */
+/**
+ * The notification checks of parseMessage, for a resource of type `notification`. A `partial`
+ * resource (a client write to the per-user room) can leave out each field. It has only the times
+ * that change, and the server takes only `readAt`, `seenAt` and `archivedAt` from it.
+ */
 export function checkNotification(
   c: Checker,
   resource: Record<string, unknown>,
   path: string,
+  partial = false,
 ): void {
+  if (partial && resource['attributes'] === undefined) return
   const attributes = c.object(resource['attributes'], `${path}.attributes`)
-  c.name(attributes['verb'], `${path}.attributes.verb`)
+  if (!partial || attributes['verb'] !== undefined)
+    c.name(attributes['verb'], `${path}.attributes.verb`)
   const dateTime = (key: string, nullable: boolean) => {
     const value = attributes[key]
+    if (partial && value === undefined) return
     if (nullable && (value === null || (key === 'archivedAt' && value === undefined))) return
     const text = c.string(value, `${path}.attributes.${key}`)
     if (!DATE_TIME.test(text) || Number.isNaN(Date.parse(text))) {
@@ -59,6 +67,7 @@ export function checkNotification(
   dateTime('readAt', true)
   dateTime('seenAt', true)
   dateTime('archivedAt', true)
+  if (partial && resource['relationships'] === undefined) return
   const relationships = c.object(resource['relationships'], `${path}.relationships`)
   for (const name of ['actor', 'target']) {
     const relationship = c.object(relationships[name], `${path}.relationships.${name}`)

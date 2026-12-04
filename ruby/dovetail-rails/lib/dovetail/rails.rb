@@ -3,6 +3,7 @@
 require "dovetail"
 require "rails"
 require "action_cable"
+require "concurrent"
 require_relative "rails/configuration"
 require_relative "rails/cache_feed_log"
 require_relative "rails/cable_fanout"
@@ -15,7 +16,7 @@ module Dovetail
   # generator (`rails generate dovetail:install`).
   #
   #   Dovetail::Rails.configure do |config|
-  #     config.authenticate = ->(token) { User.find_by_dovetail_token(token) }
+  #     config.authenticate = ->(token) { User.find_by_dovetail_token(token) } # nil for a blank token
   #     config.authorize = ->(user, room, action) { user.can?(action, room) }
   #   end
   module Rails
@@ -32,8 +33,19 @@ module Dovetail
         yield config
       end
 
-      # The server of this process. It starts on first use, with the configuration.
-      def server = @server ||= Dovetail::Server.new(**config.to_h)
+      # The seconds between two sweeps of the old awareness states.
+      SWEEP_EVERY = 5
+
+      # The server of this process. It starts on first use, with the configuration, and with
+      # one awareness sweep for the process (not one for each subscription).
+      def server
+        @server ||= Dovetail::Server.new(**config.to_h).tap do |made|
+          @sweeper = Concurrent::TimerTask.execute(execution_interval: SWEEP_EVERY) { made.sweep_awareness }
+        end
+      end
+
+      # The timer of the awareness sweep, after the server started.
+      attr_reader :sweeper
 
       # Notifies a user (a record with `id`, or an id) on the per-user room (ADR 0009).
       def notify(user, verb:, actor:, target:, **options)
@@ -46,6 +58,8 @@ module Dovetail
 
       # Forgets the server and the configuration. For tests.
       def reset!
+        @sweeper&.shutdown
+        @sweeper = nil
         @server = nil
         @config = nil
       end

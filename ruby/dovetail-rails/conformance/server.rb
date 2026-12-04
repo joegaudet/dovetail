@@ -23,8 +23,7 @@ class ConformanceApp < Rails::Application
   config.hosts.clear
   config.cache_store = :memory_store
   config.action_cable.disable_request_forgery_protection = true
-  # One worker, so the frames of a connection run in order (Dovetail::Channel).
-  config.action_cable.worker_pool_size = 1
+  # The default worker pool: the channel runs the numbered frames of a connection in order (R6).
 end
 
 ConformanceApp.initialize!
@@ -36,8 +35,10 @@ ConformanceApp.routes.draw do
 end
 
 Dovetail::Rails.configure do |config|
-  config.authenticate = ->(token) { token == "bad" ? nil : { "id" => token || "guest" } }
-  config.authorize = ->(_user, room, _action) { room != "conformance:forbidden" }
+  config.authenticate = ->(token) { token == "bad" ? nil : { "id" => token || "anonymous" } }
+  config.authorize = lambda do |_user, room, action|
+    room != "conformance:forbidden" && !(room == "conformance:read-only" && action == "write")
+  end
   config.handle_write = lambda do |write|
     op = write[:op]
     user_id = write[:user]["id"]

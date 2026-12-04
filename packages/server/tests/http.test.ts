@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { createDovetailServer, listen } from '../src/index.ts'
+import { serve } from '@hono/node-server'
+import { Hono } from 'hono'
+import { WebSocket as NodeSocket, WebSocketServer } from 'ws'
+import { createDovetailServer, dovetailRoutes, listen } from '../src/index.ts'
 import type { DovetailServer } from '../src/index.ts'
 
 let running: { close(): Promise<void> } | undefined
@@ -69,6 +72,51 @@ describe('the WebSocket endpoint', () => {
   })
 })
 
+describe('the WebSocket limits (S6)', () => {
+  it('closes a socket with 1009 when a frame is over maxMessageBytes, also with the ws of the host', async () => {
+    const server = createDovetailServer({ limits: { maxMessageBytes: 64 } })
+    // A host that mounts the routes with its own ws server, with no maxPayload.
+    const wss = new WebSocketServer({ noServer: true })
+    const port = await new Promise<number>(resolve => {
+      const http = serve(
+        {
+          fetch: new Hono().route('/', dovetailRoutes(server)).fetch,
+          port: 0,
+          websocket: { server: wss },
+        },
+        info => resolve(info.port),
+      )
+      running = {
+        close: () =>
+          new Promise(done => {
+            server.close()
+            wss.close()
+            http.close(() => done())
+          }),
+      }
+    })
+    const c = await socket(`ws://localhost:${port}/ws`)
+    const closed = new Promise<number>(resolve =>
+      c.ws.addEventListener('close', e => resolve(e.code)),
+    )
+    c.ws.send('x'.repeat(1000))
+    expect(await closed).toBe(1009)
+  })
+
+  it('pings each socket, and ends a socket that does not answer', async () => {
+    const { url } = await start(createDovetailServer({ limits: { pingMs: 50 } }))
+    const live = new NodeSocket(`${url.replace('http', 'ws')}/ws`)
+    const dead = new NodeSocket(`${url.replace('http', 'ws')}/ws`, { autoPong: false })
+    let pings = 0
+    live.on('ping', () => pings++)
+    const deadClosed = new Promise(resolve => dead.on('close', resolve))
+    await deadClosed
+    expect(pings).toBeGreaterThan(0)
+    expect(live.readyState).toBe(NodeSocket.OPEN)
+    live.close()
+  })
+})
+
 describe('the SSE endpoint', () => {
   it('opens a stream with a connection id, and takes frames by POST', async () => {
     const { url } = await start()
@@ -79,10 +127,13 @@ describe('the SSE endpoint', () => {
     const open = (await events.next()).value
     expect(open?.event).toBe('open')
     const id = JSON.parse(open?.data ?? '{}').connection as string
-    const post = (body: string) => fetch(`${url}/sse/${id}`, { method: 'POST', body })
+    const post = (body: string, connection = id) =>
+      fetch(`${url}/sse`, { method: 'POST', body, headers: { 'dovetail-connection': connection } })
     expect((await post('{"type":"hello","versions":[1]}')).status).toBe(202)
     expect(JSON.parse((await events.next()).value?.data ?? '')).toMatchObject({ type: 'welcome' })
-    expect((await fetch(`${url}/sse/nope`, { method: 'POST', body: '{}' })).status).toBe(404)
+    expect((await post('{}', 'nope')).status).toBe(404)
+    // The id is not in the URL, so it does not go to the access logs (S14).
+    expect((await fetch(`${url}/sse/${id}`, { method: 'POST', body: '{}' })).status).toBe(404)
     abort.abort()
   })
 
@@ -93,8 +144,42 @@ describe('the SSE endpoint', () => {
     const response = await fetch(`${url}/sse`, { signal: abort.signal })
     const events = parseSse(response.body as ReadableStream<Uint8Array>)
     const id = JSON.parse((await events.next()).value?.data ?? '{}').connection as string
-    const big = await fetch(`${url}/sse/${id}`, { method: 'POST', body: 'x'.repeat(1000) })
+    const big = await fetch(`${url}/sse`, {
+      method: 'POST',
+      body: 'x'.repeat(1000),
+      headers: { 'dovetail-connection': id },
+    })
     expect(big.status).toBe(413)
+    abort.abort()
+  })
+
+  it('needs the Authorization header of the stream on each POST (S14)', async () => {
+    const { url } = await start()
+    const abort = new AbortController()
+    const response = await fetch(`${url}/sse`, {
+      signal: abort.signal,
+      headers: { authorization: 'Bearer t1' },
+    })
+    const events = parseSse(response.body as ReadableStream<Uint8Array>)
+    const id = JSON.parse((await events.next()).value?.data ?? '{}').connection as string
+    const post = (headers: Record<string, string>) =>
+      fetch(`${url}/sse`, {
+        method: 'POST',
+        body: '{"type":"ping","id":"p1"}',
+        headers: { 'dovetail-connection': id, ...headers },
+      })
+    expect((await post({})).status).toBe(403)
+    expect((await post({ authorization: 'Bearer t2' })).status).toBe(403)
+    expect((await post({ authorization: 'Bearer t1' })).status).toBe(202)
+    abort.abort()
+  })
+
+  it('answers 503 to a new stream over maxConnections', async () => {
+    const { url } = await start(createDovetailServer({ limits: { maxConnections: 1 } }))
+    const abort = new AbortController()
+    const first = await fetch(`${url}/sse`, { signal: abort.signal })
+    await parseSse(first.body as ReadableStream<Uint8Array>).next()
+    expect((await fetch(`${url}/sse`)).status).toBe(503)
     abort.abort()
   })
 
@@ -154,7 +239,9 @@ describe('the notification endpoints', () => {
   it('answers 400 for a filter that is not known', async () => {
     const server = createDovetailServer({ authenticate: () => ({ id: 'u1' }) })
     const { url } = await start(server)
-    const response = await fetch(`${url}/notifications?filter=nope`)
+    const response = await fetch(`${url}/notifications?filter=nope`, {
+      headers: { authorization: 'Bearer t1' },
+    })
     expect(response.status).toBe(400)
   })
 })

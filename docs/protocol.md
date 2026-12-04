@@ -3,7 +3,8 @@
 This document is the spec of ADR 0001 and of the notification parts of ADR 0009.
 `@dovetail-ts/protocol` implements it. Each server (the Node server and the Rails gem) must pass
 `@dovetail-ts/conformance`. A change to this protocol needs a new protocol version and a new
-conformance case.
+conformance case. An optional field that an old receiver can ignore is not a change of version
+(ADR 0024), but it needs a conformance case too.
 
 ## Frames
 
@@ -37,7 +38,8 @@ closes the connection with the WebSocket code 1007.
 ## Connection and version
 
 1. The client sends `hello` with the protocol versions that it knows, and the token of the host
-   `getToken()` hook (ADR 0007).
+   `getToken()` hook (ADR 0007). A server with an `authenticate` hook refuses a missing or blank
+   token with `unauthorized`, before it calls the hook, unless the host allows anonymous users.
 2. The server picks the highest version in both lists (`negotiateVersion`). It answers `welcome`
    with that version and a session id. With no common version, it sends an `error` with the code
    `unsupported-version` and closes the connection.
@@ -70,13 +72,28 @@ server then sends the changes after that cursor in `feed` messages. `leave` remo
 from the room. A `write`, `doc-update`, `doc-sync` or `awareness` message for a room that the
 client did not join gets an `error` with the code `not-joined`.
 
-The server calls the host `authorize(user, room, action)` hook for each join and each write
-(ADR 0007). A refusal is an `error` with the code `forbidden`.
+The server calls the host `authorize(user, room, action)` hook for each join, with the action
+`join`. It calls the hook with the action `write` for each `write`, each `doc-update` and each
+`doc-sync` step 2, because each one changes the room (ADR 0007, ADR 0024). A refusal is an
+`error` with the code `forbidden`. The server does not store or relay a refused update.
 
 ```json
 { "type": "join", "id": "r1", "room": "note:1", "since": "c41" }
 { "type": "ack", "ref": "r1", "cursor": "c44" }
 ```
+
+When the server cannot send each change after `since` (its history of the room is shorter, it
+forgot the room, or it restarted), the `ack` has `reset: true` and `cursor` is the current
+cursor. No feed comes after it. The client must load the data of the room again, and then use
+the new cursor. A cursor is opaque to the client.
+
+```json
+{ "type": "join", "id": "r2", "room": "note:1", "since": "c3" }
+{ "type": "ack", "ref": "r2", "cursor": "c1764759600000044", "reset": true }
+```
+
+`reset` is an addition to version 1. `parseMessage` accepts an `ack` with more fields, so a
+client that does not know `reset` ignores it, as before.
 
 ## The store feed
 
@@ -137,7 +154,10 @@ of the `DocEngine` (ADR 0002). The server relays them and does not read them.
 
 `awareness` sends the state of one client in a room: the user, the status, the cursor and
 typing. The state is a JSON object, or null to remove it. The server relays it to the other
-members of the room, with `clientId` set to the session of the sender.
+members of the room, with `clientId` set to the session of the sender. A server can change the
+state before the relay, or refuse it with `forbidden`. When the session has a user and
+`state.user` is an object, the server sets `state.user.id` to the id of that user. The other
+fields (a name, a color) are client data.
 
 ```json
 {
@@ -200,6 +220,29 @@ a document.
 The client marks a notification as read with a `write` of an `upsert` that sets `readAt`.
 That write uses the optimistic ledger and the offline queue, as every write does.
 
+In a client `write` to a per-user room, a notification can be partial: `type`, `id`, and only
+the times that change. `parseMessage` checks each field that is there, and does not require the
+others. The server sets a time only when the stored time is null, and it acks with the full
+stored notification. A feed from the server always has the full resource.
+
+```json
+{
+  "type": "write",
+  "id": "w8",
+  "room": "user:u1",
+  "op": {
+    "op": "upsert",
+    "document": {
+      "data": {
+        "type": "notification",
+        "id": "n1",
+        "attributes": { "readAt": "2026-12-03T11:00:00.000Z" }
+      }
+    }
+  }
+}
+```
+
 ## Conformance
 
 `conformanceCases()` of `@dovetail-ts/conformance` lists the cases. Each case is a list of
@@ -223,7 +266,21 @@ ADR 0012 gives these rules for each server. They do not change the messages.
   an empty `update` (`""`). A client skips an empty update. A server can also send one merged
   update.
 - A step 2 from a client is an update: the server stores it and relays it as a `doc-update`.
+- A server can check each update before it stores it. It answers an update that is not valid
+  with an `error` of the code `invalid-message`, and does not store or relay it.
 - A user can join only the own per-user room. A `write` of a notification upsert to that room
-  changes only `readAt`, `seenAt` and `archivedAt`. The `ack` has the stored notification.
+  changes only `readAt`, `seenAt` and `archivedAt`. It sets each of these times only when the
+  stored value is null, so a write never clears a time or changes it again. A queued write with
+  old values thus cannot undo a newer change. The `ack` has the stored notification.
+- A notification goes only to a per-user room. A `write` to another room with a `notification`
+  resource (in `data` or in `included`) gets a `reject` with the status 403.
+- A `leave` of a room that the client did not join, or whose join the server refused, gets an
+  `ack`.
 - A message before `hello` gets an `error` with the code `invalid-message`.
+- A server can limit the frames of a connection. A frame over the limit gets an `error` with the
+  code `rate-limited` (with `ref` when the frame has an `id`), and the server drops it. The client
+  sends a request with that `ref` again later. A `doc-update` or `doc-sync` over the limit closes
+  the connection instead, so the reconnect syncs the doc again.
+- A server can close a connection that sends no `hello` in a short time, that does not read its
+  frames, or that does not answer a WebSocket ping.
 - An `error` message never has the token or the text of a server exception.

@@ -15,7 +15,12 @@ module Dovetail
     DEFAULT_LIMITS = { max_message_bytes: 1024 * 1024, max_name_length: 256, max_ops: 1000, max_depth: 32 }.freeze
 
     BASE64 = %r{\A(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?\z}
-    DATE_TIME = /\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})\z/
+    DATE_TIME = /\A\d{4}-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))\z/
+    # The range of each field of DATE_TIME, as `Date.parse` of JavaScript checks it.
+    DATE_TIME_RANGES = [1..12, 1..31, 0..24, 0..59, 0..59, 0..23, 0..59].freeze
+    # The nesting that JSON.parse allows above `max_depth`: the fields that `json` checks are at
+    # most 7 levels below the root (feed, ops, op, document, included, resource, relationships).
+    WRAPPER_DEPTH = 8
     USER_ROOM_PREFIX = "user:"
 
     # The result of `parse`: a message, or an error with `code`, `path` and `message`.
@@ -50,6 +55,15 @@ module Dovetail
     rescue Failure => e
       where = e.path.empty? ? "the message" : e.path
       Result.new(nil, { code: e.code, path: e.path, message: "#{where} #{e.message}" })
+    rescue StandardError
+      # `parse` never raises: an input that a check did not expect is not a valid message.
+      Result.new(nil, { code: "invalid-message", path: "", message: "the message is not valid" })
+    end
+
+    # True when the text is an ISO 8601 date-time with each field in range.
+    def date_time?(text)
+      match = DATE_TIME.match(text) or return false
+      match.captures.zip(DATE_TIME_RANGES).all? { |value, range| value.nil? || range.cover?(value.to_i) }
     end
 
     def encode(message) = JSON.generate(message)
@@ -71,6 +85,8 @@ module Dovetail
     class Checker
       def initialize(limits)
         @limits = limits
+        # True in a client write to a per-user room: a notification can be partial there.
+        @partial = false
       end
 
       def fail(path, message, code = "invalid-message")
@@ -80,7 +96,8 @@ module Dovetail
       def json_text(text)
         max = @limits[:max_message_bytes]
         fail("", "is larger than #{max} bytes", "too-large") if text.bytesize > max
-        JSON.parse(text, max_nesting: @limits[:max_depth] + 1)
+        fail("", "is not valid UTF-8") unless text.valid_encoding?
+        JSON.parse(text, max_nesting: @limits[:max_depth] + WRAPPER_DEPTH)
       rescue JSON::NestingError
         fail("", "is nested deeper than #{@limits[:max_depth]}", "too-large")
       rescue JSON::ParserError, EncodingError
@@ -100,13 +117,18 @@ module Dovetail
 
       def string(value, path)
         fail(path, "must be a string") unless value.is_a?(String)
+        valid = value.valid_encoding? && (value.ascii_only? || value.encoding == Encoding::UTF_8)
+        fail(path, "must be valid UTF-8") unless valid
         value
       end
 
+      # A name. Its length is in UTF-16 units, as the length of a JavaScript string.
       def name(value, path)
         text = string(value, path)
         fail(path, "must not be empty") if text.empty?
-        fail(path, "is longer than #{@limits[:max_name_length]}", "too-large") if text.length > @limits[:max_name_length]
+        if text.encode(Encoding::UTF_16LE).bytesize / 2 > @limits[:max_name_length]
+          fail(path, "is longer than #{@limits[:max_name_length]}", "too-large")
+        end
         text
       end
 
@@ -131,7 +153,8 @@ module Dovetail
       # Any JSON value, within `max_depth`.
       def json(value, path, depth = 0)
         case value
-        when nil, String, true, false then nil
+        when String then string(value, path)
+        when nil, true, false then nil
         when Integer then nil
         when Float then fail(path, "must be a finite number") unless value.finite?
         when Array, Hash
@@ -182,16 +205,22 @@ module Dovetail
         notification(resource, path) if type == NOTIFICATION_TYPE
       end
 
+      # A partial notification (a client write to the per-user room) can leave out each field.
       def notification(resource, path)
+        return if @partial && !resource.key?("attributes")
+
         attributes = object(resource["attributes"], "#{path}.attributes")
-        name(attributes["verb"], "#{path}.attributes.verb")
+        name(attributes["verb"], "#{path}.attributes.verb") unless @partial && !attributes.key?("verb")
         { "createdAt" => false, "readAt" => true, "seenAt" => true, "archivedAt" => true }.each do |key, nullable|
           value = attributes[key]
+          next if @partial && !attributes.key?(key)
           next if nullable && (value.nil? || (key == "archivedAt" && !attributes.key?(key)))
 
           text = string(value, "#{path}.attributes.#{key}")
-          fail("#{path}.attributes.#{key}", "must be an ISO 8601 date-time") unless DATE_TIME.match?(text)
+          fail("#{path}.attributes.#{key}", "must be an ISO 8601 date-time") unless Protocol.date_time?(text)
         end
+        return if @partial && !resource.key?("relationships")
+
         relationships = object(resource["relationships"], "#{path}.relationships")
         %w[actor target].each do |key|
           relationship = object(relationships[key], "#{path}.relationships.#{key}")
@@ -259,7 +288,7 @@ module Dovetail
 
       def check_write(m)
         name(m["id"], "id")
-        name(m["room"], "room")
+        @partial = Protocol.user_room?(name(m["room"], "room"))
         store_op(m["op"], "op")
       end
 
@@ -297,6 +326,7 @@ module Dovetail
       def check_ack(m)
         name(m["ref"], "ref")
         optional_name(m, "cursor", "")
+        fail("reset", "must be a boolean") if m.key?("reset") && ![true, false].include?(m["reset"])
         document(m["document"], "document") if m.key?("document")
       end
 

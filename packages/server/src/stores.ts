@@ -10,17 +10,34 @@ export interface DocPersistence {
   load(room: string, doc: string): Promise<string[]> | string[]
 }
 
-/** A DocPersistence in memory. The updates go when the process stops. */
+/** A store refuses a change over its size limit. The server answers it with `too-large`. */
+export class TooLargeError extends Error {}
+
+/**
+ * A DocPersistence in memory, for development and tests only. The updates go when the process
+ * stops, and the documents stay until then. `maxDocBytes` (default 16 MiB of base64) limits each
+ * document.
+ */
 export class MemoryDocPersistence implements DocPersistence {
-  #updates = new Map<string, string[]>()
+  readonly maxDocBytes: number
+  #updates = new Map<string, { list: string[]; bytes: number }>()
+
+  constructor(options: { maxDocBytes?: number } = {}) {
+    this.maxDocBytes = options.maxDocBytes ?? 16 * 1024 * 1024
+  }
 
   append(room: string, doc: string, update: string): void {
     const key = JSON.stringify([room, doc])
-    this.#updates.set(key, [...(this.#updates.get(key) ?? []), update])
+    let entry = this.#updates.get(key)
+    if (!entry) this.#updates.set(key, (entry = { list: [], bytes: 0 }))
+    if (entry.bytes + update.length > this.maxDocBytes)
+      throw new TooLargeError(`The document is larger than ${this.maxDocBytes} bytes.`)
+    entry.list.push(update)
+    entry.bytes += update.length
   }
 
   load(room: string, doc: string): string[] {
-    return [...(this.#updates.get(JSON.stringify([room, doc])) ?? [])]
+    return [...(this.#updates.get(JSON.stringify([room, doc]))?.list ?? [])]
   }
 }
 
@@ -68,19 +85,28 @@ const MATCH = {
   archived: (n: NotificationResource) => Boolean(n.attributes.archivedAt),
 }
 
-/** A NotificationStore in memory. The notifications go when the process stops. */
+/**
+ * A NotificationStore in memory, for development and tests only. The notifications go when the
+ * process stops.
+ */
 export class MemoryNotificationStore implements NotificationStore {
   /** The notifications of each user, the oldest first. */
   #users = new Map<string, NotificationResource[]>()
 
+  /** The users that have notifications. */
+  get users(): number {
+    return this.#users.size
+  }
+
+  /** The list of a user. A read does not add the user. */
   #of(userId: string): NotificationResource[] {
-    const list = this.#users.get(userId) ?? []
-    this.#users.set(userId, list)
-    return list
+    return this.#users.get(userId) ?? []
   }
 
   async add(userId: string, notification: NotificationResource): Promise<void> {
-    this.#of(userId).push(copy(notification))
+    const list = this.#of(userId)
+    this.#users.set(userId, list)
+    list.push(copy(notification))
   }
 
   async get(userId: string, id: string): Promise<NotificationResource | null> {

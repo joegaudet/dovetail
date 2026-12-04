@@ -10,13 +10,19 @@ module Dovetail
         # Sends the record as a JSON:API document to the store feed after each commit, and a
         # delete after a destroy (ADR 0004).
         #
-        #   broadcasts_dovetail to: ->(note) { "note:#{note.id}" }
+        #   broadcasts_dovetail to: ->(note) { "note:#{note.id}" }, attributes: %i[title body]
         #
         # `to` is a room, a list of rooms, a method name or a proc. `type` is the JSON:API type
-        # (default: the model name, as `note`). `document` is a proc that makes the document.
-        def broadcasts_dovetail(to:, type: nil, document: nil)
+        # (default: the model name, as `note`). `attributes` is the allowlist of the attributes
+        # to send. `document` is a proc that makes the document. Give one of them: each member of
+        # the room gets the document, so the default is not "each column".
+        def broadcasts_dovetail(to:, type: nil, attributes: nil, document: nil)
+          unless attributes || document
+            raise ArgumentError, "broadcasts_dovetail needs attributes: (an allowlist) or document:"
+          end
+
           after_commit(on: %i[create update]) do
-            doc = document ? document.call(self) : Model.document(self, type)
+            doc = document ? document.call(self) : Model.document(self, type, attributes)
             Model.rooms(self, to).each { |room| Dovetail::Rails.server.publish(room, doc) }
           end
           after_commit(on: :destroy) do
@@ -62,10 +68,9 @@ module Dovetail
           { "type" => type_of(value), "id" => value.id.to_s }
         end
 
-        # The default document: the attributes of `as_json`, with camelCase keys.
-        def document(record, type)
-          attributes = record.as_json.except(record.class.primary_key)
-                             .transform_keys { |key| key.camelize(:lower) }
+        # The document of the allowlist: each attribute as JSON, with a camelCase key.
+        def document(record, type, names)
+          attributes = names.to_h { |name| [name.to_s.camelize(:lower), record.public_send(name).as_json] }
           { "data" => { "type" => type || type_of(record), "id" => record.id.to_s, "attributes" => attributes } }
         end
       end

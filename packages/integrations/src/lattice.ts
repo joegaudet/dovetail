@@ -157,10 +157,24 @@ const ROOM_PREFIX = 'lattice:'
 /**
  * The room of one Lattice client. The server sends some messages (the snapshot, an ack, a
  * reject) to one client only, and Dovetail sends a feed to each member of a room. So each
- * client has its own room. The client id of a Lattice session is a random id.
+ * client has its own room. The client id of a Lattice session is a random id. The doc id and
+ * the client id must not have a `:`, so a room name has one meaning only.
  */
 export function latticeRoom(docId: string, clientId: string): string {
+  if (docId.includes(':') || clientId.includes(':'))
+    throw new Error('latticeRoom: a doc id or a client id must not have a `:`')
   return `${ROOM_PREFIX}${docId}:${clientId}`
+}
+
+/**
+ * The doc id and the client id of a client room, or null for another room. Use it in the host
+ * `authorize` hook: allow a `lattice:` room only when the user can open its doc.
+ */
+export function parseLatticeRoom(room: string): { docId: string; clientId: string } | null {
+  if (!room.startsWith(ROOM_PREFIX)) return null
+  const parts = room.slice(ROOM_PREFIX.length).split(':')
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null
+  return { docId: parts[0], clientId: parts[1] }
 }
 
 const envelope = (message: unknown): JsonApiDocument => ({
@@ -281,9 +295,9 @@ export interface LatticeServerBridge<W extends WriteLike> {
 function belongsTo(message: JsonValue | undefined, room: string): boolean {
   if (typeof message !== 'object' || message === null || Array.isArray(message)) return false
   const { docId, clientId } = message
-  if (typeof docId !== 'string') return false
-  if (clientId === undefined) return room.startsWith(`${ROOM_PREFIX}${docId}:`)
-  return typeof clientId === 'string' && room === latticeRoom(docId, clientId)
+  const parsed = parseLatticeRoom(room)
+  if (!parsed || docId !== parsed.docId) return false
+  return clientId === undefined || clientId === parsed.clientId
 }
 
 /**
