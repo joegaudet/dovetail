@@ -22,7 +22,9 @@ export {
   describeError,
   describeWrite,
   initials,
+  isSafeAvatarUrl,
   people,
+  safeColor,
   relativePointer,
   typingNames,
 } from './people.ts'

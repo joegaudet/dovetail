@@ -49,3 +49,29 @@ local `seenAt`. Until the ack, the ledger shows these old values on top of a new
 server ignores a null value, so the server state is correct. To remove the limit, the protocol
 must let a write to the per-user room leave out `readAt` and `seenAt`. That is a protocol change,
 and this fix does not make it.
+
+### C3: remote presence values do not reach a style or an image unchecked
+
+The name, the color and the avatar URL of a peer come from that peer. The core agent checks
+them in `readPresence`. The components check them again:
+
+- `safeColor(color)` of `@dovetail-ts/ember` lets only a hex color through (`#rgb`, `#rgba`,
+  `#rrggbb` or `#rrggbbaa`). Another value becomes gray (`#6b7280`). `LiveCursors` puts only
+  this value in its `--dovetail-cursor` property, because a custom property takes any value,
+  also `url(...)`. The avatar stack gives only this value to each person.
+- The avatar stack gives an image only a URL that `@allowAvatarUrl` allows. The default,
+  `isSafeAvatarUrl`, allows an `https:` URL or a URL of the same origin as the page. The guide
+  shows `avatarUrl: '/ann.png'`, so the same origin stays allowed. A `javascript:`, a `data:` or
+  an `http:` URL of another origin shows the initials.
+- The Loro binding gives `LoroEphemeralCursorPlugin` its own `createCursor`. The default caret
+  of `loro-prosemirror` writes the remote color into a `style` string with no check. The new
+  caret checks the color with the same rule and sets the DOM properties. The Yjs binding needs no
+  change: `@tiptap/extension-collaboration-caret` checks the color and sets the properties.
+
+### C4: comment authors and presence names are client data
+
+The Tiptap extension sets the `by` of a comment on the client. The CRDT document is data of all
+the peers, so a cheap client check is not possible. The Tiptap README and the guide now say that
+comment authors and presence names are not a verified identity, unless the host checks them on
+the server (the `authorizeAwareness` hook of the server agent, and its own checks of the thread
+data).

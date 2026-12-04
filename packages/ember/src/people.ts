@@ -14,11 +14,43 @@ export interface Person {
   self: boolean
 }
 
+/** The color of a pointer when the color of the peer is not a hex color. */
+export const FALLBACK_COLOR = '#6b7280'
+
+/**
+ * `color` when it is a hex color (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`), or else the
+ * fallback. A remote color goes into a style, so a value such as `url(...)` must not pass.
+ */
+export function safeColor(color: unknown): string {
+  return typeof color === 'string' && /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color)
+    ? color
+    : FALLBACK_COLOR
+}
+
+/**
+ * The default policy of the avatar URLs of the peers: an `https:` URL, or a URL of the same
+ * origin as the page (for example `/ann.png`). No `javascript:`, `data:` or other `http:` URL.
+ */
+export function isSafeAvatarUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url, globalThis.location?.href)
+    return parsed.protocol === 'https:' || parsed.origin === globalThis.location?.origin
+  } catch {
+    return false
+  }
+}
+
 /** The people that the avatar stack shows, and the people of the overflow count. */
 export function people(
   state: PresenceState,
-  options: { max: number; includeSelf: boolean },
+  options: {
+    max: number
+    includeSelf: boolean
+    /** True for an avatar URL that the page can load. The default is `isSafeAvatarUrl`. */
+    allowAvatarUrl?: (url: string) => boolean
+  },
 ): { visible: Person[]; hidden: Person[] } {
+  const allow = options.allowAvatarUrl ?? isSafeAvatarUrl
   const byId = new Map<string, Person>()
   const add = (presence: PresenceState['self'], self: boolean) => {
     const { id, name, color, avatarUrl } = presence.user
@@ -27,7 +59,14 @@ export function people(
       if (presence.status === 'online') known.status = 'online'
       return
     }
-    byId.set(id, { id, name, color, avatarUrl, status: presence.status, self })
+    byId.set(id, {
+      id,
+      name,
+      color: safeColor(color),
+      avatarUrl: avatarUrl !== undefined && allow(avatarUrl) ? avatarUrl : undefined,
+      status: presence.status,
+      self,
+    })
   }
   if (options.includeSelf) add(state.self, true)
   for (const peer of state.peers) {

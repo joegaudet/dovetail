@@ -2,7 +2,7 @@ import Component from '@glimmer/component'
 import { modifier } from 'ember-modifier'
 import type { PresencePeer, PresencePointer } from '@dovetail-ts/core'
 import type { PresenceSource } from '../../live.ts'
-import { relativePointer } from '../../people.ts'
+import { relativePointer, safeColor } from '../../people.ts'
 
 export interface LiveCursorsSignature {
   Args: {
@@ -14,13 +14,13 @@ export interface LiveCursorsSignature {
 }
 
 /**
- * Puts a pointer at its place in the box. The color of a remote user is not trusted:
- * `setProperty` ignores a value that is not a valid color.
+ * Puts a pointer at its place in the box. The color of a remote user is not trusted. A custom
+ * property takes any value, also `url(...)`, so `safeColor` lets only a hex color through.
  */
 const place = modifier((element: HTMLElement, [pointer, color]: [PresencePointer, string]) => {
   element.style.left = `${pointer.x * 100}%`
   element.style.top = `${pointer.y * 100}%`
-  element.style.setProperty('--dovetail-cursor', color)
+  element.style.setProperty('--dovetail-cursor', safeColor(color))
 })
 
 /**

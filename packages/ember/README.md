@@ -87,16 +87,16 @@ and `ready`.
 Import a component from `@dovetail-ts/ember`, or use its classic name
 (`<Dovetail::AvatarStack>`). The editor has its own entry: `@dovetail-ts/ember/editor`.
 
-| Component                     | Arguments                                                       | What it shows                                                     |
-| ----------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `<Dovetail::Presence>`        | `@room`                                                         | Nothing. It yields the `LivePresence` of the room.                |
-| `<Dovetail::AvatarStack>`     | `@presence`, `@max` (5), `@includeSelf` (true)                  | An avatar for each user, the status dot, and an overflow count.   |
-| `<Dovetail::Typing>`          | `@presence`                                                     | `Ana is typing`, `Ana and Ben are typing`, `3 people are typing`. |
-| `<Dovetail::LiveCursors>`     | `@presence`, a block                                            | The pointers of the peers over the block, with names.             |
-| `<Dovetail::ConnectionBadge>` | `@state`, `@queued` (both from the service)                     | `Online`, `Reconnecting`, `Offline · 3 queued`.                   |
-| `<Dovetail::SyncStatus>`      | `@status`, `@queued` (both from the service)                    | `Saved`, `Syncing 3 changes`, `Offline: 3 changes wait`.          |
-| `<Dovetail::DeadLetters>`     | `@deadLetters`, `@onRetry`, `@onDiscard`                        | The refused writes, each with Retry and Discard.                  |
-| `<Dovetail::Editor>`          | `@room` or `@doc` with `@user`, `@engine`, `@binding`, `@label` | A Tiptap editor that co-edits the document, with remote carets.   |
+| Component                     | Arguments                                                         | What it shows                                                     |
+| ----------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `<Dovetail::Presence>`        | `@room`                                                           | Nothing. It yields the `LivePresence` of the room.                |
+| `<Dovetail::AvatarStack>`     | `@presence`, `@max` (5), `@includeSelf` (true), `@allowAvatarUrl` | An avatar for each user, the status dot, and an overflow count.   |
+| `<Dovetail::Typing>`          | `@presence`                                                       | `Ana is typing`, `Ana and Ben are typing`, `3 people are typing`. |
+| `<Dovetail::LiveCursors>`     | `@presence`, a block                                              | The pointers of the peers over the block, with names.             |
+| `<Dovetail::ConnectionBadge>` | `@state`, `@queued` (both from the service)                       | `Online`, `Reconnecting`, `Offline · 3 queued`.                   |
+| `<Dovetail::SyncStatus>`      | `@status`, `@queued` (both from the service)                      | `Saved`, `Syncing 3 changes`, `Offline: 3 changes wait`.          |
+| `<Dovetail::DeadLetters>`     | `@deadLetters`, `@onRetry`, `@onDiscard`                          | The refused writes, each with Retry and Discard.                  |
+| `<Dovetail::Editor>`          | `@room` or `@doc` with `@user`, `@engine`, `@binding`, `@label`   | A Tiptap editor that co-edits the document, with remote carets.   |
 
 ```hbs
 <Dovetail::Presence @room='board:1' as |presence|>
@@ -150,6 +150,16 @@ import { Editor } from '@dovetail-ts/ember/editor'
   peers flaky in the tests (ADR 0020).
 
 ### The colors
+
+The name, the color and the avatar URL of a peer come from that peer, so the components do not
+trust them:
+
+- A name shows only as text.
+- A color goes into a style only when it is a hex color (`#rgb`, `#rgba`, `#rrggbb` or
+  `#rrggbbaa`). Another value, for example `url(...)`, shows as gray. Use hex colors.
+- An avatar URL goes to the image only when it is an `https:` URL or a URL of the same origin.
+  Give `@allowAvatarUrl` (a function of the URL that returns true or false) to the avatar stack
+  to use your own policy. An avatar with a refused URL shows the initials.
 
 The components use the Joinery tokens. Joinery has no green or amber token, so the status dots
 use `--dovetail-online` and `--dovetail-away`. Set them to change the colors.

@@ -15,6 +15,11 @@ export interface AvatarStackSignature {
     max?: number
     /** Shows the local user first. The default is true. */
     includeSelf?: boolean
+    /**
+     * True for an avatar URL of a peer that the page can load. The default allows an `https:`
+     * URL or a URL of the same origin. An avatar with a refused URL shows the initials.
+     */
+    allowAvatarUrl?: (url: string) => boolean
   }
   Element: HTMLDivElement
 }
@@ -35,6 +40,7 @@ export default class AvatarStack extends Component<AvatarStackSignature> {
     return people(this.args.presence.state, {
       max: this.args.max ?? 5,
       includeSelf: this.args.includeSelf ?? true,
+      ...(this.args.allowAvatarUrl ? { allowAvatarUrl: this.args.allowAvatarUrl } : {}),
     })
   }
 
@@ -60,6 +66,7 @@ export default class AvatarStack extends Component<AvatarStackSignature> {
               data-test-dovetail-avatar
               data-name={{person.name}}
               data-status={{person.status}}
+              data-avatar-url={{person.avatarUrl}}
               style={{TRIGGER_STYLE}}
             >
               {{! The name and the status are the text of the button, so the name that a

@@ -76,9 +76,9 @@ async function pane(handle: LoroDocHandle, user: typeof ANN): Promise<Pane> {
  * Two editors on one document. B starts from the snapshot of A after A starts: two empty
  * documents that start the root of the content at the same time make two roots.
  */
-async function twoPanes(): Promise<[Pane, Pane]> {
+async function twoPanes(first: typeof ANN = ANN): Promise<[Pane, Pane]> {
   const engine = loroEngine({ now: () => now })
-  const a = await pane(engine.create(), ANN)
+  const a = await pane(engine.create(), first)
   const handle = engine.load(a.handle.snapshot())
   pipe(a.handle, handle)
   return [a, await pane(handle, BOB)]
@@ -122,6 +122,22 @@ describe('remote carets', () => {
     expect(caret?.style.borderColor).toBe('rgb(255, 0, 0)')
     expect(b.editor.view.dom.querySelector('.loro-selection')?.textContent).toBe('Hello')
     expect(b.handle.awareness.getStates().get('s-a')?.user).toEqual(ANN)
+  })
+
+  it('does not put a color of a peer that is not a hex color in a style', async () => {
+    const hostile = { ...ANN, color: 'red; background-image: url(https://evil.test/x.png)' }
+    const [a, b] = await twoPanes(hostile)
+    a.editor.commands.insertContent('Hello world')
+    a.editor.view.focus()
+    a.editor.commands.setTextSelection({ from: 1, to: 6 })
+    await tick()
+
+    const caret = b.editor.view.dom.querySelector<HTMLElement>('.ProseMirror-loro-cursor')
+    expect(caret?.textContent).toContain('Ann')
+    const styled = [caret, ...(caret?.querySelectorAll<HTMLElement>('*') ?? [])]
+    expect(styled.map(element => element?.getAttribute('style') ?? '').join(' ')).not.toMatch(
+      /url\(|red/,
+    )
   })
 })
 
