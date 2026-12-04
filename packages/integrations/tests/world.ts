@@ -7,12 +7,17 @@ import { createDovetailServer } from '../../server/src/server.ts'
 import type { DovetailServerOptions } from '../../server/src/server.ts'
 import { FakeHub, NetworkSwitch } from '../../test-support/src/index.ts'
 
-/** Waits until `condition` is true. Fails after 2000 macrotasks. */
-export async function until(condition: () => boolean): Promise<void> {
-  for (let i = 0; i < 2000; i++) {
+/**
+ * Waits until `condition` is true. Fails after `ms` of wall time. A count of turns is not enough:
+ * on a slow CI runner, 2000 turns can end before a real timer fires.
+ */
+export async function until(condition: () => boolean, ms = 5000): Promise<void> {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
     if (condition()) return
     await new Promise<void>(resolve => setImmediate(resolve))
   }
+  if (condition()) return
   throw new Error('The condition did not become true.')
 }
 
