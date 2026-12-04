@@ -71,6 +71,8 @@ module Dovetail
     class Checker
       def initialize(limits)
         @limits = limits
+        # True in a client write to a per-user room: a notification can be partial there.
+        @partial = false
       end
 
       def fail(path, message, code = "invalid-message")
@@ -182,16 +184,22 @@ module Dovetail
         notification(resource, path) if type == NOTIFICATION_TYPE
       end
 
+      # A partial notification (a client write to the per-user room) can leave out each field.
       def notification(resource, path)
+        return if @partial && !resource.key?("attributes")
+
         attributes = object(resource["attributes"], "#{path}.attributes")
-        name(attributes["verb"], "#{path}.attributes.verb")
+        name(attributes["verb"], "#{path}.attributes.verb") unless @partial && !attributes.key?("verb")
         { "createdAt" => false, "readAt" => true, "seenAt" => true, "archivedAt" => true }.each do |key, nullable|
           value = attributes[key]
+          next if @partial && !attributes.key?(key)
           next if nullable && (value.nil? || (key == "archivedAt" && !attributes.key?(key)))
 
           text = string(value, "#{path}.attributes.#{key}")
           fail("#{path}.attributes.#{key}", "must be an ISO 8601 date-time") unless DATE_TIME.match?(text)
         end
+        return if @partial && !resource.key?("relationships")
+
         relationships = object(resource["relationships"], "#{path}.relationships")
         %w[actor target].each do |key|
           relationship = object(relationships[key], "#{path}.relationships.#{key}")
@@ -259,7 +267,7 @@ module Dovetail
 
       def check_write(m)
         name(m["id"], "id")
-        name(m["room"], "room")
+        @partial = Protocol.user_room?(name(m["room"], "room"))
         store_op(m["op"], "op")
       end
 

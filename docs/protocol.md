@@ -217,6 +217,29 @@ a document.
 The client marks a notification as read with a `write` of an `upsert` that sets `readAt`.
 That write uses the optimistic ledger and the offline queue, as every write does.
 
+In a client `write` to a per-user room, a notification can be partial: `type`, `id`, and only
+the times that change. `parseMessage` checks each field that is there, and does not require the
+others. The server sets a time only when the stored time is null, and it acks with the full
+stored notification. A feed from the server always has the full resource.
+
+```json
+{
+  "type": "write",
+  "id": "w8",
+  "room": "user:u1",
+  "op": {
+    "op": "upsert",
+    "document": {
+      "data": {
+        "type": "notification",
+        "id": "n1",
+        "attributes": { "readAt": "2026-12-03T11:00:00.000Z" }
+      }
+    }
+  }
+}
+```
+
 ## Conformance
 
 `conformanceCases()` of `@dovetail-ts/conformance` lists the cases. Each case is a list of

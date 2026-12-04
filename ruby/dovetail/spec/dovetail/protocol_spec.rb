@@ -45,6 +45,18 @@ RSpec.describe Dovetail::Protocol do
     expect(failure({ "type" => "doc-sync", "room" => "a", "doc" => "d", "step" => 3 })[:path]).to eq("step")
   end
 
+  it "accepts a partial notification only in a client write to a per-user room" do
+    partial = { "type" => "notification", "id" => "n1", "attributes" => { "readAt" => "2026-12-03T10:00:00Z" } }
+    write = ->(room, data) { { "type" => "write", "id" => "w1", "room" => room, "op" => { "op" => "upsert", "document" => { "data" => data } } } }
+    expect(described_class.parse(write.call("user:u1", partial), from: :client)).to be_ok
+    expect(described_class.parse(write.call("user:u1", { "type" => "notification", "id" => "n1" }), from: :client)).to be_ok
+    expect(failure(write.call("note:1", partial), from: :client)[:path]).to eq("op.document.data.attributes.verb")
+    bad = partial.merge("attributes" => { "readAt" => "yesterday" })
+    expect(failure(write.call("user:u1", bad), from: :client)[:path]).to eq("op.document.data.attributes.readAt")
+    feed = { "type" => "feed", "room" => "user:u1", "cursor" => "c1", "ops" => [{ "op" => "upsert", "document" => { "data" => partial } }] }
+    expect(failure(feed, from: :server)[:path]).to eq("ops[0].document.data.attributes.verb")
+  end
+
   it "accepts an ack with reset, and refuses a reset that is not a boolean" do
     expect(described_class.parse({ "type" => "ack", "ref" => "j1", "cursor" => "c3", "reset" => true }, from: :server)).to be_ok
     expect(failure({ "type" => "ack", "ref" => "j1", "reset" => "yes" }, from: :server)[:path]).to eq("reset")

@@ -127,6 +127,40 @@ describe('parseMessage', () => {
     ).toBe('update')
   })
 
+  it('accepts a partial notification only in a client write to a per-user room', () => {
+    const partial = {
+      type: 'notification',
+      id: 'n1',
+      attributes: { readAt: '2026-12-03T10:00:00Z' },
+    }
+    const write = (room: string, data: unknown) => ({
+      type: 'write',
+      id: 'w1',
+      room,
+      op: { op: 'upsert', document: { data } },
+    })
+    expect(parseMessage(write('user:u1', partial), { from: 'client' }).ok).toBe(true)
+    expect(
+      parseMessage(write('user:u1', { type: 'notification', id: 'n1' }), { from: 'client' }).ok,
+    ).toBe(true)
+    expect(failure(parseMessage(write('note:1', partial), { from: 'client' })).path).toBe(
+      'op.document.data.attributes.verb',
+    )
+    const bad = { ...partial, attributes: { readAt: 'yesterday' } }
+    expect(failure(parseMessage(write('user:u1', bad), { from: 'client' })).path).toBe(
+      'op.document.data.attributes.readAt',
+    )
+    const feed = {
+      type: 'feed',
+      room: 'user:u1',
+      cursor: 'c1',
+      ops: [{ op: 'upsert', document: { data: partial } }],
+    }
+    expect(failure(parseMessage(feed, { from: 'server' })).path).toBe(
+      'ops[0].document.data.attributes.verb',
+    )
+  })
+
   it('refuses an ack with a reset that is not a boolean', () => {
     expect(
       failure(parseMessage({ type: 'ack', ref: 'j1', reset: 'yes' }, { from: 'server' })).path,

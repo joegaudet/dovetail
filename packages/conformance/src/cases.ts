@@ -621,5 +621,55 @@ export function conformanceCases(): ConformanceCase[] {
         },
       ],
     },
+    {
+      id: 'notification-write-partial',
+      title: 'A notification write to the per-user room can send only the times that change',
+      steps: [
+        ...joined('b', 'user:u2', 'u2'),
+        ...joined('a', room('notification-write-partial'), 'u1'),
+        {
+          send: {
+            type: 'write',
+            id: 'w1',
+            room: room('notification-write-partial'),
+            op: comment('c-partial', 'u2'),
+          },
+        },
+        { expect: { type: 'ack', ref: 'w1' } },
+        { client: 'b', expect: { type: 'feed', room: 'user:u2' } },
+        {
+          client: 'b',
+          send: {
+            type: 'write',
+            id: 'w2',
+            room: 'user:u2',
+            op: {
+              op: 'upsert',
+              document: {
+                data: {
+                  type: 'notification',
+                  id: 'n-c-partial',
+                  attributes: { seenAt: '2026-12-03T11:00:00.000Z' },
+                },
+              },
+            },
+          },
+        },
+        {
+          client: 'b',
+          expect: {
+            type: 'ack',
+            ref: 'w2',
+            document: {
+              data: {
+                type: 'notification',
+                id: 'n-c-partial',
+                attributes: { verb: 'commented', seenAt: '2026-12-03T11:00:00.000Z', readAt: null },
+              },
+            },
+          },
+        },
+      ],
+    },
   ]
 }

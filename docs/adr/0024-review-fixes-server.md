@@ -40,8 +40,14 @@ A write of a notification upsert to the per-user room sets `readAt`, `seenAt` or
 only when the stored value is null. A write never clears a time and never changes a time that
 has a value. So a queued mark read with `archivedAt: null` cannot undo a newer archive, and an
 old queued mark read cannot move `readAt`. The client has no "mark as unread" or "unarchive"
-action, so this rule loses nothing. The client does not need to change: it can send the whole
-record, as it does now.
+action, so this rule loses nothing.
+
+A client `write` to a per-user room can also send a partial notification: `type`, `id` and only
+the times that change (`readAt`, `seenAt`, `archivedAt`). `parseMessage` and
+`Dovetail::Protocol.parse` check each field that is there and require no other field, only in a
+client write to a per-user room. A feed still needs the full resource. So the inbox does not
+have to send old local values. This is backward compatible: a full resource is still valid. The
+conformance case `notification-write-partial` checks it.
 
 ### A notification goes only to a per-user room (S3)
 
