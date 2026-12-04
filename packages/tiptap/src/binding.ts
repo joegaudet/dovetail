@@ -7,7 +7,10 @@ import type { DocHandle, JsonValue } from '@dovetail-ts/crdt'
 export interface DovetailUser {
   id: string
   name: string
-  /** A `#rrggbb` color. The carets show no color for other formats. */
+  /**
+   * A `#rrggbb` color. The Loro carets also take `#rgb`, `#rgba` and `#rrggbbaa`, and show gray
+   * for another value. The Yjs carets take only `#rrggbb`, and show no color for another value.
+   */
   color: string
 }
 

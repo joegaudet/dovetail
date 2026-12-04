@@ -124,6 +124,21 @@ describe('remote carets', () => {
     expect(b.handle.awareness.getStates().get('s-a')?.user).toEqual(ANN)
   })
 
+  it.each([
+    ['#f00', 'rgb(255, 0, 0)'],
+    ['#f008', 'rgba(255, 0, 0, 0.533)'],
+    ['#ff000080', 'rgba(255, 0, 0, 0.5)'],
+  ])('accepts the hex color %s of a peer, as isHexColor of core', async (color, css) => {
+    const [a, b] = await twoPanes({ ...ANN, color })
+    a.editor.commands.insertContent('Hello world')
+    a.editor.view.focus()
+    a.editor.commands.setTextSelection({ from: 1, to: 6 })
+    await tick()
+
+    const caret = b.editor.view.dom.querySelector<HTMLElement>('.ProseMirror-loro-cursor')
+    expect(caret?.style.borderColor).toBe(css)
+  })
+
   it('does not put a color of a peer that is not a hex color in a style', async () => {
     const hostile = { ...ANN, color: 'red; background-image: url(https://evil.test/x.png)' }
     const [a, b] = await twoPanes(hostile)
