@@ -35,6 +35,7 @@ shows a summary with `pass` or `FAIL` for each step.
 | `guide`       | `pnpm test:guide`   | The guide tests of `docs-app`, in Chrome.                                |
 | `ruby`        | `pnpm test:ruby`    | `bundle exec rspec` in each gem.                                         |
 | `conformance` | `pnpm conformance`  | The conformance suite (`packages/conformance/suite`).                    |
+| `site`        | `pnpm site:gate`    | The guide, the demo, the stories and the site, as `pages.yml` builds.    |
 
 To run the gate from one step to the end, use `--from`:
 

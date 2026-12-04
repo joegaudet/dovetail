@@ -1,6 +1,6 @@
 # 0014: The Loro and Automerge engines, and the entries of the Tiptap bindings
 
-Status: accepted (2026-12-03). The maintainer accepted the change of the capability rule (see
+Status: accepted under the autonomous mandate of the maintainer (2026-12-03). This accepts the change of the capability rule (see
 "A capability without a binding" and the amendment in ADR 0002).
 
 ## Context

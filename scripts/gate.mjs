@@ -20,6 +20,7 @@ export const STEPS = [
   ['guide', 'pnpm test:guide'],
   ['ruby', 'pnpm test:ruby'],
   ['conformance', 'pnpm conformance'],
+  ['site', 'pnpm site:gate'],
 ]
 
 /** The steps from the step `from` to the end. All the steps without it. */
