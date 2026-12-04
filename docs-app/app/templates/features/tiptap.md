@@ -90,6 +90,11 @@ with a `DocSession` of `@dovetail-ts/core`, or with a hosted adapter.
 - `threads.subscribe(listener)` tells you about each change, also the changes of peers.
 - The editor shows each open thread with the `dovetail-comment` class and a `data-thread-id`
   attribute. Give the class a style.
+- The author of a comment (`by`), and the name and color of a caret, come from the client of
+  that user. They are client data, not a verified identity. A changed client can write any
+  author or name. If the author must be true, make the server check it: the server
+  `authorizeAwareness` hook checks the presence state, and your own server code must check the
+  thread data.
 
 ### Activity events
 
