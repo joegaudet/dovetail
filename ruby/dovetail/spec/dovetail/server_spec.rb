@@ -14,14 +14,14 @@ RSpec.describe Dovetail::Server do
   end
 
   let(:server) do
-    described_class.new(authenticate: ->(token) { token == "bad" ? nil : { "id" => token || "guest" } })
+    described_class.new(authenticate: ->(token) { token == "bad" ? nil : { "id" => token || "anonymous" } })
   end
 
   def client(token = nil, room = nil)
     wire = Wire.new
     session = server.connect(wire)
     hello = { "type" => "hello", "versions" => [1] }
-    hello["token"] = token if token
+    hello["token"] = token || "guest"
     session.receive(JSON.generate(hello))
     welcome = wire.next
     if room
@@ -47,6 +47,29 @@ RSpec.describe Dovetail::Server do
       expect(error).to include("type" => "error", "code" => "unauthorized")
       expect(error.to_s).not_to include("bad")
       expect(wire.closed.first).to eq(1008)
+    end
+
+    it "refuses a missing or blank token before it calls authenticate" do
+      calls = []
+      s = described_class.new(authenticate: ->(token) { calls << token and { "id" => "u1" } })
+      [nil, "", "   "].each do |token|
+        wire = Wire.new
+        hello = { "type" => "hello", "versions" => [1] }
+        hello["token"] = token unless token.nil?
+        send(s.connect(wire), hello)
+        expect(wire.next).to include("code" => "unauthorized")
+        expect(wire.closed.first).to eq(1008)
+      end
+      expect(s.authenticate(nil)).to be_nil
+      expect(s.authenticate(" ")).to be_nil
+      expect(calls).to eq([])
+    end
+
+    it "gives a missing token to authenticate with allow_anonymous" do
+      s = described_class.new(authenticate: ->(token) { { "id" => token || "anonymous" } }, allow_anonymous: true)
+      wire = Wire.new
+      send(s.connect(wire), { "type" => "hello", "versions" => [1] })
+      expect(wire.next).to include("type" => "welcome", "user" => { "id" => "anonymous" })
     end
 
     it "refuses a hello with no common version" do
@@ -171,6 +194,27 @@ RSpec.describe Dovetail::Server do
       expect(wa.frames).to be_empty
     end
 
+    it "refuses a doc update and a step 2 that authorize does not allow as a write" do
+      calls = []
+      s = described_class.new(authorize: ->(_user, room, action) { calls << [room, action] and action != "write" })
+      wires = Array.new(2) { Wire.new }
+      a, b = wires.map do |wire|
+        session = s.connect(wire)
+        send(session, { "type" => "hello", "versions" => [1] })
+        send(session, { "type" => "join", "id" => "j", "room" => "n" })
+        wire.frames.clear
+        session
+      end
+      send(a, { "type" => "doc-update", "room" => "n", "doc" => "body", "update" => "AAEC" })
+      expect(wires[0].next).to include("type" => "error", "code" => "forbidden")
+      send(a, { "type" => "doc-sync", "room" => "n", "doc" => "body", "step" => 2, "update" => "AAED" })
+      expect(wires[0].next).to include("type" => "error", "code" => "forbidden")
+      expect(calls).to include(%w[n write])
+      expect(wires[1].frames).to be_empty
+      send(b, { "type" => "doc-sync", "room" => "n", "doc" => "body", "step" => 1, "stateVector" => "" })
+      expect(wires[1].next).to include("step" => 2, "update" => "")
+    end
+
     it "sends one merged step 2 with merge_updates" do
       s = described_class.new(merge_updates: ->(updates) { [updates.size].pack("C") })
       wire = Wire.new
@@ -268,6 +312,22 @@ RSpec.describe Dovetail::Server do
       expect(server.notifications.list("u2", filter: "unread")[:data]).to eq([])
       send(tab1, { "type" => "write", "id" => "w2", "room" => "user:u2", "op" => { "op" => "upsert", "document" => { "data" => changed.merge("id" => "nope") } } })
       expect(w1.next).to include("type" => "reject", "status" => 404)
+    end
+
+    it "sets a time only when it has no value, so an old queued write does not undo a change" do
+      tab, w, = client("u2", "user:u2")
+      n = server.notify("u2", **payload, id: "n1")
+      w.frames.clear
+      write = lambda do |id, attributes|
+        data = n.merge("attributes" => n["attributes"].merge(attributes))
+        send(tab, { "type" => "write", "id" => id, "room" => "user:u2", "op" => { "op" => "upsert", "document" => { "data" => data } } })
+        w.next["document"]["data"]["attributes"]
+      end
+      archived = "2026-12-03T10:00:00.000Z"
+      expect(write.call("w1", "archivedAt" => archived)).to include("archivedAt" => archived)
+      read = "2026-12-03T11:00:00.000Z"
+      expect(write.call("w2", "readAt" => read, "archivedAt" => nil)).to include("readAt" => read, "archivedAt" => archived)
+      expect(write.call("w3", "readAt" => "2026-12-03T12:00:00.000Z")).to include("readAt" => read)
     end
 
     it "marks all as read and archives, and feeds the changes" do

@@ -37,7 +37,8 @@ closes the connection with the WebSocket code 1007.
 ## Connection and version
 
 1. The client sends `hello` with the protocol versions that it knows, and the token of the host
-   `getToken()` hook (ADR 0007).
+   `getToken()` hook (ADR 0007). A server with an `authenticate` hook refuses a missing or blank
+   token with `unauthorized`, before it calls the hook, unless the host allows anonymous users.
 2. The server picks the highest version in both lists (`negotiateVersion`). It answers `welcome`
    with that version and a session id. With no common version, it sends an `error` with the code
    `unsupported-version` and closes the connection.
@@ -70,8 +71,10 @@ server then sends the changes after that cursor in `feed` messages. `leave` remo
 from the room. A `write`, `doc-update`, `doc-sync` or `awareness` message for a room that the
 client did not join gets an `error` with the code `not-joined`.
 
-The server calls the host `authorize(user, room, action)` hook for each join and each write
-(ADR 0007). A refusal is an `error` with the code `forbidden`.
+The server calls the host `authorize(user, room, action)` hook for each join, with the action
+`join`. It calls the hook with the action `write` for each `write`, each `doc-update` and each
+`doc-sync` step 2, because each one changes the room (ADR 0007, ADR 0024). A refusal is an
+`error` with the code `forbidden`. The server does not store or relay a refused update.
 
 ```json
 { "type": "join", "id": "r1", "room": "note:1", "since": "c41" }
@@ -224,6 +227,8 @@ ADR 0012 gives these rules for each server. They do not change the messages.
   update.
 - A step 2 from a client is an update: the server stores it and relays it as a `doc-update`.
 - A user can join only the own per-user room. A `write` of a notification upsert to that room
-  changes only `readAt`, `seenAt` and `archivedAt`. The `ack` has the stored notification.
+  changes only `readAt`, `seenAt` and `archivedAt`. It sets each of these times only when the
+  stored value is null, so a write never clears a time or changes it again. A queued write with
+  old values thus cannot undo a newer change. The `ack` has the stored notification.
 - A message before `hello` gets an `error` with the code `invalid-message`.
 - An `error` message never has the token or the text of a server exception.

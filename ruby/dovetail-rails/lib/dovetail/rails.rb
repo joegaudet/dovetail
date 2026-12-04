@@ -15,7 +15,7 @@ module Dovetail
   # generator (`rails generate dovetail:install`).
   #
   #   Dovetail::Rails.configure do |config|
-  #     config.authenticate = ->(token) { User.find_by_dovetail_token(token) }
+  #     config.authenticate = ->(token) { User.find_by_dovetail_token(token) } # nil for a blank token
   #     config.authorize = ->(user, room, action) { user.can?(action, room) }
   #   end
   module Rails

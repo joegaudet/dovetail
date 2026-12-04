@@ -11,7 +11,16 @@ bin/rails generate dovetail:install   # the initializer and the notifications ta
 ```ruby
 # config/initializers/dovetail.rb
 Dovetail::Rails.configure do |config|
-  config.authenticate = ->(token) { User.find_by(dovetail_token: token) }
+  # The token is "<user id>.<secret>". The table keeps only the SHA-256 digest of the secret.
+  config.authenticate = lambda do |token|
+    id, secret = token.to_s.split(".", 2)
+    next nil if id.blank? || secret.blank?
+
+    user = User.find_by(id: id)
+    digest = Digest::SHA256.hexdigest(secret)
+    user if user&.dovetail_token_digest &&
+            ActiveSupport::SecurityUtils.secure_compare(user.dovetail_token_digest, digest)
+  end
   config.authorize = ->(user, room, action) { user.can?(action, room) }
   config.notifications = Dovetail::Rails::RecordNotificationStore.new
   config.on_session_end = ->(info) { Rails.logger.info("left #{info[:rooms]}") } # when a channel unsubscribes
@@ -30,6 +39,10 @@ end
 
 Dovetail::Rails.notify(user, verb: "mentioned", actor: author, target: note)
 ```
+
+Never give a missing or blank token to a database query: `User.find_by(dovetail_token: nil)`
+finds the first user with no token. The server refuses a missing or blank token before it calls
+`authenticate`, unless `config.allow_anonymous = true`. Keep the check in the hook too.
 
 The client uses `@dovetail-ts/transport-cable`, which subscribes to `Dovetail::Channel`.
 

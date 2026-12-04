@@ -30,19 +30,20 @@ const { url, close } = await listen(server, { port: 3000, path: '/dovetail' })
 `createDovetailServer(options)` gives a `DovetailServer`. Its options are the hooks and the
 stores:
 
-| Option             | Default           | What it does                                                             |
-| ------------------ | ----------------- | ------------------------------------------------------------------------ |
-| `authenticate`     | none (user null)  | `(token) => user \| null`. Null refuses the `hello`.                     |
-| `authorize`        | allow             | `(user, room, action) => boolean`, for each join and each write.         |
-| `handleWrite`      | ack, feed the op  | `({ user, session, room, op }) => WriteResult`.                          |
-| `docs`             | memory            | A `DocPersistence`: the doc updates of each document, as base64.         |
-| `mergeUpdates`     | none              | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2.    |
-| `notifications`    | memory            | A `NotificationStore`.                                                   |
-| `limits`           | protocol defaults | The limits of `parseMessage`, `maxRooms` (100) and `feedHistory` (1000). |
-| `awarenessTimeout` | 30000 ms          | The time after which an awareness state with no update goes.             |
-| `clock`            | the system clock  | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                 |
-| `onError`          | none              | Gets each exception of a hook. The client gets a safe `internal` error.  |
-| `onSessionEnd`     | none              | `(session) => void`, once when a connection closes. Read below.          |
+| Option             | Default           | What it does                                                                                                                  |
+| ------------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `authenticate`     | none (user null)  | `(token) => user \| null`. Null refuses the `hello`.                                                                          |
+| `allowAnonymous`   | false             | Gives a missing or blank token to `authenticate` as `undefined`. Without it, the server refuses such a token before the hook. |
+| `authorize`        | allow             | `(user, room, action) => boolean`, for each join, and with `write` for each write, doc update and doc sync step 2.            |
+| `handleWrite`      | ack, feed the op  | `({ user, session, room, op }) => WriteResult`.                                                                               |
+| `docs`             | memory            | A `DocPersistence`: the doc updates of each document, as base64.                                                              |
+| `mergeUpdates`     | none              | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2.                                                         |
+| `notifications`    | memory            | A `NotificationStore`.                                                                                                        |
+| `limits`           | protocol defaults | The limits of `parseMessage`, `maxRooms` (100) and `feedHistory` (1000).                                                      |
+| `awarenessTimeout` | 30000 ms          | The time after which an awareness state with no update goes.                                                                  |
+| `clock`            | the system clock  | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                                                                      |
+| `onError`          | none              | Gets each exception of a hook. The client gets a safe `internal` error.                                                       |
+| `onSessionEnd`     | none              | `(session) => void`, once when a connection closes. Read below.                                                               |
 
 Each hook can return a promise. The type parameter of `createDovetailServer<User>` is the type of
 your user: `authenticate` gives it, and the other hooks get it.

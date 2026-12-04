@@ -25,7 +25,16 @@ The generator writes two files:
 ```ruby
 # config/initializers/dovetail.rb
 Dovetail::Rails.configure do |config|
-  config.authenticate = ->(token) { User.find_by(dovetail_token: token) }
+  # The token is "<user id>.<secret>". The table keeps only the SHA-256 digest of the secret.
+  config.authenticate = lambda do |token|
+    id, secret = token.to_s.split(".", 2)
+    next nil if id.blank? || secret.blank?
+
+    user = User.find_by(id: id)
+    digest = Digest::SHA256.hexdigest(secret)
+    user if user&.dovetail_token_digest &&
+            ActiveSupport::SecurityUtils.secure_compare(user.dovetail_token_digest, digest)
+  end
   config.authorize = ->(user, room, action) { user.can?(action, room) }
   config.handle_write = ->(write) { { ok: true } } # write: { user:, session:, room:, op: }
   config.notifications = Dovetail::Rails::RecordNotificationStore.new
@@ -35,7 +44,11 @@ end
 
 The options are the options of `Dovetail::Server`: `authenticate`, `authorize`, `handle_write`,
 `docs`, `merge_updates`, `notifications`, `limits`, `awareness_timeout`, `fanout`, `feed_log`,
-`on_error` and `on_session_end`. They work as the hooks of the [Node server](node-server.md).
+`on_error`, `on_session_end` and `allow_anonymous`. They work as the hooks of the [Node server](node-server.md).
+
+Never give a missing or blank token to a database query: `User.find_by(dovetail_token: nil)`
+finds the first user with no token. The server refuses a missing or blank token before it calls
+`authenticate`, unless `config.allow_anonymous = true`. Keep the check in the hook too.
 
 `config.on_session_end` gets a hash with `:id`, `:user` and `:rooms` one time, when the channel
 unsubscribes. An exception of the hook goes to `on_error`.
@@ -120,7 +133,14 @@ The `dovetail` gem has the same server for any Rack app:
 
 ```ruby
 server = Dovetail::Server.new(
-  authenticate: ->(token) { User.find_by(token: token) },
+  # The token is "<user id>.<secret>". The table keeps only the SHA-256 digest of the secret.
+  authenticate: lambda do |token|
+    id, secret = token.to_s.split(".", 2)
+    next nil if id.to_s.empty? || secret.to_s.empty?
+
+    user = User.find_by(id: id)
+    user if user&.token_digest && OpenSSL.secure_compare(user.token_digest, Digest::SHA256.hexdigest(secret))
+  end,
   authorize: ->(user, room, action) { true },
   handle_write: ->(write) { { ok: true } }
 )

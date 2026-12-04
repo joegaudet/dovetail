@@ -63,8 +63,13 @@ export interface ServerClock {
 }
 
 export interface DovetailServerOptions<U extends User = User> {
-  /** Gives the user of a `hello` token, or null to refuse it. Without it, each user is null. */
+  /**
+   * Gives the user of a `hello` token, or null to refuse it. Without it, each user is null. The
+   * server refuses a missing or blank token before it calls this hook, unless `allowAnonymous`.
+   */
   authenticate?(token: string | undefined): U | null | Promise<U | null>
+  /** Gives a missing or blank token to `authenticate` as `undefined`. Default false. */
+  allowAnonymous?: boolean
   /** Decides each join and each write. Without it, each one is allowed. */
   authorize?(user: U | null, room: string, action: RoomAction): boolean | Promise<boolean>
   /** Applies a write. Without it, the server acks each write and feeds the op as it is. */
@@ -197,8 +202,10 @@ export class DovetailServer<U extends User = User> {
    * that is not valid, or when the hook throws.
    */
   async authenticate(token: string | undefined): Promise<U | null> {
+    const blank = token === undefined || token.trim() === ''
+    if (blank && !this.#options.allowAnonymous) return null
     try {
-      return (await this.#options.authenticate?.(token)) ?? null
+      return (await this.#options.authenticate?.(blank ? undefined : token)) ?? null
     } catch (error) {
       this.#options.onError?.(error)
       return null
@@ -307,6 +314,13 @@ export class DovetailServer<U extends User = User> {
     if (!session.rooms.has(room)) throw new Refusal('not-joined', 'Join the room first.')
   }
 
+  /** A write, a doc update and a step 2 change the room, so each one needs the write right. */
+  async #writable(session: Session<U>, room: string): Promise<void> {
+    this.#joined(session, room)
+    if (!(await this.#allowed(session.user, room, 'write')))
+      throw new Refusal('forbidden', 'You cannot write to this room.')
+  }
+
   #fail(session: Session<U>, message: ClientMessage, error: unknown): void {
     if (error instanceof Refusal) {
       session.send({ type: 'error', ...refId(message), code: error.code, message: error.message })
@@ -330,12 +344,11 @@ export class DovetailServer<U extends User = User> {
       case 'write':
         return this.#write(session, message)
       case 'doc-update':
-        this.#joined(session, message.room)
         return this.#storeUpdate(session, message.room, message.doc, message.update)
       case 'doc-sync':
-        this.#joined(session, message.room)
         if (message.step === 2)
           return this.#storeUpdate(session, message.room, message.doc, message.update)
+        this.#joined(session, message.room)
         return this.#sync(session, message.room, message.doc)
       case 'awareness':
         this.#joined(session, message.room)
@@ -407,9 +420,7 @@ export class DovetailServer<U extends User = User> {
 
   async #write(session: Session<U>, message: WriteMessage) {
     const { id, room, op } = message
-    this.#joined(session, room)
-    if (!(await this.#allowed(session.user, room, 'write')))
-      throw new Refusal('forbidden', 'You cannot write to this room.')
+    await this.#writable(session, room)
     if (isUserRoom(room)) return this.#notificationWrite(session, message)
     const result = (await this.#options.handleWrite?.({
       user: session.user,
@@ -441,12 +452,15 @@ export class DovetailServer<U extends User = User> {
         errors: [{ status: '422', title: 'A per-user room takes only notification upserts.' }],
       })
     }
+    // A time goes from null to a value only once. So a queued write with old values does not
+    // undo a newer change (for example, a mark read with `archivedAt: null` after an archive).
+    const stored = await this.notifications.get(session.user.id, data.id)
     const changes: NotificationChanges = {}
     for (const key of ['readAt', 'seenAt', 'archivedAt'] as const) {
       const value = data.attributes?.[key]
-      if (value !== undefined) changes[key] = value as string | null
+      if (typeof value === 'string' && !stored?.attributes[key]) changes[key] = value
     }
-    const changed = await this.notifications.update(session.user.id, data.id, changes)
+    const changed = stored && (await this.notifications.update(session.user.id, data.id, changes))
     if (!changed) {
       return session.send({
         type: 'reject',
@@ -461,6 +475,7 @@ export class DovetailServer<U extends User = User> {
   }
 
   async #storeUpdate(session: Session<U>, room: string, doc: string, update: string) {
+    await this.#writable(session, room)
     await this.#docs.append(room, doc, update)
     this.#relay(room, { type: 'doc-update', room, doc, update, origin: session.id }, session)
   }

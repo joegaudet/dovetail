@@ -36,8 +36,10 @@ ConformanceApp.routes.draw do
 end
 
 Dovetail::Rails.configure do |config|
-  config.authenticate = ->(token) { token == "bad" ? nil : { "id" => token || "guest" } }
-  config.authorize = ->(_user, room, _action) { room != "conformance:forbidden" }
+  config.authenticate = ->(token) { token == "bad" ? nil : { "id" => token || "anonymous" } }
+  config.authorize = lambda do |_user, room, action|
+    room != "conformance:forbidden" && !(room == "conformance:read-only" && action == "write")
+  end
   config.handle_write = lambda do |write|
     op = write[:op]
     user_id = write[:user]["id"]

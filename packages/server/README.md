@@ -33,19 +33,20 @@ await server.notify('u2', {
 
 `createDovetailServer(options)` gives a `DovetailServer`.
 
-| Option             | Default           |                                                                          |
-| ------------------ | ----------------- | ------------------------------------------------------------------------ |
-| `authenticate`     | none (user null)  | `(token) => user \| null`. Null refuses the `hello`.                     |
-| `authorize`        | allow             | `(user, room, action) => boolean`, for each join and each write.         |
-| `handleWrite`      | ack, feed the op  | `({ user, session, room, op }) => WriteResult`.                          |
-| `docs`             | memory            | A `DocPersistence`: the doc updates of each document, as base64.         |
-| `mergeUpdates`     | none              | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2.    |
-| `notifications`    | memory            | A `NotificationStore`.                                                   |
-| `limits`           | protocol defaults | The limits of `parseMessage`, `maxRooms` (100) and `feedHistory` (1000). |
-| `awarenessTimeout` | 30000 ms          | The time after which an awareness state with no update goes.             |
-| `clock`            | the system clock  | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                 |
-| `onError`          | none              | Gets each exception of a hook. The client gets a safe `internal` error.  |
-| `onSessionEnd`     | none              | Called once when a connection closes, with `{ id, user, rooms }`.        |
+| Option             | Default           |                                                                                                                               |
+| ------------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `authenticate`     | none (user null)  | `(token) => user \| null`. Null refuses the `hello`.                                                                          |
+| `allowAnonymous`   | false             | Gives a missing or blank token to `authenticate` as `undefined`. Without it, the server refuses such a token before the hook. |
+| `authorize`        | allow             | `(user, room, action) => boolean`, for each join, and with `write` for each write, doc update and doc sync step 2.            |
+| `handleWrite`      | ack, feed the op  | `({ user, session, room, op }) => WriteResult`.                                                                               |
+| `docs`             | memory            | A `DocPersistence`: the doc updates of each document, as base64.                                                              |
+| `mergeUpdates`     | none              | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2.                                                         |
+| `notifications`    | memory            | A `NotificationStore`.                                                                                                        |
+| `limits`           | protocol defaults | The limits of `parseMessage`, `maxRooms` (100) and `feedHistory` (1000).                                                      |
+| `awarenessTimeout` | 30000 ms          | The time after which an awareness state with no update goes.                                                                  |
+| `clock`            | the system clock  | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                                                                      |
+| `onError`          | none              | Gets each exception of a hook. The client gets a safe `internal` error.                                                       |
+| `onSessionEnd`     | none              | Called once when a connection closes, with `{ id, user, rooms }`.                                                             |
 
 A user can join only the own per-user room (`user:<id>`), whatever `authorize` answers.
 

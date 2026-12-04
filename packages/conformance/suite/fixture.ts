@@ -5,8 +5,9 @@ import type { DovetailServer, WriteResult } from '../../server/src/index.ts'
 
 export function fixtureServer(): DovetailServer {
   const server: DovetailServer = createDovetailServer({
-    authenticate: token => (token === 'bad' ? null : { id: token ?? 'guest' }),
-    authorize: (_user, room) => room !== 'conformance:forbidden',
+    authenticate: token => (token === 'bad' ? null : { id: token ?? 'anonymous' }),
+    authorize: (_user, room, action) =>
+      room !== 'conformance:forbidden' && !(room === 'conformance:read-only' && action === 'write'),
     async handleWrite({ user, op }): Promise<WriteResult> {
       if (op.op === 'delete') return { ok: true }
       const data = op.document.data

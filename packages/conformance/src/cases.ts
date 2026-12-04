@@ -27,8 +27,8 @@ export interface ConformanceCase {
   steps: Step[]
 }
 
-const hello = (client: ClientName = 'a', token?: string): Step[] => [
-  { client, send: { type: 'hello', versions: [1], ...(token ? { token } : {}) } },
+const hello = (client: ClientName = 'a', token = 'guest'): Step[] => [
+  { client, send: { type: 'hello', versions: [1], token } },
   { client, expect: { type: 'welcome', version: 1 } },
 ]
 
@@ -56,7 +56,11 @@ const comment = (id: string, notify: string) => ({
   document: { data: { type: 'comment', id, attributes: { body: 'Hi', notify } } },
 })
 
-const notification = (id: string, readAt: string | null): NotificationResource => ({
+const notification = (
+  id: string,
+  readAt: string | null,
+  archivedAt: string | null = null,
+): NotificationResource => ({
   type: 'notification',
   id,
   attributes: {
@@ -64,7 +68,7 @@ const notification = (id: string, readAt: string | null): NotificationResource =
     createdAt: '2026-12-03T10:00:00.000Z',
     readAt,
     seenAt: null,
-    archivedAt: null,
+    archivedAt,
   },
   relationships: {
     actor: { data: { type: 'user', id: 'u1' } },
@@ -110,6 +114,16 @@ export function conformanceCases(): ConformanceCase[] {
       steps: [
         { send: { type: 'hello', versions: [1], token: 'bad' } },
         { expect: { type: 'error', code: 'unauthorized' } },
+      ],
+    },
+    {
+      id: 'auth-no-token',
+      title: 'The server refuses a hello with no token or a blank token, before authenticate',
+      steps: [
+        { send: { type: 'hello', versions: [1] } },
+        { expect: { type: 'error', code: 'unauthorized' } },
+        { client: 'b', send: { type: 'hello', versions: [1], token: ' ' } },
+        { client: 'b', expect: { type: 'error', code: 'unauthorized' } },
       ],
     },
     {
@@ -267,6 +281,42 @@ export function conformanceCases(): ConformanceCase[] {
             update: 'AAEC',
           },
         },
+      ],
+    },
+    {
+      id: 'doc-update-read-only',
+      title: 'The server refuses a doc update without the write right, and does not store it',
+      steps: [
+        ...joined('a', 'conformance:read-only'),
+        {
+          send: {
+            type: 'doc-update',
+            room: 'conformance:read-only',
+            doc: 'doc-update-read-only',
+            update: 'AAEC',
+          },
+        },
+        { expect: { type: 'error', code: 'forbidden' } },
+        {
+          send: {
+            type: 'doc-sync',
+            room: 'conformance:read-only',
+            doc: 'doc-update-read-only',
+            step: 2,
+            update: 'AAED',
+          },
+        },
+        { expect: { type: 'error', code: 'forbidden' } },
+        {
+          send: {
+            type: 'doc-sync',
+            room: 'conformance:read-only',
+            doc: 'doc-update-read-only',
+            step: 1,
+            stateVector: 'AA==',
+          },
+        },
+        { expect: { type: 'doc-sync', doc: 'doc-update-read-only', step: 2, update: '' } },
       ],
     },
     {
@@ -459,6 +509,66 @@ export function conformanceCases(): ConformanceCase[] {
                 type: 'notification',
                 id: 'n-c-read',
                 attributes: { readAt: '2026-12-03T11:00:00.000Z' },
+              },
+            },
+          },
+        },
+      ],
+    },
+    {
+      id: 'notification-write-keeps-times',
+      title: 'A notification write sets a time only when it has no value',
+      steps: [
+        ...joined('b', 'user:u2', 'u2'),
+        ...joined('a', room('notification-write-keeps-times'), 'u1'),
+        {
+          send: {
+            type: 'write',
+            id: 'w1',
+            room: room('notification-write-keeps-times'),
+            op: comment('c-keep', 'u2'),
+          },
+        },
+        { expect: { type: 'ack', ref: 'w1' } },
+        { client: 'b', expect: { type: 'feed', room: 'user:u2' } },
+        {
+          client: 'b',
+          send: {
+            type: 'write',
+            id: 'w2',
+            room: 'user:u2',
+            op: {
+              op: 'upsert',
+              document: { data: notification('n-c-keep', null, '2026-12-03T11:00:00.000Z') },
+            },
+          },
+        },
+        { client: 'b', expect: { type: 'ack', ref: 'w2' } },
+        {
+          client: 'b',
+          send: {
+            type: 'write',
+            id: 'w3',
+            room: 'user:u2',
+            op: {
+              op: 'upsert',
+              document: { data: notification('n-c-keep', '2026-12-03T12:00:00.000Z', null) },
+            },
+          },
+        },
+        {
+          client: 'b',
+          expect: {
+            type: 'ack',
+            ref: 'w3',
+            document: {
+              data: {
+                type: 'notification',
+                id: 'n-c-keep',
+                attributes: {
+                  readAt: '2026-12-03T12:00:00.000Z',
+                  archivedAt: '2026-12-03T11:00:00.000Z',
+                },
               },
             },
           },

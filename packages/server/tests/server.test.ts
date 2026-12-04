@@ -39,7 +39,7 @@ afterEach(() => server?.close())
 function setup(options: DovetailServerOptions = {}) {
   const hub = new FakeHub()
   server = createDovetailServer({
-    authenticate: token => (token === 'bad' ? null : { id: token ?? 'guest' }),
+    authenticate: token => (token === 'bad' ? null : { id: token ?? 'anonymous' }),
     ...options,
   })
   const s = server
@@ -47,9 +47,9 @@ function setup(options: DovetailServerOptions = {}) {
   return { hub, server: s }
 }
 
-async function joined(hub: FakeHub, room: string, token?: string) {
+async function joined(hub: FakeHub, room: string, token = 'guest') {
   const c = await client(hub)
-  c.send({ type: 'hello', versions: [1], ...(token ? { token } : {}) })
+  c.send({ type: 'hello', versions: [1], token })
   const welcome = await c.next()
   c.send({ type: 'join', id: 'j', room })
   await c.next()
@@ -76,6 +76,28 @@ describe('hello', () => {
     const error = await c.next()
     expect(error).toMatchObject({ type: 'error', code: 'unauthorized' })
     expect(JSON.stringify(error)).not.toContain('bad')
+  })
+
+  it('refuses a missing or blank token before it calls authenticate', async () => {
+    const authenticate = vi.fn(() => ({ id: 'u1' }))
+    const { hub, server } = setup({ authenticate })
+    for (const token of [undefined, '', '   ']) {
+      const c = await client(hub)
+      c.send({ type: 'hello', versions: [1], ...(token === undefined ? {} : { token }) })
+      expect(await c.next()).toMatchObject({ type: 'error', code: 'unauthorized' })
+    }
+    expect(await server.authenticate(undefined)).toBeNull()
+    expect(await server.authenticate(' ')).toBeNull()
+    expect(authenticate).not.toHaveBeenCalled()
+  })
+
+  it('gives a missing token to authenticate when allowAnonymous is set', async () => {
+    const authenticate = vi.fn((token: string | undefined) => ({ id: token ?? 'anonymous' }))
+    const { hub } = setup({ authenticate, allowAnonymous: true })
+    const c = await client(hub)
+    c.send({ type: 'hello', versions: [1] })
+    expect(await c.next()).toMatchObject({ type: 'welcome', user: { id: 'anonymous' } })
+    expect(authenticate).toHaveBeenCalledWith(undefined)
   })
 
   it('refuses a hello with no common version', async () => {
@@ -295,6 +317,21 @@ describe('docs', () => {
     expect(await a.next()).toMatchObject({ step: 2, update: 'Ag==' })
   })
 
+  it('refuses a doc update and a step 2 that authorize does not allow as a write', async () => {
+    const authorize = vi.fn((_user, _room, action: string) => action !== 'write')
+    const { hub } = setup({ authorize })
+    const a = await joined(hub, 'note:1')
+    const b = await joined(hub, 'note:1')
+    a.send({ type: 'doc-update', room: 'note:1', doc: 'body', update: 'AAEC' })
+    expect(await a.next()).toMatchObject({ type: 'error', code: 'forbidden' })
+    a.send({ type: 'doc-sync', room: 'note:1', doc: 'body', step: 2, update: 'AAED' })
+    expect(await a.next()).toMatchObject({ type: 'error', code: 'forbidden' })
+    expect(authorize).toHaveBeenCalledWith({ id: 'guest' }, 'note:1', 'write')
+    expect(await b.quiet()).toBe(true)
+    b.send({ type: 'doc-sync', room: 'note:1', doc: 'body', step: 1, stateVector: '' })
+    expect(await b.next()).toMatchObject({ step: 2, update: '' })
+  })
+
   it('refuses a doc update for a room that is not joined', async () => {
     const { hub } = setup()
     const a = await joined(hub, 'note:1')
@@ -396,6 +433,40 @@ describe('notifications', () => {
     })
     expect(await tab2.next()).toMatchObject({ ops: [{ document: { data: { id: 'n1' } } }] })
     expect((await server.notifications.list('u2', { filter: 'unread' })).data).toEqual([])
+  })
+
+  it('sets a time only when it has no value, so an old queued write does not undo a change', async () => {
+    const { hub, server } = setup()
+    const tab = await joined(hub, 'user:u2', 'u2')
+    const n = await server.notify('u2', {
+      id: 'n1',
+      verb: 'commented',
+      actor: { type: 'user', id: 'u1' },
+      target: { type: 'note', id: '7' },
+    })
+    await tab.next()
+    const write = (id: string, attributes: Record<string, string | null>) =>
+      tab.send({
+        type: 'write',
+        id,
+        room: 'user:u2',
+        op: {
+          op: 'upsert',
+          document: { data: { ...n, attributes: { ...n.attributes, ...attributes } } },
+        },
+      })
+    const archivedAt = '2026-12-03T10:00:00.000Z'
+    write('w1', { archivedAt })
+    expect(await tab.next()).toMatchObject({ document: { data: { attributes: { archivedAt } } } })
+    // A mark read from the queue, made before the archive: archivedAt is null in it.
+    write('w2', { readAt: '2026-12-03T11:00:00.000Z', archivedAt: null })
+    expect(await tab.next()).toMatchObject({
+      document: { data: { attributes: { readAt: '2026-12-03T11:00:00.000Z', archivedAt } } },
+    })
+    write('w3', { readAt: '2026-12-03T12:00:00.000Z' })
+    expect(await tab.next()).toMatchObject({
+      document: { data: { attributes: { readAt: '2026-12-03T11:00:00.000Z', archivedAt } } },
+    })
   })
 
   it('rejects a write to an unknown notification with 404', async () => {

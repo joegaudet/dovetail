@@ -43,13 +43,28 @@ On Rails:
 
 ```ruby
 Dovetail::Rails.configure do |config|
-  config.authenticate = ->(token) { User.find_by(dovetail_token: token) }
+  # The token is "<user id>.<secret>". The table keeps only the SHA-256 digest of the secret.
+  config.authenticate = lambda do |token|
+    id, secret = token.to_s.split(".", 2)
+    next nil if id.blank? || secret.blank?
+
+    user = User.find_by(id: id)
+    digest = Digest::SHA256.hexdigest(secret)
+    user if user&.dovetail_token_digest &&
+            ActiveSupport::SecurityUtils.secure_compare(user.dovetail_token_digest, digest)
+  end
   config.authorize = ->(user, room, action) { user.can?(action, room) }
 end
 ```
 
 - `authenticate` gives the user (an object with an `id`), or null to refuse the `hello`. Without
   the hook, each user is null.
+- The server refuses a missing or blank token before it calls `authenticate`. Set
+  `allowAnonymous: true` (Ruby: `allow_anonymous: true`) to give such a token to the hook as
+  `undefined` (Ruby: `nil`). Never give a blank token to a database query:
+  `User.find_by(dovetail_token: nil)` finds the first user with no token.
+- Keep a digest of each token, not the token, and compare it in constant time
+  (`ActiveSupport::SecurityUtils.secure_compare`).
 - `authorize` gives true or false. A refusal is an `error` with the code `forbidden`. Without the
   hook, each join and each write is allowed.
 - A user can join only the own per-user room (`user:<id>`), whatever `authorize` answers.

@@ -84,7 +84,7 @@ module Dovetail
   # notifications. The same rules as @dovetail-ts/server (docs/protocol.md, ADR 0012).
   #
   #   server = Dovetail::Server.new(
-  #     authenticate: ->(token) { User.find_by_token(token) },
+  #     authenticate: ->(token) { User.find_by_token(token) }, # never called with a blank token
   #     authorize: ->(user, room, action) { true },
   #     handle_write: ->(write) { { ok: true } }  # write: { user:, session:, room:, op: }
   #   )
@@ -98,8 +98,9 @@ module Dovetail
     def initialize(authenticate: nil, authorize: nil, handle_write: nil, docs: MemoryDocPersistence.new,
                    merge_updates: nil, notifications: MemoryNotificationStore.new, limits: {},
                    awareness_timeout: 30, clock: -> { Time.now }, fanout: LocalFanout.new,
-                   feed_log: MemoryFeedLog.new, on_error: nil, on_session_end: nil)
+                   feed_log: MemoryFeedLog.new, on_error: nil, on_session_end: nil, allow_anonymous: false)
       @authenticate = authenticate
+      @allow_anonymous = allow_anonymous
       @authorize = authorize
       @handle_write = handle_write
       @docs = docs
@@ -120,8 +121,12 @@ module Dovetail
     def connect(sink) = Session.new(self, sink)
 
     # The user of a token. Nil without the hook, for a token that is not valid, or on an error.
+    # A missing or blank token gives nil before the hook, unless `allow_anonymous`.
     def authenticate(token)
-      @authenticate&.call(token)
+      blank = token.nil? || token.strip.empty?
+      return nil if blank && !@allow_anonymous
+
+      @authenticate&.call(blank ? nil : token)
     rescue StandardError => e
       @on_error&.call(e)
       nil
@@ -242,6 +247,12 @@ module Dovetail
       raise Refusal.new("not-joined", "Join the room first.") unless session.rooms.include?(room)
     end
 
+    # A write, a doc update and a step 2 change the room, so each one needs the write right.
+    def writable!(session, room)
+      joined!(session, room)
+      raise Refusal.new("forbidden", "You cannot write to this room.") unless allowed?(session.user, room, "write")
+    end
+
     def dispatch(session, message)
       return hello(session, message) if message["type"] == "hello"
       raise Refusal.new("invalid-message", "Send hello first.") if session.version.nil?
@@ -254,13 +265,12 @@ module Dovetail
         session.send_message("type" => "ack", "ref" => message["id"])
       when "write" then write(session, message)
       when "doc-update"
-        joined!(session, message["room"])
         store_update(session, message["room"], message["doc"], message["update"])
       when "doc-sync"
-        joined!(session, message["room"])
         if message["step"] == 2
           store_update(session, message["room"], message["doc"], message["update"])
         else
+          joined!(session, message["room"])
           sync(session, message["room"], message["doc"])
         end
       when "awareness"
@@ -324,8 +334,7 @@ module Dovetail
 
     def write(session, message)
       room = message["room"]
-      joined!(session, room)
-      raise Refusal.new("forbidden", "You cannot write to this room.") unless allowed?(session.user, room, "write")
+      writable!(session, room)
       return notification_write(session, message) if Protocol.user_room?(room)
 
       result = @handle_write&.call(user: session.user, session: session.id, room: room, op: message["op"]) || { ok: true }
@@ -349,7 +358,13 @@ module Dovetail
         return reject(session, message, 422, "A per-user room takes only notification upserts.")
       end
 
+      # A time goes from nil to a value only once. So a queued write with old values does not
+      # undo a newer change (for example, a mark read with `archivedAt: nil` after an archive).
+      stored = @notifications.get(user_id(session.user), data["id"])
+      return reject(session, message, 404, "Not found") unless stored
+
       changes = (data["attributes"] || {}).slice("readAt", "seenAt", "archivedAt")
+                                           .select { |key, value| value.is_a?(String) && stored["attributes"][key].nil? }
       changed = @notifications.update(user_id(session.user), data["id"], changes)
       return reject(session, message, 404, "Not found") unless changed
 
@@ -364,6 +379,7 @@ module Dovetail
     end
 
     def store_update(session, room, doc, update)
+      writable!(session, room)
       @docs.append(room, doc, update)
       @fanout.deliver(room, { "type" => "doc-update", "room" => room, "doc" => doc, "update" => update,
                               "origin" => session.id }, except: session.id)

@@ -154,7 +154,9 @@ describe('the notification endpoints', () => {
   it('answers 400 for a filter that is not known', async () => {
     const server = createDovetailServer({ authenticate: () => ({ id: 'u1' }) })
     const { url } = await start(server)
-    const response = await fetch(`${url}/notifications?filter=nope`)
+    const response = await fetch(`${url}/notifications?filter=nope`, {
+      headers: { authorization: 'Bearer t1' },
+    })
     expect(response.status).toBe(400)
   })
 })

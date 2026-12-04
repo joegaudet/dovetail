@@ -6,7 +6,14 @@ Rails, use `dovetail-rails`.
 
 ```ruby
 server = Dovetail::Server.new(
-  authenticate: ->(token) { User.find_by(token: token) },
+  # The token is "<user id>.<secret>". The table keeps only the SHA-256 digest of the secret.
+  authenticate: lambda do |token|
+    id, secret = token.to_s.split(".", 2)
+    next nil if id.to_s.empty? || secret.to_s.empty?
+
+    user = User.find_by(id: id)
+    user if user&.token_digest && OpenSSL.secure_compare(user.token_digest, Digest::SHA256.hexdigest(secret))
+  end,
   authorize: ->(user, room, action) { true },
   handle_write: ->(write) { { ok: true } }, # write: { user:, session:, room:, op: }
   on_session_end: ->(info) { }              # info: { id:, user:, rooms: }, once at the close
