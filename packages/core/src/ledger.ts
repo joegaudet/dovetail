@@ -214,16 +214,16 @@ export class OptimisticLedger {
   }
 
   /**
-   * Applies the local change `op` of the write `id` at once, as pending. `base` is the state of
-   * the records before the change, by `type:id`. Without it, the ledger reads the store.
+   * Applies the local change `op` of the write `id` at once, as pending. The state of each
+   * record before the change comes from the store. `base` (by `type:id`, from the queue) is
+   * the state for a record that the store does not have, for example after a reload.
    */
   apply(id: string, op: StoreOp, base?: Readonly<Record<string, Resource | null>>): void {
     op = remapOp(op, this.#ids)
     for (const ref of refsOf(op)) {
       const key = keyOf(ref)
       if (this.#base.has(key)) continue
-      const known = base?.[key]
-      this.#base.set(key, known !== undefined ? known : (this.#sink.peek?.(ref) ?? null))
+      this.#base.set(key, this.#sink.peek?.(ref) ?? base?.[key] ?? null)
     }
     this.#pending.push({ id, op })
     for (const ref of refsOf(op)) this.#render(keyOf(ref))
@@ -239,11 +239,15 @@ export class OptimisticLedger {
   ack(id: string, document?: JsonApiDocument, op?: StoreOp): void {
     const change = this.#take(id)
     if (!change) {
+      // The write of another tab. Keep its new id, so a later write of this tab can use it.
+      const mapping = document && op ? tempIdMapping(op, document) : undefined
+      if (mapping) this.#ids.set(...mapping)
       if (document) this.receive({ op: 'upsert', document })
       else if (op) this.receive(op)
       return
     }
     const keys = new Set(refsOf(change.op).map(keyOf))
+    const acked = new Set<string>()
     if (document) {
       this.#mapIds(change.op, document)
       for (const resource of resourcesOf(document)) {
@@ -251,9 +255,13 @@ export class OptimisticLedger {
         const before = this.#base.has(key) ? (this.#base.get(key) ?? null) : null
         this.#base.set(key, merge(before, resource))
         keys.add(key)
+        acked.add(key)
       }
-    } else {
-      for (const key of keys) this.#base.set(key, step(this.#base.get(key) ?? null, change.op, key))
+    }
+    // A record that the ack document does not have keeps the local change.
+    const local = remapOp(change.op, this.#ids)
+    for (const key of refsOf(local).map(keyOf)) {
+      if (!acked.has(key)) this.#base.set(key, step(this.#base.get(key) ?? null, local, key))
     }
     for (const key of keys) this.#render(key)
     this.#collect()

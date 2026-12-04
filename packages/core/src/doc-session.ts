@@ -102,13 +102,15 @@ export class DocSession {
         this.#live = false
         this.#setSynced(false)
       }),
+      // `destroy()` runs the stops in reverse order, so the room is released after the null
+      // awareness state.
+      connection.retain(room),
       linkAwareness(connection, room, this.handle.awareness, {
         ...(this.#options.clock ? { clock: this.#options.clock } : {}),
         ...(this.#options.awarenessRenewal === undefined
           ? {}
           : { renewEvery: this.#options.awarenessRenewal }),
       }),
-      connection.retain(room),
     )
   }
 

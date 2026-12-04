@@ -27,6 +27,7 @@ function world(engine: DocEngine) {
     storage: DocStorage = new MemoryDocStorage(),
     held = false,
     before?: (session: DocSession) => void,
+    onError?: (error: unknown) => void,
   ) => {
     const connection = new Connection({
       transport: () => hub.connect(),
@@ -34,6 +35,7 @@ function world(engine: DocEngine) {
       network,
       random: () => 1,
       backoff: { base: 100, max: 1000 },
+      ...(onError ? { onError } : {}),
     })
     if (held) {
       // Another part of the app (the store feed) already joined the room.
@@ -202,6 +204,38 @@ describe.each([
     await a.session.destroy()
     await settle(w.clock)
     expect(b.session.handle.awareness.getStates().has(session)).toBe(false)
+  })
+
+  it('sends the null awareness state before it leaves the room', async () => {
+    const w = world(engine)
+    const a = await w.client()
+    await settle(w.clock)
+    a.session.handle.awareness.setLocalStateField('user', { id: 'u1' })
+    await settle(w.clock)
+    await a.session.destroy()
+    await settle(w.clock)
+    const tail = w.sent.filter(m => m.type === 'leave' || m.type === 'awareness').slice(-2)
+    expect(tail.map(m => (m.type === 'awareness' ? `awareness ${m.state}` : m.type))).toEqual([
+      'awareness null',
+      'leave',
+    ])
+    expect(a.connection.error).toBeUndefined()
+  })
+
+  it('skips a doc update that the engine cannot apply, and stays live', async () => {
+    const w = world(engine)
+    const errors: unknown[] = []
+    const a = await w.client(new MemoryDocStorage(), false, undefined, error => errors.push(error))
+    const b = await w.client()
+    await settle(w.clock)
+    // The engine throws on these bytes ([255, 255, 255]).
+    w.peers[0]!.send({ type: 'doc-update', room: 'note:1', doc: 'body', update: '////' })
+    await settle(w.clock)
+    expect(errors).toHaveLength(1)
+    b.map.set('title', 'After')
+    await settle(w.clock)
+    expect(a.map.get('title')).toBe('After')
+    expect(a.connection.state.value).toBe('open')
   })
 
   it('syncs on a room that another holder joined before', async () => {

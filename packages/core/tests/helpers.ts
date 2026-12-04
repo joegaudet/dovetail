@@ -1,6 +1,7 @@
 // Shared helpers of the core tests: a small fake server on the FakeHub, and `settle`.
 import type {
   ClientMessage,
+  ErrorCode,
   JsonApiDocument,
   RejectMessage,
   ServerMessage,
@@ -29,6 +30,9 @@ export async function settle(clock: FakeClock, ms = 0): Promise<void> {
 export type WriteAnswer =
   { ack: true; document?: JsonApiDocument } | Omit<RejectMessage, 'type' | 'ref'> | 'drop' | 'none'
 
+/** What the fake server answers to a join. */
+export type JoinAnswer = { cursor?: string } | { error: ErrorCode } | 'drop' | 'none'
+
 export interface FakeServerOptions {
   version?: number
   user?: string
@@ -38,6 +42,8 @@ export interface FakeServerOptions {
   badToken?: string
   /** The answer to each write. The default is an ack with no document. */
   onWrite?: (op: StoreOp, room: string) => WriteAnswer
+  /** The answer to each join. The default is an ack with no cursor. */
+  onJoin?: (room: string, since: string | undefined) => JoinAnswer
   /** Sends no pong, as a server that is gone while the socket stays open. */
   ignorePing?: boolean
 }
@@ -95,7 +101,24 @@ export class FakeServer {
           ...(o.user ? { user: { id: o.user } } : {}),
         })
         return
-      case 'join':
+      case 'join': {
+        const answer = o.onJoin?.(message.room, message.since) ?? {}
+        if (answer === 'none') return
+        if (answer === 'drop') {
+          peer.close(1006, 'drop')
+          return
+        }
+        if ('error' in answer) {
+          peer.send({ type: 'error', ref: message.id, code: answer.error, message: answer.error })
+          return
+        }
+        peer.send({
+          type: 'ack',
+          ref: message.id,
+          ...(answer.cursor === undefined ? {} : { cursor: answer.cursor }),
+        })
+        return
+      }
       case 'leave':
       case 'ping':
         if (message.type === 'ping' && o.ignorePing) return

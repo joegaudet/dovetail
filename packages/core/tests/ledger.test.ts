@@ -171,6 +171,47 @@ describe('OptimisticLedger', () => {
     })
   })
 
+  it('takes the store state before the stored base, so a rollback keeps newer server data', () => {
+    const { sink, ledger } = setup()
+    ledger.receive(note('1', { title: 'Newer' }))
+    ledger.apply('w1', note('1', { title: 'Local' }), {
+      'note:1': { type: 'note', id: '1', attributes: { title: 'Old' } },
+    })
+    ledger.reject('w1', 422, [])
+    expect(sink.title('1')).toBe('Newer')
+  })
+
+  it('takes the stored base when the store does not have the record', () => {
+    const { sink, ledger } = setup()
+    ledger.apply('w1', note('1', { title: 'Local' }), {
+      'note:1': { type: 'note', id: '1', attributes: { title: 'Old' } },
+    })
+    ledger.reject('w1', 422, [])
+    expect(sink.title('1')).toBe('Old')
+  })
+
+  it('keeps the change of a resource that the ack document does not have', () => {
+    const { sink, ledger } = setup()
+    ledger.receive(note('1', { title: 'A' }))
+    ledger.receive(note('2', { title: 'B' }))
+    ledger.apply('w1', {
+      op: 'upsert',
+      document: {
+        data: { type: 'note', id: '1', attributes: { title: 'A2' } },
+        included: [{ type: 'note', id: '2', attributes: { title: 'B2' } }],
+      },
+    })
+    ledger.ack('w1', { data: { type: 'note', id: '1', attributes: { title: 'A2' } } })
+    expect(sink.title('1')).toBe('A2')
+    expect(sink.title('2')).toBe('B2')
+  })
+
+  it('maps the temporary id of the ack of another tab', () => {
+    const { ledger } = setup()
+    ledger.ack('w1', { data: { type: 'note', id: '41', attributes: {} } }, note('tmp-1', {}))
+    expect(ledger.resolveId('note', 'tmp-1')).toBe('41')
+  })
+
   it('calls the change listeners, and dismisses errors', () => {
     const { ledger } = setup()
     let changes = 0

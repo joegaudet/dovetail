@@ -1,15 +1,21 @@
 // PresenceRoom against the real server core on the in-page FakeHub.
 import { describe, expect, it } from 'vitest'
 import { JsonAwareness } from '@dovetail-ts/crdt'
+import type { JsonObject } from '@dovetail-ts/crdt'
 import type { ClientMessage } from '@dovetail-ts/protocol'
-import { Connection, PresenceRoom } from '../src/index.ts'
+import { Connection, PresenceRoom, readPresence } from '../src/index.ts'
 import type { PresenceRoomOptions, PresenceUser } from '../src/index.ts'
 import { FakeClock, FakeHub, NetworkSwitch } from '../../test-support/src/index.ts'
 import { createDovetailServer } from '../../server/src/server.ts'
 import { settle } from './helpers.ts'
 
-const ann: PresenceUser = { id: 'u1', name: 'Ann', color: '#f00' }
-const bob: PresenceUser = { id: 'u2', name: 'Bob', color: '#00f', avatarUrl: '/bob.png' }
+const ann: PresenceUser = { id: 'u1', name: 'Ann', color: '#ff0000' }
+const bob: PresenceUser = {
+  id: 'u2',
+  name: 'Bob',
+  color: '#0000ff',
+  avatarUrl: 'https://example.com/bob.png',
+}
 
 function world() {
   const clock = new FakeClock()
@@ -33,7 +39,7 @@ function world() {
   }
   const pointers = () =>
     sent.flatMap(m => (m.type === 'awareness' && m.state ? [m.state['pointer']] : []))
-  return { clock, connect, room, pointers }
+  return { clock, connect, room, pointers, sent }
 }
 
 describe('PresenceRoom', () => {
@@ -151,6 +157,35 @@ describe('PresenceRoom', () => {
     ])
   })
 
+  it('replaces a color that is not #rrggbb, drops an avatar that is not https, and keeps no prototype key', () => {
+    const hostile = JSON.parse(
+      '{"user":{"id":"u9","name":"Eve","color":"red;background:url(x)","avatarUrl":"javascript:alert(1)"},' +
+        '"__proto__":{"polluted":true},"constructor":{"x":1},"prototype":1,"mood":"ok"}',
+    ) as JsonObject
+    const presence = readPresence(hostile)
+    expect(presence?.user).toEqual({ id: 'u9', name: 'Eve', color: '#6b7280' })
+    expect(Object.keys(presence?.extra ?? {})).toEqual(['mood'])
+    expect(Object.getPrototypeOf(presence?.extra)).toBe(Object.prototype)
+    expect(({} as Record<string, unknown>)['polluted']).toBeUndefined()
+    const http = readPresence({ user: { ...bob, avatarUrl: 'http://example.com/b.png' } })
+    expect(http?.user).toEqual({ id: 'u2', name: 'Bob', color: '#0000ff' })
+    expect(readPresence({ user: { ...bob } })?.user).toEqual(bob)
+  })
+
+  it('sends the null awareness state before it leaves the room', async () => {
+    const w = world()
+    const a = w.room(ann)
+    await settle(w.clock)
+    a.presence.destroy()
+    await settle(w.clock)
+    const tail = w.sent.filter(m => m.type === 'leave' || m.type === 'awareness').slice(-2)
+    expect(tail.map(m => (m.type === 'awareness' ? `awareness ${m.state}` : m.type))).toEqual([
+      'awareness null',
+      'leave',
+    ])
+    expect(a.connection.error).toBeUndefined()
+  })
+
   it('shows the peers of a room that another holder joined before', async () => {
     const w = world()
     const connection = w.connect()
@@ -190,5 +225,7 @@ describe('PresenceRoom', () => {
     awareness.applyRemoteState('s9', { user: { ...bob } })
     expect(presence.state.peers.map(p => p.clientId)).toEqual(['s9'])
     presence.destroy()
+    // The editor carets of the doc session use `user`, so it stays.
+    expect(awareness.getLocalState()).toEqual({ loroCursor: [1, 2], user: ann })
   })
 })

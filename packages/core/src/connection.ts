@@ -88,6 +88,11 @@ export interface ConnectionOptions {
    * `ackTimeout` moves the connection to Reconnecting. 0 sends no ping. Default 30 000.
    */
   heartbeatInterval?: number
+  /**
+   * Gets each error that a listener throws. The other listeners still get the message, and the
+   * connection stays open. The default is `console.error`.
+   */
+  onError?: (error: unknown) => void
 }
 
 /** The statechart of the connection. The connection does the work in its hooks. */
@@ -192,6 +197,8 @@ interface Pending {
 interface RoomEntry {
   cursor: string | undefined
   joined: boolean
+  /** The join request in flight, or undefined. */
+  joining: Promise<unknown> | undefined
   waiters: { resolve(): void; reject(error: Error): void }[]
 }
 
@@ -247,7 +254,7 @@ export class Connection implements ConnectionHost {
     this.machine.subscribe(machine => {
       if (machine.state === last) return
       last = machine.state
-      for (const listener of [...this.#states]) listener(last)
+      for (const listener of [...this.#states]) this.#call(listener, last)
     })
     this.#network.subscribe(() => this.#networkChanged())
   }
@@ -322,11 +329,12 @@ export class Connection implements ConnectionHost {
   join(room: string, since?: string): Promise<void> {
     let entry = this.#rooms.get(room)
     if (!entry) {
-      entry = { cursor: since, joined: false, waiters: [] }
+      entry = { cursor: since, joined: false, joining: undefined, waiters: [] }
       this.#rooms.set(room, entry)
-      if (this.isOpen) this.#sendJoin(room, entry)
     }
     if (entry.joined) return Promise.resolve()
+    // A join that failed (forbidden, rate-limited or no answer) sends again at the next call.
+    if (this.isOpen && !entry.joining) this.#sendJoin(room, entry)
     const waiting = entry
     return new Promise((resolve, reject) => waiting.waiters.push({ resolve, reject }))
   }
@@ -371,7 +379,7 @@ export class Connection implements ConnectionHost {
   }
 
   #holdersChanged(room: string): void {
-    for (const listener of [...this.#holderListeners]) listener(room)
+    for (const listener of [...this.#holderListeners]) this.#call(listener, room)
   }
 
   /**
@@ -447,7 +455,11 @@ export class Connection implements ConnectionHost {
       // A teardown can reject it before the await below. The await still sees the rejection.
       welcome.catch(() => {})
       await transport.open()
-      if (signal.aborted) return
+      if (signal.aborted) {
+        // The teardown came while the transport opened, so it did not close it.
+        transport.close(1000, 'closed by the client')
+        return
+      }
       transport.send({
         type: 'hello',
         versions: [...SUPPORTED_VERSIONS],
@@ -496,7 +508,10 @@ export class Connection implements ConnectionHost {
       pending.reject(new NetworkError('the connection closed before the answer'))
     }
     this.#pending.clear()
-    for (const entry of this.#rooms.values()) entry.joined = false
+    for (const entry of this.#rooms.values()) {
+      entry.joined = false
+      entry.joining = undefined
+    }
   }
 
   /** Sends a ping after the heartbeat interval. A ping with no pong drops the connection. */
@@ -536,9 +551,21 @@ export class Connection implements ConnectionHost {
     } else if (message.type === 'feed') {
       const entry = this.#rooms.get(message.room)
       if (entry) entry.cursor = message.cursor
-      for (const listener of [...(this.#feeds.get(message.room) ?? [])]) listener(message)
+      for (const listener of [...(this.#feeds.get(message.room) ?? [])])
+        this.#call(listener, message)
     }
-    for (const listener of [...(this.#listeners.get(message.type) ?? [])]) listener(message)
+    for (const listener of [...(this.#listeners.get(message.type) ?? [])]) {
+      this.#call(listener, message)
+    }
+  }
+
+  /** Calls one listener. An error goes to `onError`, so the other listeners still run. */
+  #call<T>(listener: (value: T) => void, value: T): void {
+    try {
+      listener(value)
+    } catch (error) {
+      ;(this.#options.onError ?? console.error)(error)
+    }
   }
 
   #handshakeMessage(message: ServerMessage): void {
@@ -601,27 +628,47 @@ export class Connection implements ConnectionHost {
 
   #sendJoin(room: string, entry: RoomEntry): void {
     const since = entry.cursor
-    this.#request({
+    const joining = this.#request({
       type: 'join',
       id: this.#id(),
       room,
       ...(since === undefined ? {} : { since }),
-    }).then(
+    })
+    entry.joining = joining
+    // Only the answer to the newest join of the entry counts.
+    const current = () => this.#rooms.get(room) === entry && entry.joining === joining
+    joining.then(
       answer => {
-        if (this.#rooms.get(room) !== entry) return
+        if (!current()) return
+        entry.joining = undefined
         if (answer.type === 'reject') {
           const error = new ProtocolError('forbidden', answer.errors[0]?.detail ?? 'join refused')
           for (const waiter of entry.waiters.splice(0)) waiter.reject(error)
           return
         }
-        if (answer.type === 'ack' && answer.cursor !== undefined) entry.cursor = answer.cursor
+        if (answer.type === 'ack') this.#joinCursor(entry, since, answer.cursor)
         entry.joined = true
         for (const waiter of entry.waiters.splice(0)) waiter.resolve()
-        for (const listener of [...(this.#joins.get(room) ?? [])]) listener()
+        for (const listener of [...(this.#joins.get(room) ?? [])]) this.#call(listener, undefined)
       },
-      // A drop: the next open joins again.
-      () => {},
+      (error: unknown) => {
+        // A drop: the waiters wait, and the next open joins again.
+        if (!current() || !this.isOpen) return
+        // A server error or no answer in time: the next join() sends again.
+        entry.joining = undefined
+        const failure = error instanceof Error ? error : new NetworkError(String(error))
+        for (const waiter of entry.waiters.splice(0)) waiter.reject(failure)
+      },
     )
+  }
+
+  /**
+   * Sets the cursor of a room at the join ack. A join with `since` keeps that cursor: the
+   * replay comes after the ack, and its feed messages move the cursor. When the socket drops
+   * before the replay, the next join asks for the same ops again.
+   */
+  #joinCursor(entry: RoomEntry, since: string | undefined, cursor: string | undefined): void {
+    if (since === undefined && cursor !== undefined) entry.cursor = cursor
   }
 
   #request(message: Extract<ClientMessage, { id: string }>): Promise<Answer> {
