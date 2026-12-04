@@ -76,3 +76,6 @@ the Joinery `Harness` class (sync getters on `@ember/test-helpers`), not a Harne
 `ToastBridgeHarness` does not extend it. It reads the Joinery `Toaster` by its roles. The
 notification demo is in `test-app/app/stories/notifications/demo.ts` and runs on `inPageServer()` of
 `@dovetail-ts/server/browser` (ADR 0020).
+
+Changed by ADR 0025: the inbox holds the per-user room and reads only its feed, and `markRead` and
+`archive` send only the fields that change.

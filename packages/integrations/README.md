@@ -198,7 +198,7 @@ A Lattice message goes to the Lattice doc server, and the other writes go to `ne
 ```ts
 import { createDocServer } from '@ember-lattice/server'
 import { createDovetailServer } from '@dovetail-ts/server'
-import { latticeServerBridge } from '@dovetail-ts/integrations/lattice'
+import { latticeServerBridge, parseLatticeRoom } from '@dovetail-ts/integrations/lattice'
 
 const bridge = latticeServerBridge({
   docServer: createDocServer({ store, engine }),
@@ -207,13 +207,20 @@ const bridge = latticeServerBridge({
 })
 const dovetail = createDovetailServer({
   handleWrite: write => bridge.handleWrite(write),
-  authorize: (user, room) => canOpen(user, room),
+  onSessionEnd: session => bridge.onSessionEnd(session),
+  authorize: (user, room) => {
+    if (!room.startsWith('lattice:')) return canAccess(user, room)
+    const parsed = parseLatticeRoom(room) // { docId, clientId } or null
+    return parsed !== null && canOpen(user, parsed.docId)
+  },
 })
 ```
 
 - The `authorize` hook must let a user join and write only the `lattice:` rooms of the docs
-  that the user can open.
-- Give the server `onSessionEnd: session => bridge.onSessionEnd(session)`. When a connection
+  that the user can open. Read the doc id with `parseLatticeRoom(room)`. It gives null for a
+  room name that is not `lattice:<docId>:<clientId>`. `latticeRoom(docId, clientId)` throws when
+  an id has a `:`, so a room name has one meaning only.
+- `onSessionEnd: session => bridge.onSessionEnd(session)` is necessary. When a connection
   closes, the bridge closes the Lattice connection of each client room of that session, as the
   Lattice socket server does. It does not close a connection that a newer session uses. A
   reconnect then makes a new Lattice connection, and the client joins again with its seq.

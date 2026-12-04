@@ -57,7 +57,7 @@ import { PresenceRoom } from '@dovetail-ts/core'
 const presence = new PresenceRoom({
   connection,
   room: 'board:1',
-  user: { id: 'u1', name: 'Ann', color: '#c33', avatarUrl: '/ann.png' },
+  user: { id: 'u1', name: 'Ann', color: '#cc3333', avatarUrl: 'https://example.com/ann.png' },
 })
 const stop = presence.subscribe(state => render(state.self, state.peers))
 container.addEventListener('pointermove', event => {
@@ -69,7 +69,7 @@ input.addEventListener('input', () => presence.typing())
 
 | Option               | Default      | What it does                                                              |
 | -------------------- | ------------ | ------------------------------------------------------------------------- |
-| `user`               | (required)   | `{ id, name, color, avatarUrl? }`.                                        |
+| `user`               | (required)   | `{ id, name, color, avatarUrl? }`. `color` is `#rrggbb`.                  |
 | `connection`, `room` | none         | A room without a document. The presence room joins it.                    |
 | `awareness`          | none         | The awareness of a document (`docSession.handle.awareness`).              |
 | `clock`              | `globalThis` | The timers.                                                               |
@@ -89,7 +89,9 @@ The Ember service takes `awayAfter`, `typingTimeout`, `pointerThrottle` and `clo
 - The pointer field is `pointer`, not `cursor`, because the Yjs carets use the awareness field
   `cursor` for the editor selection.
 - Remote states are not trusted. `readPresence(state)` checks each one: a state with no valid
-  user is not a peer, and a field that is not valid gets its default.
+  user is not a peer, and a field that is not valid gets its default. A color that is not
+  `#rrggbb` becomes gray (`#6b7280`), and an `avatarUrl` that is not an absolute `https:` URL is
+  dropped.
 
 ## How the awareness moves
 
@@ -101,18 +103,27 @@ The Ember service takes `awayAfter`, `typingTimeout`, `pointerThrottle` and `clo
 - After a `leave`, a disconnect or a timeout, the server sends `state: null` for that client, and
   the others remove it.
 
-## The colors
+## Names, colors and avatars
 
-The name, the color and the avatar URL of a peer come from that peer, so the components do not
-trust them:
+The name, the color and the avatar URL of a peer come from that peer. They are client data, not
+a verified identity. Only `user.id` comes from the server: when the session has a user, the
+server sets `state.user.id` to the id that `authenticate` gave, unless an `authorizeAwareness`
+hook gives the state. Read [Security](../servers/security.md).
+
+Give each user these values:
+
+- `color`: a `#rrggbb` color, for example `#1d4ed8`. Other peers read a remote color only in
+  this form, and show gray (`#6b7280`) for another value.
+- `avatarUrl`: an absolute `https:` URL. Other peers drop another URL, also a relative one.
+
+The components check the values again before they use them:
 
 - A name shows only as text.
 - A color goes into a style only when it is a hex color (`#rgb`, `#rgba`, `#rrggbb` or
-  `#rrggbbaa`). Another value, for example `url(...)`, shows as gray. Use hex colors.
-- An avatar URL goes to the image only when it is an `https:` URL. A relative URL, for example
-  `/ann.png`, passes on an `https:` page. Give `@allowAvatarUrl` (a function of the URL that
-  returns true or false) to the avatar stack to use your own policy. An avatar with a refused
-  URL shows the initials.
+  `#rrggbbaa`). Another value, for example `url(...)`, shows as gray.
+- An avatar URL goes to the image only when it is an `https:` URL. Give `@allowAvatarUrl` (a
+  function of the URL that returns true or false) to the avatar stack to use your own policy. An
+  avatar with a refused URL shows the initials.
 
 The components use the Joinery tokens. Joinery has no green or amber token, so the status dots
 use `--dovetail-online` and `--dovetail-away`. Set them to change the colors.

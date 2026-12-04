@@ -51,6 +51,10 @@ const stop = sync.subscribe('note:1')
   give the page to `sync.ledger.receive({ op: 'upsert', document })`, so it rebases on the
   writes that wait.
 - After a reconnect, the connection joins each room again with the last cursor.
+- When the server cannot send each change after that cursor (its history is shorter, it forgot
+  the room, or it restarted), the `ack` of the join has `reset: true` and the current cursor, and
+  no feed comes after it. The changes in the gap are lost to the client. Load the records of the
+  room again with the API of your app, and give them to `sync.ledger.receive`, as at the start.
 
 ## The store sink
 

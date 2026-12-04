@@ -44,7 +44,19 @@ end
 
 The options are the options of `Dovetail::Server`: `authenticate`, `authorize`, `handle_write`,
 `docs`, `merge_updates`, `notifications`, `limits`, `awareness_timeout`, `fanout`, `feed_log`,
-`on_error`, `on_session_end`, `allow_anonymous` and `validate_update`. They work as the hooks of the [Node server](node-server.md).
+`on_error`, `on_session_end`, `allow_anonymous`, `validate_update`, `authorize_awareness` and
+`on_warning`. They work as the hooks of the [Node server](node-server.md):
+
+- `authorize` allows only when it gives `true`. Without it, a server with `authenticate` warns at
+  the start through `on_warning` (default `warn`).
+- `authorize_awareness: ->(user, room, state) { state }` gives the awareness state to relay, or
+  false to refuse it. Without it, the server sets `state["user"]["id"]` to the id of the user.
+- `validate_update: ->(update, context) { true }` gets the bytes of each doc update. False or an
+  exception refuses the update with `invalid-message`.
+- The write hash of `handle_write` has the write `id`. The offline queue sends a write again with
+  the same id, so keep the ids that you applied and skip a resend.
+
+Read [Security](security.md) before you go to production.
 
 Never give a missing or blank token to a database query: `User.find_by(dovetail_token: nil)`
 finds the first user with no token. The server refuses a missing or blank token before it calls
@@ -122,9 +134,15 @@ inbox `url: '/dovetail'`.
 - A broadcast goes through ActionCable, so each process gets it (`CableFanout`).
 - The feed cursors come from `Rails.cache` (`CacheFeedLog`). The cache must have an atomic
   `increment`.
+- A custom feed log has `append(room, ops)`, `cursor(room)` and `since(room, seq)`. `since` must
+  give nil when it does not have each entry after `seq`, so the join gets `reset: true`.
+- `Dovetail::MemoryFeedLog.new(history: 1000, history_bytes: 1 MiB)` and the other memory stores
+  of the `dovetail` gem are for development and tests only.
+- The gems have no socket limits (connections, frame rate, buffered bytes). ActionCable and the
+  Rack server own the sockets: set the limits there, or in a proxy.
 - When the cache does not have each op after the `since` of a join (an entry expired, the
-  cursor is older than the history, or the cache was cleared), the `ack` has `reset: true` and
-  the client loads the room again.
+  cursor is older than the history, or the cache was cleared), the `ack` has `reset: true`. Load
+  the records of the room again: read [The store feed](../features/store-feed.md).
 - The process runs one sweep of the old awareness states each 5 s, when the server starts.
 - ActionCable logs the data of each action. The channel hides the token of a `hello` frame in
   that log line (`"token":"[FILTERED]"`).

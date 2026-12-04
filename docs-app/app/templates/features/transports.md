@@ -41,13 +41,19 @@ const transport = new WebSocketTransport({ url: 'wss://example.com/dovetail/ws' 
 ```ts
 import { SseTransport } from '@dovetail-ts/transport-sse'
 
-const transport = new SseTransport({ url: 'https://example.com/dovetail/sse' })
+const transport = new SseTransport({
+  url: 'https://example.com/dovetail/sse',
+  headers: { Authorization: `Bearer ${session.token}` },
+})
 ```
 
 - The server frames arrive on one event stream. Each client frame goes in its own POST, in order.
 - Options: `url`, `fetch`, `headers` and `limits`.
-- `open()` resolves on the `open` event of the stream. That event has a connection id, and the
-  POSTs go to `<url>/<connection>`. The id is a secret.
+- `open()` resolves on the `open` event of the stream. That event has a connection id. Each POST
+  goes to `<url>`, with the id in the `Dovetail-Connection` header, so the id does not go into
+  the access logs. The id is a secret.
+- Give the `Authorization` header in `headers`. The server needs the same header on the stream
+  and on each POST, and refuses a POST with another header (403).
 - A failed POST or a stream that stops closes the transport.
 
 Use SSE when a proxy or a host does not let WebSockets through.

@@ -10,8 +10,8 @@ WebSocket and SSE.
 import { createDovetailServer, listen } from '@dovetail-ts/server'
 
 const server = createDovetailServer({
-  authenticate: async token => users.findByToken(token), // { id } or null
-  authorize: async (user, room, action) => canAccess(user, room, action), // 'join' | 'write'
+  authenticate, // Read Auth hooks: null for a blank token, and a digest in constant time.
+  authorize: async (user, room, action) => (await canAccess(user, room, action)) === true,
   handleWrite: async ({ user, room, op }) => {
     const document = await save(user, op)
     return document
@@ -23,7 +23,9 @@ const { url, close } = await listen(server, { port: 3000, path: '/dovetail' })
 ```
 
 `listen(server, { port, hostname, path })` serves the routes on Node with `ws`, and gives
-`{ port, url, close() }`.
+`{ port, url, close() }`. The `authenticate` function is on the
+[Auth hooks](../features/auth-hooks.md) page. Read [Security](security.md) before you go to
+production.
 
 ## The hooks
 
@@ -75,12 +77,31 @@ stores:
 
 When the history of a room does not have each op after the `since` of a join (the cursor is
 older, the room was forgotten, or the server restarted), the `ack` has `reset: true` and no feed
-follows. The client must load the room again. The first cursor of a room comes from the clock,
-so a cursor of an earlier process never matches a new op.
+follows. The client must load the room again: read
+[The store feed](../features/store-feed.md). The first cursor of a room comes from the clock, so
+a cursor of an earlier process never matches a new op.
 
 The memory stores (`MemoryDocPersistence`, `MemoryNotificationStore`) are for development and
 tests only. `MemoryDocPersistence({ maxDocBytes })` refuses an update that makes a document larger
 than `maxDocBytes` (default 16 MiB of base64) with a `too-large` error.
+
+### authorizeAwareness
+
+The name, the color and the avatar of a presence state are client data. Without this hook, the
+server sets only `state.user.id`, when the session has a user. With the hook, the server relays
+the state that the hook gives, so set the id in the hook:
+
+```ts
+const server = createDovetailServer<User>({
+  authorizeAwareness: (user, room, state) => {
+    if (!user) return false
+    return { ...state, user: { id: user.id, name: user.name, color: user.color } }
+  },
+})
+```
+
+The hook gets each `awareness` message with a state. False refuses it with `forbidden`. A
+`state: null` (the client leaves) does not go to the hook.
 
 Each hook can return a promise. The type parameter of `createDovetailServer<User>` is the type of
 your user: `authenticate` gives it, and the other hooks get it.
@@ -167,8 +188,9 @@ app, give your own stores:
   user.
 
 The server answers a `doc-sync` step 1 with one step 2 for each stored update, in order. With
-`mergeUpdates` (for example `Y.mergeUpdates` for Yjs), it sends one merged update. When `mergeUpdates` throws (for example on a bad stored update), the
-error goes to `onError` and the server sends the stored updates one by one.
+`mergeUpdates` (for example `Y.mergeUpdates` for Yjs), it sends one merged update. When
+`mergeUpdates` throws (for example on a bad stored update), the error goes to `onError` and the
+server sends the stored updates one by one.
 
 `validateUpdate(update, { user, session, room, doc })` checks each update before the server
 stores and relays it. It gets the bytes. False, or an exception, refuses the update with an
