@@ -1,7 +1,7 @@
 # 0024: Review fixes on the server side
 
-Status: proposed (2026-12-03). It changes parts of ADR 0012 (the SSE route, `worker_pool_size`)
-and the version rule of `docs/protocol.md`, so it needs the agreement of the maintainer.
+Status: accepted (2026-12-03). It changes parts of ADR 0012 (the SSE route, `worker_pool_size`)
+and the version rule of `docs/protocol.md`. The maintainer accepted these changes.
 
 ## Context
 
