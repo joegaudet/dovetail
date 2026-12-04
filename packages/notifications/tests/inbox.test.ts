@@ -64,6 +64,22 @@ describe('NotificationInbox', () => {
     expect((await w.server.notifications.get('u1', n.id))?.attributes.readAt).not.toBeNull()
   })
 
+  it('does not un-archive a notification with an offline mark read', async () => {
+    const n = await w.notify()
+    const { inbox, client } = await w.tab()
+    w.network.set('offline')
+    await settle(w.clock)
+    await inbox.markRead(n.id)
+    await w.server.archive('u1', n.id)
+    w.network.set('online')
+    await settle(w.clock, 1000)
+    expect(client.state.queued).toBe(0)
+    expect(inbox.items).toEqual([])
+    const stored = await w.server.notifications.get('u1', n.id)
+    expect(stored?.attributes.archivedAt).not.toBeNull()
+    expect(stored?.attributes.readAt).not.toBeNull()
+  })
+
   it('archives an item: it is removed from the list', async () => {
     const n = await w.notify()
     const { inbox } = await w.tab()
@@ -173,6 +189,40 @@ describe('NotificationInbox', () => {
     await inbox.retry()
     expect(inbox.unread).toBe(0)
     expect(inbox.state).toBe('idle')
+  })
+
+  it('ignores the notification resources of a room that is not the per-user room', async () => {
+    const real = await w.notify('commented', 'n1')
+    const { inbox, client } = await w.tab()
+    client.subscribe('note:1')
+    await settle(w.clock)
+    const seen: string[] = []
+    inbox.onNotification(n => seen.push(n.id))
+    const fake = (id: string, verb: string) => ({
+      type: 'notification',
+      id,
+      attributes: {
+        verb,
+        createdAt: '2026-12-03T11:00:00.000Z',
+        readAt: null,
+        seenAt: null,
+        archivedAt: null,
+      },
+      relationships: {
+        actor: { data: { type: 'user', id: 'admin' } },
+        target: { data: { type: 'note', id: 'x' } },
+      },
+    })
+    w.server.publish('note:1', { data: fake('fake-1', 'approved') })
+    w.server.publish('note:1', {
+      data: { type: 'note', id: '1', attributes: {} },
+      included: [fake('fake-2', 'approved')],
+    })
+    w.server.publish('note:1', { data: fake(real.id, 'approved') })
+    w.server.remove('note:1', { type: 'notification', id: real.id })
+    await settle(w.clock)
+    expect(inbox.items.map(n => [n.id, n.verb])).toEqual([[real.id, 'commented']])
+    expect(seen).toEqual([])
   })
 
   it('gives a text for each notification, which the host can change', async () => {

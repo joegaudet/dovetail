@@ -3,7 +3,7 @@ import { Extension } from '@tiptap/core'
 import type { Node } from '@tiptap/pm/model'
 import type { EditorState } from '@tiptap/pm/state'
 import { Cursor, LoroList, LoroText, UndoManager } from 'loro-crdt'
-import type { ContainerID, LoroDoc } from 'loro-crdt'
+import type { ContainerID, LoroDoc, PeerID } from 'loro-crdt'
 import {
   CHILDREN_KEY,
   createNodeFromLoroObj,
@@ -34,6 +34,32 @@ function syncState(state: EditorState) {
 /** The awareness field of the Loro carets: the bytes of a `CursorEphemeralStore` update. */
 const CURSOR_FIELD = 'loroCursor'
 
+/** The color of a caret when the color of the peer is not a hex color. */
+const FALLBACK_COLOR = '#6b7280'
+
+/**
+ * The caret of a peer, as `loro-prosemirror` draws it. The color and the name come from the
+ * peer, so they are not trusted: the color must be a hex color, and the DOM properties take
+ * the values, not a style string.
+ */
+function caret(store: CursorEphemeralStore, peer: PeerID): HTMLElement {
+  const user = store.getAll()[peer]?.user
+  const color =
+    typeof user?.color === 'string' &&
+    /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(user.color)
+      ? user.color
+      : FALLBACK_COLOR
+  const element = document.createElement('span')
+  element.classList.add('ProseMirror-loro-cursor')
+  element.style.borderColor = color
+  const label = document.createElement('div')
+  label.style.backgroundColor = color
+  label.textContent = user?.name ?? peer.slice(0, 6)
+  // The word joiners keep the caret on the line of the text.
+  element.append('\u2060', label, '\u2060')
+  return element
+}
+
 /** The binding of `@dovetail-ts/crdt-loro` documents. */
 export const loroBinding: EditorBinding = {
   engine: 'loro',
@@ -59,7 +85,10 @@ export const loroBinding: EditorBinding = {
           ]
           if (cursors) {
             plugins.push(
-              LoroEphemeralCursorPlugin(store, { user: { name: user.name, color: user.color } }),
+              LoroEphemeralCursorPlugin(store, {
+                user: { name: user.name, color: user.color },
+                createCursor: peer => caret(store, peer),
+              }),
             )
           }
           return plugins

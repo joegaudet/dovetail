@@ -44,6 +44,33 @@ describe('bridgeToasts', () => {
     expect(shown).toEqual(['message: ana mentioned on note n1'])
   })
 
+  it('shows no toast for a notification resource of another room', async () => {
+    const { inbox, client } = await w.tab()
+    client.subscribe('note:1')
+    await settle(w.clock)
+    const { shown, toasts } = recorder()
+    bridgeToasts({ toasts, inbox, client })
+    w.server.publish('note:1', {
+      data: {
+        type: 'notification',
+        id: 'fake-1',
+        attributes: {
+          verb: 'approved',
+          createdAt: '2026-12-03T11:00:00.000Z',
+          readAt: null,
+          seenAt: null,
+          archivedAt: null,
+        },
+        relationships: {
+          actor: { data: { type: 'user', id: 'admin' } },
+          target: { data: { type: 'note', id: 'x' } },
+        },
+      },
+    })
+    await settle(w.clock)
+    expect(shown).toEqual([])
+  })
+
   it('shows only the types of the host, and never a muted type', async () => {
     const { inbox, client } = await w.tab()
     const { shown, toasts } = recorder()

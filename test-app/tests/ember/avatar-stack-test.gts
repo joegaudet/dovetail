@@ -89,4 +89,42 @@ module('Ember | <Dovetail::AvatarStack>', function (hooks) {
     await stack.state.should.equal('empty')
     await stack.names.should.deep.equal([])
   })
+
+  test('gives an image only an https URL', async function () {
+    const withUrl = (name: string, avatarUrl: string) => ({
+      ...person(name),
+      user: { ...person(name).user, avatarUrl },
+    })
+    const urls: PresenceSource = {
+      state: {
+        self: withUrl('Ana', 'https://127.0.0.1:1/ana.png'),
+        peers: [
+          withUrl('Ben', 'javascript:alert(1)'),
+          withUrl('Cy', 'http://127.0.0.1:1/cy.png'),
+          withUrl('Di', 'data:image/png;base64,AAAA'),
+          withUrl('Ed', '/ed.png'),
+        ].map((p, i) => ({ clientId: `c${i}`, ...p })),
+      },
+    }
+    await render(<template><AvatarStack @presence={{urls}} /></template>)
+    const stack = new AvatarStackHarness(ember())
+    await stack.names.should.deep.equal(['Ana', 'Ben', 'Cy', 'Di', 'Ed'])
+    await stack.imageUrls.should.deep.equal(['https://127.0.0.1:1/ana.png', '', '', '', ''])
+  })
+
+  test('takes a URL policy of the host', async function () {
+    const urls: PresenceSource = {
+      state: {
+        self: {
+          ...person('Ana'),
+          user: { ...person('Ana').user, avatarUrl: 'https://127.0.0.1:1/a.png' },
+        },
+        peers: [],
+      },
+    }
+    const never = () => false
+    await render(<template><AvatarStack @presence={{urls}} @allowAvatarUrl={{never}} /></template>)
+    const stack = new AvatarStackHarness(ember())
+    await stack.imageUrls.should.deep.equal([''])
+  })
 })

@@ -36,6 +36,14 @@ export class AvatarStackHarness extends DovetailHarness {
     return this.elementBy(testId('dovetail-avatar-label')).map(label => sizeOf(label))
   }
 
+  /**
+   * The image URL that each visible avatar gives to its image, in order. An empty string when the
+   * avatar has no image, for example when the URL policy refuses the URL of the peer.
+   */
+  async imageUrls(): Promise<string[]> {
+    return this.#avatars().map(avatar => avatar.attribute('data-avatar-url').then(url => url ?? ''))
+  }
+
   /** The number of people that the overflow count holds. 0 when it does not show. */
   async overflow(): Promise<number> {
     return Number(await this.self.attribute('data-overflow'))
@@ -89,6 +97,14 @@ export class LiveCursorsHarness extends DovetailHarness {
       return `${await cursor.attribute('data-x')},${await cursor.attribute('data-y')}`
     }
     return null
+  }
+
+  /** The color of each remote pointer (the `--dovetail-cursor` property), in order. */
+  async colors(): Promise<string[]> {
+    return this.#cursors().map(async cursor => {
+      const style = (await cursor.attribute('style')) ?? ''
+      return /--dovetail-cursor:\s*([^;]*)/.exec(style)?.[1]?.trim() ?? ''
+    })
   }
 
   #cursors() {

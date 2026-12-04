@@ -3,6 +3,7 @@ import { setupRenderingTest } from 'ember-qunit'
 import { render } from '@ember/test-helpers'
 import { ember } from '@harnessed-ts/ember'
 import { LiveCursors, LivePresence, Presence } from '@dovetail-ts/ember'
+import type { PresenceSource } from '@dovetail-ts/ember'
 import { LiveCursorsHarness } from '@dovetail-ts/test-support'
 import { ana, ben, setupRetries, world } from './world.ts'
 
@@ -38,5 +39,36 @@ module('Ember | <Dovetail::LiveCursors>', function (hooks) {
     bob.presence.setPointer(null)
     await anas.cursorNames.should.deep.equal([])
     w.destroy()
+  })
+
+  test('does not put a color of a peer that is not a hex color in a style', async function () {
+    const peer = (clientId: string, name: string, color: string) => ({
+      clientId,
+      user: { id: clientId, name, color },
+      status: 'online' as const,
+      typing: false,
+      pointer: { x: 0.5, y: 0.5 },
+      extra: {},
+    })
+    const hostile: PresenceSource = {
+      state: {
+        self: { ...peer('me', 'Ana', '#1d4ed8'), pointer: null },
+        peers: [
+          peer('c1', 'Ben', '#b91c1c'),
+          peer('c2', 'Cy', 'url(https://evil.test/x.png)'),
+          peer('c3', 'Di', 'var(--secret)'),
+        ],
+      },
+    }
+    await render(
+      <template>
+        <LiveCursors @presence={{hostile}}>
+          <div style="block-size: 100px; inline-size: 200px">Board</div>
+        </LiveCursors>
+      </template>,
+    )
+    const cursors = new LiveCursorsHarness(ember())
+    await cursors.cursorNames.should.deep.equal(['Ben', 'Cy', 'Di'])
+    await cursors.colors.should.deep.equal(['#b91c1c', '#6b7280', '#6b7280'])
   })
 })

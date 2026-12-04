@@ -94,6 +94,10 @@ names.
 - The inbox must be on the sink, because the server does not send the feed of a write back to its
   sender. The optimistic change of "mark as read" reaches the inbox only through the ledger and
   the sink.
+- The sink gets the ops of all the rooms of the sync client. Only the feed of the per-user room
+  and the HTTP pages can add or delete a notification. A notification resource from another room
+  can change only the read, seen and archived times of a notification that the inbox has. The
+  inbox ignores its other fields, and it makes no toast.
 - Offline, `markAllRead()` queues a mark read for each loaded unread item, and sends the request
   when the connection opens again. The wait for the request is in memory: after a reload, only
   the queued mark reads stay.
