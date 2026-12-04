@@ -96,8 +96,23 @@ export interface DovetailServerOptions<U extends User = User> {
   authenticate?(token: string | undefined): U | null | Promise<U | null>
   /** Gives a missing or blank token to `authenticate` as `undefined`. Default false. */
   allowAnonymous?: boolean
-  /** Decides each join and each write. Without it, each one is allowed. */
+  /**
+   * Decides each join and each write. Only `true` allows. Without it, each one is allowed, and
+   * the server warns at the start when it has `authenticate`.
+   */
   authorize?(user: U | null, room: string, action: RoomAction): boolean | Promise<boolean>
+  /**
+   * Checks an awareness state before the relay: gives the state to relay (the same or a new one),
+   * or false to refuse it with `forbidden`. Without it, the server sets `state.user.id` to the
+   * id of the user of the session, when the session has a user and `state.user` is an object.
+   */
+  authorizeAwareness?(
+    user: U | null,
+    room: string,
+    state: JsonObject,
+  ): JsonObject | false | Promise<JsonObject | false>
+  /** Gets each warning of the server. Default: `console.warn`. */
+  onWarning?(message: string): void
   /** Applies a write. Without it, the server acks each write and feeds the op as it is. */
   handleWrite?(write: WriteContext<U>): WriteResult | Promise<WriteResult>
   /** Where the doc updates stay. Default: memory. */
@@ -249,6 +264,11 @@ export class DovetailServer<U extends User = User> {
     this.notifications = options.notifications ?? new MemoryNotificationStore()
     this.#docs = options.docs ?? new MemoryDocPersistence()
     this.#clock = options.clock ?? SYSTEM_CLOCK
+    if (options.authenticate && !options.authorize) {
+      ;(options.onWarning ?? console.warn)(
+        'dovetail: the server has no authorize hook, so each user can join and write each room.',
+      )
+    }
   }
 
   /** The open connections. */
@@ -464,7 +484,8 @@ export class DovetailServer<U extends User = User> {
 
   async #allowed(user: U | null, room: string, action: RoomAction): Promise<boolean> {
     if (isUserRoom(room) && (user === null || room !== userRoom(user.id))) return false
-    return (await this.#options.authorize?.(user, room, action)) ?? true
+    if (!this.#options.authorize) return true
+    return (await this.#options.authorize(user, room, action)) === true
   }
 
   #joined(session: Session<U>, room: string): void {
@@ -507,9 +528,13 @@ export class DovetailServer<U extends User = User> {
           return this.#storeUpdate(session, message.room, message.doc, message.update)
         this.#joined(session, message.room)
         return this.#sync(session, message.room, message.doc)
-      case 'awareness':
+      case 'awareness': {
         this.#joined(session, message.room)
-        return this.#awareness(session, message.room, message.state)
+        if (message.state === null) return this.#awareness(session, message.room, null)
+        const state = await this.#checkAwareness(session, message.room, message.state)
+        if (session.closed || !session.rooms.has(message.room)) return
+        return this.#awareness(session, message.room, state)
+      }
     }
   }
 
@@ -677,6 +702,21 @@ export class DovetailServer<U extends User = User> {
       }
     }
     for (const update of updates) session.send({ type: 'doc-sync', room, doc, step: 2, update })
+  }
+
+  /** The state to relay: the one of `authorizeAwareness`, or the state with the user id. */
+  async #checkAwareness(session: Session<U>, room: string, state: JsonObject): Promise<JsonObject> {
+    const hook = this.#options.authorizeAwareness
+    if (hook) {
+      const checked = await hook(session.user, room, state)
+      if (checked === false) throw new Refusal('forbidden', 'You cannot send this awareness state.')
+      return checked
+    }
+    const user = state['user']
+    if (!session.user || typeof user !== 'object' || user === null || Array.isArray(user))
+      return state
+    // The name and the other fields are client data. Only the id comes from the server.
+    return { ...state, user: { ...user, id: session.user.id } }
   }
 
   #awareness(session: Session<U>, name: string, state: JsonObject | null): void {

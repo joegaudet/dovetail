@@ -54,3 +54,10 @@ join has `reset: true` and no feed follows, so the client loads the room again. 
 of a room comes from the clock (in microseconds), so a cursor of an earlier process never matches
 a new op. `MemoryFeedLog.new(history: 1000, history_bytes: 1 MiB)` limits each room.
 `MemoryDocPersistence.new(max_doc_bytes: 16 MiB)` refuses a larger document with `too-large`.
+
+`authorize` allows only when it gives `true`. Without it, a server with `authenticate` warns at
+the start (`on_warning:`, default `warn`). `authorize_awareness: ->(user, room, state) { state }`
+gives the awareness state to relay, or false to refuse it. Without it, the server sets
+`state["user"]["id"]` to the id of the user. `Dovetail::Protocol.parse` never raises: it refuses
+a string that is not valid UTF-8, counts the length of a name in UTF-16 units and checks the
+range of each field of a date-time, as `parseMessage` does.

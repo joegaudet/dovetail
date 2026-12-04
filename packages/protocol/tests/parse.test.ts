@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_LIMITS, encodeMessage, parseMessage } from '../src/index.ts'
 import type { ClientMessage, Message, ParseResult, ServerMessage } from '../src/index.ts'
@@ -249,5 +250,26 @@ describe('the limits of parseMessage', () => {
     const state: Record<string, unknown> = {}
     state['self'] = state
     expect(failure(parseMessage({ type: 'awareness', room: 'a', state })).code).toBe('too-large')
+  })
+})
+
+/** The parity cases: the Ruby specs (protocol_spec.rb) run the same file. */
+const PARITY = JSON.parse(readFileSync(new URL('./parity.json', import.meta.url), 'utf8')) as {
+  name: string
+  from: 'client' | 'server'
+  limits?: Record<string, number>
+  message: unknown
+  ok?: true
+  code?: string
+  path?: string
+}[]
+
+describe('parity with Dovetail::Protocol.parse', () => {
+  it.each(PARITY.map(c => [c.name, c]))('%s', (_name, c) => {
+    for (const input of [c.message, JSON.stringify(c.message)]) {
+      const result = parseMessage(input, { from: c.from, limits: c.limits })
+      if (c.ok) expect(result.ok).toBe(true)
+      else expect(failure(result)).toMatchObject({ code: c.code, path: c.path })
+    }
   })
 })

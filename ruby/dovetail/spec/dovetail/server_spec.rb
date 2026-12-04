@@ -16,7 +16,7 @@ RSpec.describe Dovetail::Server do
   let(:server) do
     # The time 0, so the cursors of a new room start at c1.
     described_class.new(authenticate: ->(token) { token == "bad" ? nil : { "id" => token || "anonymous" } },
-                        feed_log: Dovetail::MemoryFeedLog.new(clock: -> { Time.at(0) }))
+                        feed_log: Dovetail::MemoryFeedLog.new(clock: -> { Time.at(0) }), on_warning: ->(_message) {})
   end
 
   def client(token = nil, room = nil)
@@ -72,6 +72,13 @@ RSpec.describe Dovetail::Server do
       wire = Wire.new
       send(s.connect(wire), { "type" => "hello", "versions" => [1] })
       expect(wire.next).to include("type" => "welcome", "user" => { "id" => "anonymous" })
+    end
+
+    it "answers a frame with bytes that are not UTF-8 with an error, and does not raise (S11)" do
+      _, wire, = client("u1")
+      session = server.connect(wire)
+      expect { session.receive("{\"type\":\"hello\",\"versions\":[1],\"token\":\"\xff\"}".b.force_encoding("UTF-8")) }.not_to raise_error
+      expect(wire.frames.last).to include("type" => "error", "code" => "invalid-message")
     end
 
     it "refuses a hello with no common version" do
@@ -362,6 +369,54 @@ RSpec.describe Dovetail::Server do
       send(session, { "type" => "doc-update", "room" => "n", "doc" => "d", "update" => "AAED" })
       send(session, { "type" => "doc-sync", "room" => "n", "doc" => "d", "step" => 1, "stateVector" => "" })
       expect(wire.frames.last).to include("step" => 2, "update" => "Ag==")
+    end
+  end
+
+  describe "awareness identity (S9)" do
+    it "sets state.user.id to the user of the session by default" do
+      a, = client("u1", "n")
+      _, wb, = client("u2", "n")
+      send(a, { "type" => "awareness", "room" => "n", "state" => { "user" => { "id" => "u2", "name" => "Fake" } } })
+      expect(wb.next["state"]).to eq("user" => { "id" => "u1", "name" => "Fake" })
+    end
+
+    it "lets authorize_awareness change or refuse a state" do
+      s = described_class.new(authorize_awareness: lambda { |_user, _room, state|
+        state["typing"] == "no" ? false : state.merge("checked" => true)
+      })
+      wires = Array.new(2) { Wire.new }
+      a, = wires.map do |wire|
+        session = s.connect(wire)
+        send(session, { "type" => "hello", "versions" => [1] })
+        send(session, { "type" => "join", "id" => "j", "room" => "n" })
+        wire.frames.clear
+        session
+      end
+      send(a, { "type" => "awareness", "room" => "n", "state" => { "typing" => "no" } })
+      expect(wires[0].next).to include("code" => "forbidden")
+      send(a, { "type" => "awareness", "room" => "n", "state" => { "typing" => true } })
+      expect(wires[1].next["state"]).to eq("typing" => true, "checked" => true)
+    end
+  end
+
+  describe "authorize answers (S13)" do
+    it "allows only true: a hook that gives nil or a string refuses" do
+      [nil, "yes"].each do |answer|
+        s = described_class.new(authorize: ->(*) { answer })
+        wire = Wire.new
+        session = s.connect(wire)
+        send(session, { "type" => "hello", "versions" => [1] })
+        send(session, { "type" => "join", "id" => "j", "room" => "n" })
+        expect(wire.frames.last).to include("code" => "forbidden")
+      end
+    end
+
+    it "warns at the start when authenticate has no authorize" do
+      warnings = []
+      described_class.new(authenticate: ->(_t) {}, on_warning: ->(m) { warnings << m })
+      described_class.new(authenticate: ->(_t) {}, authorize: ->(*) { true }, on_warning: ->(m) { warnings << m })
+      expect(warnings.size).to eq(1)
+      expect(warnings.first).to match(/authorize/)
     end
   end
 

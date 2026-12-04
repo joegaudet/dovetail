@@ -113,8 +113,12 @@ module Dovetail
                    merge_updates: nil, notifications: MemoryNotificationStore.new, limits: {},
                    awareness_timeout: 30, clock: -> { Time.now }, fanout: LocalFanout.new,
                    feed_log: MemoryFeedLog.new, on_error: nil, on_session_end: nil, allow_anonymous: false,
-                   validate_update: nil)
+                   validate_update: nil, authorize_awareness: nil, on_warning: ->(message) { warn(message) })
       @validate_update = validate_update
+      @authorize_awareness = authorize_awareness
+      if authenticate && !authorize
+        on_warning.call("dovetail: the server has no authorize hook, so each user can join and write each room.")
+      end
       @authenticate = authenticate
       @allow_anonymous = allow_anonymous
       @authorize = authorize
@@ -202,14 +206,15 @@ module Dovetail
 
     # @api private
     def handle(session, text)
-      result = Protocol.parse(text, from: :client, limits: @limits.slice(*Protocol::DEFAULT_LIMITS.keys))
-      unless result.ok?
-        return session.send_message("type" => "error", "code" => result.error[:code],
-                                    "message" => result.error[:message][0, 200])
-      end
-
-      message = result.message
+      message = {}
       begin
+        result = Protocol.parse(text, from: :client, limits: @limits.slice(*Protocol::DEFAULT_LIMITS.keys))
+        unless result.ok?
+          return session.send_message("type" => "error", "code" => result.error[:code],
+                                      "message" => result.error[:message][0, 200])
+        end
+
+        message = result.message
         dispatch(session, message)
       rescue Refusal => e
         session.send_message(error(message, e.code, e.message))
@@ -272,7 +277,7 @@ module Dovetail
     def allowed?(user, room, action)
       return false if Protocol.user_room?(room) && (user.nil? || room != Protocol.user_room(user_id(user)))
 
-      @authorize.nil? || @authorize.call(user, room, action) ? true : false
+      @authorize.nil? || @authorize.call(user, room, action) == true
     end
 
     def joined!(session, room)
@@ -307,7 +312,8 @@ module Dovetail
         end
       when "awareness"
         joined!(session, message["room"])
-        awareness(session, message["room"], message["state"])
+        state = message["state"]
+        awareness(session, message["room"], state.nil? ? nil : check_awareness(session, message["room"], state))
       end
     end
 
@@ -455,6 +461,20 @@ module Dovetail
       updates.each do |update|
         session.send_message("type" => "doc-sync", "room" => room, "doc" => doc, "step" => 2, "update" => update)
       end
+    end
+
+    # The state to relay: the one of `authorize_awareness`, or the state with the user id.
+    def check_awareness(session, room, state)
+      if @authorize_awareness
+        checked = @authorize_awareness.call(session.user, room, state)
+        raise Refusal.new("forbidden", "You cannot send this awareness state.") unless checked.is_a?(Hash)
+
+        return checked
+      end
+      return state unless session.user && state["user"].is_a?(Hash)
+
+      # The name and the other fields are client data. Only the id comes from the server.
+      state.merge("user" => state["user"].merge("id" => user_id(session.user)))
     end
 
     def awareness(session, room, state)

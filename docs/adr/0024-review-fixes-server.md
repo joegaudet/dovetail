@@ -161,3 +161,29 @@ old client: a frame without `seq` runs as before.
 `{ docId, clientId }` for `lattice:<docId>:<clientId>` and null for each other name. The server
 bridge uses it, so a presence message for the doc `a:b` cannot pass in the room
 `lattice:a:b:c` of the doc `a`. The guide shows `parseLatticeRoom` in the `authorize` hook.
+
+### The identity of an awareness state (S9)
+
+`authorizeAwareness(user, room, state)` (Ruby `authorize_awareness`) gives the state to relay, or
+false to refuse it with `forbidden`. Without the hook, when the session has a user and
+`state.user` is an object, the server sets `state.user.id` to the id of that user. The name and
+the other fields stay client data, and the guide says so. A session with no user (no
+`authenticate`) relays the state as it is.
+
+### `authorize` allows only `true` (S13)
+
+Both servers allow an action only when the hook gives `true` (Node: `=== true`, Ruby: `== true`).
+A server with `authenticate` and no `authorize` sends one warning at the start through
+`onWarning` (default `console.warn`; Ruby `on_warning`, default `warn`). A server with no
+`authenticate` does not warn, because it has no users: the demos and many tests are such servers.
+
+### The Ruby parser never raises, and matches the TS parser (S11, S12)
+
+`Dovetail::Protocol.parse` refuses a string that is not valid UTF-8 (`invalid-message`) and
+catches each other exception as `invalid-message`. The server calls it inside its `rescue`.
+It now counts the length of a name in UTF-16 units, checks the depth of each JSON field from the
+field (the root limit of `JSON.parse` is `max_depth + 8`, a guard only), and checks the range of
+each field of a date-time. `Date.parse` of V8 checks the range of each field, but not the days of
+a month, so both parsers accept `2026-02-31`. `packages/protocol/tests/parity.json` has the cases
+that both test suites run. The conformance cases `parse-name-utf16` and `parse-impossible-date`
+run them on each server.

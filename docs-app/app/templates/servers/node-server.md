@@ -30,21 +30,23 @@ const { url, close } = await listen(server, { port: 3000, path: '/dovetail' })
 `createDovetailServer(options)` gives a `DovetailServer`. Its options are the hooks and the
 stores:
 
-| Option             | Default           | What it does                                                                                                                  |
-| ------------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `authenticate`     | none (user null)  | `(token) => user \| null`. Null refuses the `hello`.                                                                          |
-| `allowAnonymous`   | false             | Gives a missing or blank token to `authenticate` as `undefined`. Without it, the server refuses such a token before the hook. |
-| `authorize`        | allow             | `(user, room, action) => boolean`, for each join, and with `write` for each write, doc update and doc sync step 2.            |
-| `handleWrite`      | ack, feed the op  | `({ user, session, id, room, op }) => WriteResult`. `id` is the write id, so a host can skip a resend.                        |
-| `docs`             | memory            | A `DocPersistence`: the doc updates of each document, as base64.                                                              |
-| `mergeUpdates`     | none              | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2. When it throws, the sync sends each update.             |
-| `validateUpdate`   | none              | `(update, { user, session, room, doc }) => boolean`. False refuses a doc update with `invalid-message`.                       |
-| `notifications`    | memory            | A `NotificationStore`.                                                                                                        |
-| `limits`           | protocol defaults | The limits of `parseMessage` and of the server. Read [Limits](#limits).                                                       |
-| `awarenessTimeout` | 30000 ms          | The time after which an awareness state with no update goes.                                                                  |
-| `clock`            | the system clock  | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                                                                      |
-| `onError`          | none              | Gets each exception of a hook. The client gets a safe `internal` error.                                                       |
-| `onSessionEnd`     | none              | `(session) => void`, once when a connection closes. Read below.                                                               |
+| Option               | Default             | What it does                                                                                                                                                               |
+| -------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `authenticate`       | none (user null)    | `(token) => user \| null`. Null refuses the `hello`.                                                                                                                       |
+| `allowAnonymous`     | false               | Gives a missing or blank token to `authenticate` as `undefined`. Without it, the server refuses such a token before the hook.                                              |
+| `authorize`          | allow               | `(user, room, action) => boolean`. Only `true` allows. Called for each join, and with `write` for each write, doc update and doc sync step 2.                              |
+| `authorizeAwareness` | set `state.user.id` | `(user, room, state) => state \| false`. Gives the state to relay, or false to refuse it (`forbidden`). Without it, the server sets `state.user.id` to the id of the user. |
+| `onWarning`          | `console.warn`      | Gets each warning, as the one for `authenticate` with no `authorize`.                                                                                                      |
+| `handleWrite`        | ack, feed the op    | `({ user, session, id, room, op }) => WriteResult`. `id` is the write id, so a host can skip a resend.                                                                     |
+| `docs`               | memory              | A `DocPersistence`: the doc updates of each document, as base64.                                                                                                           |
+| `mergeUpdates`       | none                | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2. When it throws, the sync sends each update.                                                          |
+| `validateUpdate`     | none                | `(update, { user, session, room, doc }) => boolean`. False refuses a doc update with `invalid-message`.                                                                    |
+| `notifications`      | memory              | A `NotificationStore`.                                                                                                                                                     |
+| `limits`             | protocol defaults   | The limits of `parseMessage` and of the server. Read [Limits](#limits).                                                                                                    |
+| `awarenessTimeout`   | 30000 ms            | The time after which an awareness state with no update goes.                                                                                                               |
+| `clock`              | the system clock    | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                                                                                                                   |
+| `onError`            | none                | Gets each exception of a hook. The client gets a safe `internal` error.                                                                                                    |
+| `onSessionEnd`       | none                | `(session) => void`, once when a connection closes. Read below.                                                                                                            |
 
 ### Limits
 

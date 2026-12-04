@@ -42,6 +42,7 @@ function setup(options: DovetailServerOptions = {}) {
     authenticate: token => (token === 'bad' ? null : { id: token ?? 'anonymous' }),
     // The time 0, so the cursors of a new room start at c1.
     clock: { now: () => 0, setTimeout, clearTimeout },
+    onWarning: () => {},
     ...options,
   })
   const s = server
@@ -581,6 +582,55 @@ describe('docs', () => {
     const a = await joined(hub, 'note:1')
     a.send({ type: 'doc-update', room: 'note:9', doc: 'body', update: 'AAEC' })
     expect(await a.next()).toMatchObject({ type: 'error', code: 'not-joined' })
+  })
+})
+
+describe('awareness identity (S9)', () => {
+  it('sets state.user.id to the user of the session by default', async () => {
+    const { hub } = setup()
+    const a = await joined(hub, 'note:1', 'u1')
+    const b = await joined(hub, 'note:1', 'u2')
+    a.send({
+      type: 'awareness',
+      room: 'note:1',
+      state: { user: { id: 'u2', name: 'Fake' }, typing: true },
+    })
+    expect(await b.next()).toMatchObject({
+      state: { user: { id: 'u1', name: 'Fake' }, typing: true },
+    })
+  })
+
+  it('lets authorizeAwareness change or refuse a state', async () => {
+    const { hub } = setup({
+      authorizeAwareness: (user, _room, state) =>
+        state['typing'] === 'no' ? false : { ...state, by: user?.id ?? null },
+    })
+    const a = await joined(hub, 'note:1', 'u1')
+    const b = await joined(hub, 'note:1', 'u2')
+    a.send({ type: 'awareness', room: 'note:1', state: { typing: 'no' } })
+    expect(await a.next()).toMatchObject({ type: 'error', code: 'forbidden' })
+    a.send({ type: 'awareness', room: 'note:1', state: { typing: true } })
+    expect(await b.next()).toMatchObject({ state: { typing: true, by: 'u1' } })
+  })
+})
+
+describe('authorize answers (S13)', () => {
+  it('allows only true: a hook that gives undefined refuses', async () => {
+    const { hub } = setup({ authorize: vi.fn() })
+    const c = await client(hub)
+    c.send({ type: 'hello', versions: [1], token: 'u1' })
+    await c.next()
+    c.send({ type: 'join', id: 'j1', room: 'note:1' })
+    expect(await c.next()).toMatchObject({ type: 'error', ref: 'j1', code: 'forbidden' })
+  })
+
+  it('warns at the start when authenticate has no authorize', () => {
+    const onWarning = vi.fn()
+    createDovetailServer({ authenticate: () => null, onWarning })
+    createDovetailServer({ authenticate: () => null, authorize: () => true, onWarning })
+    createDovetailServer({ onWarning })
+    expect(onWarning).toHaveBeenCalledTimes(1)
+    expect(onWarning.mock.calls[0]?.[0]).toMatch(/authorize/)
   })
 })
 

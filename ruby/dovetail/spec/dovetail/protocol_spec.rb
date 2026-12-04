@@ -99,6 +99,30 @@ RSpec.describe Dovetail::Protocol do
     expect(described_class.user_room?("user:")).to be(false)
   end
 
+  it "never raises, also on a string that is not valid UTF-8 (S11)" do
+    bad = "\xff\xfe".b.force_encoding("UTF-8")
+    update = { "type" => "doc-update", "room" => "a", "doc" => "d", "update" => bad }
+    expect(failure(update)).to include(code: "invalid-message", path: "update")
+    expect(failure(JSON.generate(update.merge("update" => "AA==")).sub("AA==", bad))[:code]).to eq("invalid-message")
+    expect(failure({ "type" => "join", "id" => bad, "room" => "a" })[:path]).to eq("id")
+    expect(failure({ "type" => "awareness", "room" => "a", "state" => { "x" => bad } })[:path]).to eq("state.x")
+  end
+
+  # The parity cases of @dovetail-ts/protocol (packages/protocol/tests/parity.json) (S12).
+  JSON.parse(File.read(File.expand_path("../../../../packages/protocol/tests/parity.json", __dir__))).each do |c|
+    it "parity: #{c['name']}" do
+      limits = (c["limits"] || {}).to_h { |key, value| [key.gsub(/([A-Z])/) { "_#{::Regexp.last_match(1).downcase}" }.to_sym, value] }
+      [c["message"], JSON.generate(c["message"])].each do |input|
+        result = described_class.parse(input, from: c["from"].to_sym, limits: limits)
+        if c["ok"]
+          expect(result.error).to be_nil
+        else
+          expect(result.error).to include(code: c["code"], path: c["path"])
+        end
+      end
+    end
+  end
+
   it "has the error codes of @dovetail-ts/protocol" do
     source = File.read(File.expand_path("../../../../packages/protocol/src/messages.ts", __dir__))
     described_class::ERROR_CODES.each { |code| expect(source).to include("'#{code}'") }

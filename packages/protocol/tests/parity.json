@@ -1,0 +1,180 @@
+[
+  {
+    "name": "an impossible date-time",
+    "from": "client",
+    "message": {
+      "type": "write",
+      "id": "w1",
+      "room": "note:1",
+      "op": {
+        "op": "upsert",
+        "document": {
+          "data": {
+            "type": "notification",
+            "id": "n1",
+            "attributes": {
+              "verb": "v",
+              "createdAt": "2026-99-99T99:99:99Z",
+              "readAt": null,
+              "seenAt": null
+            },
+            "relationships": {
+              "actor": {
+                "data": {
+                  "type": "user",
+                  "id": "u1"
+                }
+              },
+              "target": {
+                "data": {
+                  "type": "note",
+                  "id": "1"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "code": "invalid-message",
+    "path": "op.document.data.attributes.createdAt"
+  },
+  {
+    "name": "a date-time with each field in range",
+    "from": "client",
+    "message": {
+      "type": "write",
+      "id": "w1",
+      "room": "note:1",
+      "op": {
+        "op": "upsert",
+        "document": {
+          "data": {
+            "type": "notification",
+            "id": "n1",
+            "attributes": {
+              "verb": "v",
+              "createdAt": "2026-02-31T23:59:59.5+02:00",
+              "readAt": null,
+              "seenAt": null
+            },
+            "relationships": {
+              "actor": {
+                "data": {
+                  "type": "user",
+                  "id": "u1"
+                }
+              },
+              "target": {
+                "data": {
+                  "type": "note",
+                  "id": "1"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "ok": true
+  },
+  {
+    "name": "a name of 400 UTF-16 units (200 astral characters)",
+    "from": "client",
+    "message": {
+      "type": "join",
+      "id": "j1",
+      "room": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    },
+    "code": "too-large",
+    "path": "room"
+  },
+  {
+    "name": "a name of 256 UTF-16 units",
+    "from": "client",
+    "message": {
+      "type": "join",
+      "id": "j1",
+      "room": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+    },
+    "ok": true
+  },
+  {
+    "name": "the depth of a field counts from the field",
+    "from": "server",
+    "limits": {
+      "maxDepth": 2
+    },
+    "message": {
+      "type": "feed",
+      "room": "r",
+      "cursor": "c1",
+      "ops": [
+        {
+          "op": "upsert",
+          "document": {
+            "data": {
+              "type": "note",
+              "id": "1",
+              "attributes": {
+                "a": {
+                  "b": 1
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ok": true
+  },
+  {
+    "name": "a field over the depth limit",
+    "from": "server",
+    "limits": {
+      "maxDepth": 2
+    },
+    "message": {
+      "type": "feed",
+      "room": "r",
+      "cursor": "c1",
+      "ops": [
+        {
+          "op": "upsert",
+          "document": {
+            "data": {
+              "type": "note",
+              "id": "1",
+              "attributes": {
+                "a": {
+                  "b": {
+                    "c": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "code": "too-large",
+    "path": "ops[0].document.data.attributes.a.b"
+  },
+  {
+    "name": "an awareness state at the depth limit",
+    "from": "client",
+    "limits": {
+      "maxDepth": 2
+    },
+    "message": {
+      "type": "awareness",
+      "room": "r",
+      "state": {
+        "a": {
+          "b": 1
+        }
+      }
+    },
+    "ok": true
+  }
+]

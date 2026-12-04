@@ -136,6 +136,40 @@ export function conformanceCases(): ConformanceCase[] {
       ],
     },
     {
+      id: 'parse-name-utf16',
+      title: 'The server counts the length of a name in UTF-16 units',
+      steps: [
+        ...hello(),
+        { sendRaw: JSON.stringify({ type: 'join', id: 'j1', room: '\u{1F600}'.repeat(200) }) },
+        { expect: { type: 'error', code: 'too-large' } },
+      ],
+    },
+    {
+      id: 'parse-impossible-date',
+      title: 'The server refuses a notification with an impossible date-time',
+      steps: [
+        ...joined('a', 'user:u1', 'u1'),
+        {
+          sendRaw: JSON.stringify({
+            type: 'write',
+            id: 'w1',
+            room: 'user:u1',
+            op: {
+              op: 'upsert',
+              document: {
+                data: {
+                  type: 'notification',
+                  id: 'n1',
+                  attributes: { readAt: '2026-99-99T99:99:99Z' },
+                },
+              },
+            },
+          }),
+        },
+        { expect: { type: 'error', code: 'invalid-message' } },
+      ],
+    },
+    {
       id: 'join-ack',
       title: 'The server acks a join',
       steps: joined('a', room('join-ack')),

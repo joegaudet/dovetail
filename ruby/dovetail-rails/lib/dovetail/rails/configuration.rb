@@ -6,7 +6,7 @@ module Dovetail
     class Configuration
       OPTIONS = %i[authenticate authorize handle_write docs merge_updates notifications limits
                    awareness_timeout fanout feed_log on_error on_session_end allow_anonymous
-                   validate_update].freeze
+                   validate_update authorize_awareness on_warning].freeze
 
       attr_accessor(*OPTIONS)
 

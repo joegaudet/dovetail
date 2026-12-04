@@ -154,7 +154,10 @@ of the `DocEngine` (ADR 0002). The server relays them and does not read them.
 
 `awareness` sends the state of one client in a room: the user, the status, the cursor and
 typing. The state is a JSON object, or null to remove it. The server relays it to the other
-members of the room, with `clientId` set to the session of the sender.
+members of the room, with `clientId` set to the session of the sender. A server can change the
+state before the relay, or refuse it with `forbidden`. When the session has a user and
+`state.user` is an object, the server sets `state.user.id` to the id of that user. The other
+fields (a name, a color) are client data.
 
 ```json
 {

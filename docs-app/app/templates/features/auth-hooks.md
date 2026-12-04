@@ -65,8 +65,14 @@ end
   `User.find_by(dovetail_token: nil)` finds the first user with no token.
 - Keep a digest of each token, not the token, and compare it in constant time
   (`ActiveSupport::SecurityUtils.secure_compare`).
-- `authorize` gives true or false. A refusal is an `error` with the code `forbidden`. Without the
-  hook, each join and each write is allowed.
+- `authorize` gives true or false. Only `true` allows: `undefined` or another value refuses. A
+  refusal is an `error` with the code `forbidden`. Without the hook, each join and each write is
+  allowed, and a server with `authenticate` warns at the start (`onWarning`, Ruby `on_warning`).
+- The server calls `authorize` with `write` for each write, each `doc-update` and each `doc-sync`
+  step 2.
+- The names in presence and comments are client data. The server sets `state.user.id` of each
+  awareness state to the id of the authenticated user. `authorizeAwareness(user, room, state)`
+  (Ruby `authorize_awareness`) can change a state or refuse it.
 - A user can join only the own per-user room (`user:<id>`), whatever `authorize` answers.
 - An exception in a hook goes to `onError`. The client gets an `internal` error with no detail.
   An `error` message never has the token or the text of a server exception.
