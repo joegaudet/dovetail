@@ -61,6 +61,32 @@ RSpec.describe Dovetail::Channel do
     expect(described_class.action_methods).to eq(Set["receive"])
   end
 
+  context "with numbered frames (R6)" do
+    before { Dovetail::Rails.configure { |c| c.fanout = Dovetail::LocalFanout.new } }
+
+    def numbered(channel, seq, message) = channel.receive({ "frame" => JSON.generate(message), "seq" => seq })
+
+    it "runs the frames of a connection in the order of their numbers" do
+      channel, connection = subscribe
+      numbered(channel, 1, { "type" => "hello", "versions" => [1] })
+      numbered(channel, 2, { "type" => "join", "id" => "j1", "room" => "n" })
+      # The pool ran the join (4) before the leave (3).
+      numbered(channel, 4, { "type" => "join", "id" => "j2", "room" => "n" })
+      expect(frames(connection).map { |f| f["ref"] }).to eq([nil, "j1"])
+      numbered(channel, 3, { "type" => "leave", "id" => "l1", "room" => "n" })
+      expect(frames(connection).map { |f| f["ref"] }).to eq([nil, "j1", "l1", "j2"])
+    end
+
+    it "ends the session when too many frames wait for a missing number" do
+      channel, connection = subscribe
+      numbered(channel, 1, { "type" => "hello", "versions" => [1] })
+      (3..(Dovetail::Channel::MAX_WAITING + 3)).each { |seq| numbered(channel, seq, { "type" => "ping", "id" => "p#{seq}" }) }
+      expect(frames(connection).last).to include("type" => "error", "code" => "rate-limited")
+      numbered(channel, 2, { "type" => "ping", "id" => "p2" })
+      expect(frames(connection).last).to include("code" => "rate-limited")
+    end
+  end
+
   it "answers data with no frame string with an invalid-message error" do
     channel, connection = subscribe
     channel.receive({ "frame" => { "type" => "hello" } })

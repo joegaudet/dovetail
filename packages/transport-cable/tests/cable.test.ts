@@ -50,7 +50,12 @@ describe('CableTransport', () => {
     fake.channel().connected?.()
     await opening
     transport.send({ type: 'ping', id: 'p1' })
-    expect(fake.sent).toEqual([{ frame: '{"type":"ping","id":"p1"}' }])
+    transport.send({ type: 'ping', id: 'p2' })
+    // The number lets the channel run the frames in order: ActionCable runs them on a pool.
+    expect(fake.sent).toEqual([
+      { frame: '{"type":"ping","id":"p1"}', seq: 1 },
+      { frame: '{"type":"ping","id":"p2"}', seq: 2 },
+    ])
     const got: ServerMessage[] = []
     transport.onMessage(m => got.push(m))
     fake.channel().received?.({ frame: '{"type":"pong","ref":"p1"}' })

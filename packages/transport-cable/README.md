@@ -13,6 +13,8 @@ await transport.open()
 
 Options: `url` (the transport makes and owns a consumer) or `consumer` (a consumer of your
 app, which the transport does not disconnect), `channel` (default `Dovetail::Channel`), `params`
-and `limits`. Each frame is the string field `frame` of the cable data. A disconnect closes the
+and `limits`. Each frame is the string field `frame` of the cable data, with its number `seq`
+(from 1): ActionCable runs the frames on a worker pool, and the channel runs them in the order of
+`seq`. A disconnect closes the
 transport, so ActionCable does not subscribe again by itself: the Connection makes a new
 transport. `sendText(text)` sends a frame as it is, for tests and proxies.

@@ -73,14 +73,16 @@ destroy:
 
 ```ruby
 class Note < ApplicationRecord
-  broadcasts_dovetail to: ->(note) { "note:#{note.id}" }
+  broadcasts_dovetail to: ->(note) { "note:#{note.id}" }, attributes: %i[title body updated_at]
 end
 ```
 
 - `to` is a room, a list of rooms, a method name or a proc.
 - `type` is the JSON:API type. The default is the model name, as `note`.
-- `document` is a proc that makes the document. The default document has the attributes of
-  `as_json` without the primary key, with camelCase keys.
+- `attributes` is the allowlist of the attributes to send, with camelCase keys in the document.
+- `document` is a proc that makes the document.
+- Give `attributes` or `document`. Each member of the room gets the document, so there is no
+  default of "each column": a secret column must never go to the feed by mistake.
 
 ## notifies_dovetail
 
@@ -123,8 +125,9 @@ inbox `url: '/dovetail'`.
 - When the cache does not have each op after the `since` of a join (an entry expired, the
   cursor is older than the history, or the cache was cleared), the `ack` has `reset: true` and
   the client loads the room again.
-- ActionCable runs the actions of a connection on a worker pool, so two frames can run in a
-  different order. Set `config.action_cable.worker_pool_size = 1` when the order matters.
+- ActionCable runs the actions of a connection on a worker pool, so two frames can arrive in a
+  different order. `@dovetail-ts/transport-cable` numbers each frame (`seq`), and the channel
+  runs the frames of a connection in that order. A frame with no number runs at once.
 - With the Redis adapter, `stream_from` subscribes after the `ack` of a join goes out. A feed in
   that short time does not reach the new member.
 - The awareness states and the default doc store are in the memory of each process. Give

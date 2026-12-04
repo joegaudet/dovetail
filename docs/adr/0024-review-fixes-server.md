@@ -135,3 +135,22 @@ The new `limits` of the Node server have safe defaults: `maxConnections` (10000)
   gives its own `ws` server without `maxPayload`. The README tells the host to set `maxPayload`
   too, because only `maxPayload` stops `ws` before it reads the frame.
 - The Ruby gems do not get these limits. ActionCable and the Rack server own the sockets there.
+
+### `broadcasts_dovetail` needs an allowlist (S7)
+
+`broadcasts_dovetail` raises `ArgumentError` without `attributes:` (an allowlist) or `document:`.
+The old default sent `as_json` of the record, so each column went to each member of the room. The
+generator makes no model, so it does not change. The marketing page (`docs/site/index.html`) has
+the old example. That file is not in the scope of this work.
+
+### The cable channel runs the frames of a connection in order (R6)
+
+ActionCable gives each frame of a connection to its worker pool (`send_async`) before the channel
+sees it, so a queue in the channel alone cannot restore the order. `CableTransport` now numbers
+each frame (`{ frame, seq }`, from 1). `Dovetail::Channel` keeps a frame until each frame with a
+lower number ran, then runs the frames that are ready, under one lock. A frame with no number
+runs at once. When more than 256 frames wait for a missing number, the channel sends
+`rate-limited` and ends the session. The conformance app now uses the default worker pool, so
+the suite checks the order. `config.action_cable.worker_pool_size = 1` is no longer needed. This
+replaces that part of ADR 0012. The transport is not released yet, so there is no shim for an
+old client: a frame without `seq` runs as before.

@@ -4,9 +4,13 @@ module Dovetail
   # The ActionCable channel of Dovetail. Each frame of the protocol is the string field `frame`
   # of the cable data, both ways (ADR 0012). `receive` is its only action.
   #
-  # ActionCable runs the actions of a connection on a worker pool, so two frames can run in a
-  # different order. Set `config.action_cable.worker_pool_size = 1` when the order matters.
+  # ActionCable runs the actions of a connection on a worker pool, so two frames can arrive in a
+  # different order. The client numbers each frame (`seq`, from 1), and the channel runs them in
+  # that order (R6). A frame with no number runs at once.
   class Channel < ActionCable::Channel::Base
+    # The frames that can wait for a missing number. Over it, the session ends.
+    MAX_WAITING = 256
+
     # The wire of the session. It is not the channel, because each public method of a channel
     # is an action that a client can call.
     class Sink
@@ -23,7 +27,11 @@ module Dovetail
 
     def receive(data)
       frame = data.is_a?(Hash) ? data["frame"] : nil
-      @session.receive(frame.is_a?(String) ? frame : "")
+      text = frame.is_a?(String) ? frame : ""
+      seq = data.is_a?(Hash) ? data["seq"] : nil
+      return @session.receive(text) unless seq.is_a?(Integer)
+
+      @order.synchronize { ordered(seq, text) }
     end
 
     # The callbacks are private: each public method of a channel is an action of the client.
@@ -31,6 +39,26 @@ module Dovetail
 
     def subscribed
       @session = Dovetail::Rails.server.connect(Sink.new(self))
+      @order = Mutex.new
+      @waiting = {}
+      @next_seq = 1
+    end
+
+    # Keeps the frame until each frame before it ran, then runs each frame that is ready.
+    def ordered(seq, text)
+      return if @waiting.nil? || seq < @next_seq
+
+      @waiting[seq] = text
+      if @waiting.size > MAX_WAITING
+        @waiting = nil
+        error = { "type" => "error", "code" => "rate-limited", "message" => "Too many frames out of order." }
+        transmit({ "frame" => Protocol.encode(error) })
+        return @session.close(1008, "too many frames out of order")
+      end
+      while (ready = @waiting.delete(@next_seq))
+        @next_seq += 1
+        @session.receive(ready)
+      end
     end
 
     def unsubscribed

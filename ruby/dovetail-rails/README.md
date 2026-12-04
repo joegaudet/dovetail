@@ -30,7 +30,7 @@ end
 mount Dovetail::Rails.notifications_app, at: "/dovetail/notifications"
 
 class Note < ApplicationRecord
-  broadcasts_dovetail to: ->(note) { "note:#{note.id}" }
+  broadcasts_dovetail to: ->(note) { "note:#{note.id}" }, attributes: %i[title body updated_at]
 end
 
 class Comment < ApplicationRecord
@@ -44,6 +44,9 @@ Never give a missing or blank token to a database query: `User.find_by(dovetail_
 finds the first user with no token. The server refuses a missing or blank token before it calls
 `authenticate`, unless `config.allow_anonymous = true`. Keep the check in the hook too.
 
+`broadcasts_dovetail` needs `attributes:` (an allowlist) or `document:`. It never sends each
+column of the record.
+
 The client uses `@dovetail-ts/transport-cable`, which subscribes to `Dovetail::Channel`.
 
 - A broadcast goes through ActionCable, so each process gets it (`CableFanout`).
@@ -52,8 +55,9 @@ The client uses `@dovetail-ts/transport-cable`, which subscribes to `Dovetail::C
 - When the cache does not have each op after the `since` of a join (an entry expired, the
   cursor is older than the history, or the cache was cleared), the `ack` has `reset: true` and
   the client loads the room again.
-- ActionCable runs the actions of a connection on a worker pool, so two frames can run in a
-  different order. Set `config.action_cable.worker_pool_size = 1` when the order matters.
+- ActionCable runs the actions of a connection on a worker pool, so two frames can arrive in a
+  different order. `@dovetail-ts/transport-cable` numbers each frame (`seq`), and the channel
+  runs the frames of a connection in that order. A frame with no number runs at once.
 - The `ack` of a join goes out only when the stream of the room is live (the pubsub adapter
   confirms the subscription). Thus a new member gets each broadcast after the join, with each
   adapter. The order of a broadcast and the `ack` is fixed only with a worker pool of 1 (see
