@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ClientTransport, ServerMessage } from '@dovetail-ts/protocol'
-import { FakeHub } from '../../test-support/src/index.ts'
-import { createDovetailServer } from '../src/index.ts'
+import { FakeClock, FakeHub } from '../../test-support/src/index.ts'
+import { MemoryDocPersistence, createDovetailServer } from '../src/index.ts'
 import type { DovetailServer, DovetailServerOptions } from '../src/index.ts'
 
 /** A client of the fake hub that keeps each message in a queue. */
@@ -40,6 +40,8 @@ function setup(options: DovetailServerOptions = {}) {
   const hub = new FakeHub()
   server = createDovetailServer({
     authenticate: token => (token === 'bad' ? null : { id: token ?? 'anonymous' }),
+    // The time 0, so the cursors of a new room start at c1.
+    clock: { now: () => 0, setTimeout, clearTimeout },
     ...options,
   })
   const s = server
@@ -259,6 +261,83 @@ describe('rooms and the store feed', () => {
     const a = await joined(hub, 'note:1')
     a.send({ type: 'join', id: 'j2', room: 'note:2' })
     expect(await a.next()).toMatchObject({ type: 'error', ref: 'j2', code: 'rate-limited' })
+  })
+})
+
+describe('cursors and reset (R11)', () => {
+  const publish = (server: DovetailServer, n: number) => {
+    for (let i = 0; i < n; i++) server.publish('note:1', note(`v${i}`).document)
+  }
+
+  it('answers a join with reset, and sends no feed, when it cannot replay after since', async () => {
+    const { hub, server } = setup({ limits: { feedHistory: 2 } })
+    const a = await joined(hub, 'other')
+    a.send({ type: 'join', id: 'j1', room: 'note:1', since: 'c5' })
+    expect(await a.next()).toEqual({ type: 'ack', ref: 'j1', cursor: 'c0', reset: true })
+    publish(server, 3)
+    expect(await a.next()).toMatchObject({ type: 'feed', cursor: 'c1' })
+    await a.next()
+    await a.next()
+    a.send({ type: 'join', id: 'j2', room: 'note:1', since: 'c0' })
+    expect(await a.next()).toEqual({ type: 'ack', ref: 'j2', cursor: 'c3', reset: true })
+    a.send({ type: 'join', id: 'j3', room: 'note:1', since: 'c1' })
+    expect(await a.next()).toEqual({ type: 'ack', ref: 'j3', cursor: 'c3' })
+    expect(await a.next()).toMatchObject({ type: 'feed', cursor: 'c3', ops: [{}, {}] })
+    a.send({ type: 'join', id: 'j4', room: 'note:1', since: 'x7' })
+    expect(await a.next()).toMatchObject({ ref: 'j4', reset: true })
+    expect(await a.quiet()).toBe(true)
+  })
+
+  it('starts the cursors of a room after each cursor of an earlier process', async () => {
+    const before = setup({ clock: { now: () => 5, setTimeout, clearTimeout } })
+    publish(before.server, 1)
+    expect(before.server.publish('note:1', note('x').document)).toBe('c5002')
+    before.server.close()
+    const after = setup({ clock: { now: () => 6, setTimeout, clearTimeout } })
+    publish(after.server, 3)
+    const a = await joined(after.hub, 'other')
+    a.send({ type: 'join', id: 'j1', room: 'note:1', since: 'c5002' })
+    expect(await a.next()).toEqual({ type: 'ack', ref: 'j1', cursor: 'c6003', reset: true })
+  })
+
+  it('limits the feed history in bytes', async () => {
+    const { hub, server } = setup({ limits: { feedHistoryBytes: 300 } })
+    for (let i = 0; i < 5; i++) server.publish('note:1', note('x'.repeat(100)).document)
+    const a = await joined(hub, 'other')
+    a.send({ type: 'join', id: 'j1', room: 'note:1', since: 'c0' })
+    expect(await a.next()).toMatchObject({ reset: true })
+    a.send({ type: 'join', id: 'j2', room: 'note:1', since: 'c4' })
+    expect(await a.next()).toEqual({ type: 'ack', ref: 'j2', cursor: 'c5' })
+    expect(await a.next()).toMatchObject({ cursor: 'c5' })
+  })
+
+  it('forgets a room with no members after roomIdleMs', async () => {
+    const clock = new FakeClock()
+    const { hub, server } = setup({ clock, limits: { roomIdleMs: 1000 } })
+    const a = await joined(hub, 'note:1')
+    server.publish('note:1', note('x').document)
+    await a.next()
+    server.publish('lonely', note('x').document)
+    clock.tick(999)
+    expect(server.rooms).toBe(2)
+    clock.tick(1)
+    expect(server.rooms).toBe(1)
+    a.send({ type: 'leave', id: 'l1', room: 'note:1' })
+    expect(await a.next()).toMatchObject({ ref: 'l1' })
+    clock.tick(999)
+    expect(server.rooms).toBe(1)
+    clock.tick(1)
+    expect(server.rooms).toBe(0)
+  })
+})
+
+describe('memory limits (S5)', () => {
+  it('refuses a doc update over the size limit of MemoryDocPersistence with too-large', async () => {
+    const { hub } = setup({ docs: new MemoryDocPersistence({ maxDocBytes: 6 }) })
+    const a = await joined(hub, 'note:1')
+    a.send({ type: 'doc-update', room: 'note:1', doc: 'body', update: 'AAEC' })
+    a.send({ type: 'doc-update', room: 'note:1', doc: 'body', update: 'AAED' })
+    expect(await a.next()).toMatchObject({ type: 'error', code: 'too-large' })
   })
 })
 

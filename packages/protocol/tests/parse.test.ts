@@ -27,6 +27,7 @@ const SERVER: ServerMessage[] = [
   { type: 'welcome', version: 1, session: 's1', user: { id: 'u1' } },
   { type: 'ack', ref: 'r1' },
   { type: 'ack', ref: 'r4', cursor: 'c10', document: doc },
+  { type: 'ack', ref: 'j1', cursor: 'c12', reset: true },
   {
     type: 'reject',
     ref: 'r4',
@@ -124,6 +125,12 @@ describe('parseMessage', () => {
     expect(
       failure(parseMessage({ type: 'doc-update', room: 'a', doc: 'd', update: '%%%' })).path,
     ).toBe('update')
+  })
+
+  it('refuses an ack with a reset that is not a boolean', () => {
+    expect(
+      failure(parseMessage({ type: 'ack', ref: 'j1', reset: 'yes' }, { from: 'server' })).path,
+    ).toBe('reset')
   })
 
   it('refuses a JSON:API document with a resource that has no type or id', () => {

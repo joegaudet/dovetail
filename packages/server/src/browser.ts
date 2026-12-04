@@ -11,7 +11,7 @@ export type {
   WriteContext,
   WriteResult,
 } from './server'
-export { MemoryDocPersistence, MemoryNotificationStore } from './stores'
+export { MemoryDocPersistence, MemoryNotificationStore, TooLargeError } from './stores'
 export type {
   DocPersistence,
   NotificationChanges,

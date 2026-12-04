@@ -26,7 +26,7 @@ import type {
   StoreOp,
   WriteMessage,
 } from '@dovetail-ts/protocol'
-import { MemoryDocPersistence, MemoryNotificationStore } from './stores'
+import { MemoryDocPersistence, MemoryNotificationStore, TooLargeError } from './stores'
 import type { DocPersistence, NotificationChanges, NotificationStore } from './stores'
 
 /** A user, as the host `authenticate` hook gives it. */
@@ -63,6 +63,10 @@ export interface ServerLimits extends Limits {
   maxRooms: number
   /** The feed ops that each room keeps for a join with `since`. Default 1000. */
   feedHistory: number
+  /** The bytes (of JSON) of the feed ops that each room keeps. Default 1 MiB. */
+  feedHistoryBytes: number
+  /** The time in ms after which the server forgets a room with no members. Default 600000. */
+  roomIdleMs: number
 }
 
 /** The timers of the server. A FakeClock of `@dovetail-ts/test-support` fits. */
@@ -128,7 +132,12 @@ export interface NotifyPayload {
 
 const SYSTEM_CLOCK: ServerClock = {
   now: () => Date.now(),
-  setTimeout: (run, ms) => setTimeout(run, ms),
+  setTimeout: (run, ms) => {
+    const timer = setTimeout(run, ms)
+    // A server timer must not keep a Node process alive. A browser timer has no unref.
+    ;(timer as { unref?: () => void }).unref?.()
+    return timer
+  },
   clearTimeout: id => clearTimeout(id as ReturnType<typeof setTimeout>),
 }
 
@@ -151,12 +160,28 @@ class Session<U extends User> {
 
 class Room<U extends User> {
   members = new Set<Session<U>>()
+  /** The seq of the last op. 0 until the first op. */
   seq = 0
-  log: { seq: number; op: StoreOp }[] = []
+  /** The seq before the first op. It comes from the clock, so it is above each earlier seq. */
+  base = 0
+  /** The seq of the last op that the log dropped. A join can replay only after it. */
+  floor = 0
+  log: { seq: number; op: StoreOp; bytes: number }[] = []
+  bytes = 0
+  idle: unknown
   awareness = new Map<Session<U>, { state: JsonObject; timer: unknown }>()
 
   get cursor(): string {
     return `c${this.seq}`
+  }
+
+  /** True when the log has each op after the cursor `since`. */
+  canReplay(since: string): boolean {
+    const match = /^c(\d+)$/.exec(since)
+    if (!match) return false
+    const after = Number(match[1])
+    if (after > this.seq) return false
+    return after >= this.floor || (after === 0 && this.floor === this.base)
   }
 }
 
@@ -184,10 +209,19 @@ export class DovetailServer<U extends User = User> {
   readonly #clock: ServerClock
   readonly #rooms = new Map<string, Room<U>>()
   readonly #sessions = new Set<Session<U>>()
+  /** The highest seq of this process, so a new room never gives a cursor again. */
+  #highest = 0
 
   constructor(options: DovetailServerOptions<U> = {}) {
     this.#options = options
-    this.limits = { ...DEFAULT_LIMITS, maxRooms: 100, feedHistory: 1000, ...options.limits }
+    this.limits = {
+      ...DEFAULT_LIMITS,
+      maxRooms: 100,
+      feedHistory: 1000,
+      feedHistoryBytes: 1024 * 1024,
+      roomIdleMs: 600_000,
+      ...options.limits,
+    }
     this.notifications = options.notifications ?? new MemoryNotificationStore()
     this.#docs = options.docs ?? new MemoryDocPersistence()
     this.#clock = options.clock ?? SYSTEM_CLOCK
@@ -325,16 +359,51 @@ export class DovetailServer<U extends User = User> {
   #feed(name: string, ops: StoreOp[], except?: Session<U>): string {
     this.#check(name, ops)
     const room = this.#room(name)
-    for (const op of ops) room.log.push({ seq: ++room.seq, op })
-    // shortcut: each room keeps its log in memory, also with no members; use a store to scale out.
-    room.log.splice(0, Math.max(0, room.log.length - this.limits.feedHistory))
+    if (room.seq === 0) {
+      // The cursors of a new room start at the clock (in microseconds), so they are above the
+      // cursors of an earlier room of the same name, also in an earlier process (R11).
+      room.seq =
+        room.base =
+        room.floor =
+          Math.max(Math.floor(this.#clock.now() * 1000), this.#highest)
+    }
+    for (const op of ops) {
+      const bytes = JSON.stringify(op).length
+      room.log.push({ seq: ++room.seq, op, bytes })
+      room.bytes += bytes
+    }
+    this.#highest = Math.max(this.#highest, room.seq)
+    // shortcut: each room keeps its log in memory; use a shared store to scale out.
+    const { feedHistory, feedHistoryBytes } = this.limits
+    while (
+      room.log.length > feedHistory ||
+      (room.log.length > 0 && room.bytes > feedHistoryBytes)
+    ) {
+      const dropped = room.log.shift()
+      room.floor = dropped?.seq ?? room.floor
+      room.bytes -= dropped?.bytes ?? 0
+    }
+    this.#idle(name, room)
     const message: ServerMessage = { type: 'feed', room: name, cursor: room.cursor, ops }
     for (const member of room.members) if (member !== except) member.send(message)
     return room.cursor
   }
 
+  /** Forgets a room with no members: at once with no log, else after `roomIdleMs`. */
+  #idle(name: string, room: Room<U>): void {
+    this.#clock.clearTimeout(room.idle)
+    room.idle = undefined
+    if (room.members.size > 0) return
+    const forget = () => {
+      if (room.members.size === 0 && this.#rooms.get(name) === room) this.#rooms.delete(name)
+    }
+    if (room.log.length === 0) forget()
+    else room.idle = this.#clock.setTimeout(forget, this.limits.roomIdleMs)
+  }
+
   #relay(name: string, message: ServerMessage, except: Session<U>): void {
-    for (const member of this.#room(name).members) if (member !== except) member.send(message)
+    for (const member of this.#rooms.get(name)?.members ?? [])
+      if (member !== except) member.send(message)
   }
 
   async #allowed(user: U | null, room: string, action: RoomAction): Promise<boolean> {
@@ -428,11 +497,13 @@ export class DovetailServer<U extends User = User> {
       throw new Refusal('forbidden', 'You cannot join this room.')
     if (session.closed) return
     const room = this.#room(name)
+    this.#clock.clearTimeout(room.idle)
     room.members.add(session)
     session.rooms.add(name)
-    session.send({ type: 'ack', ref: id, cursor: room.cursor })
-    const after = since && /^c\d+$/.test(since) ? Number(since.slice(1)) : undefined
-    if (after === undefined) return
+    const reset = since !== undefined && !room.canReplay(since)
+    session.send({ type: 'ack', ref: id, cursor: room.cursor, ...(reset ? { reset } : {}) })
+    if (since === undefined || reset) return
+    const after = Number(since.slice(1))
     const entries = room.log.filter(entry => entry.seq > after)
     for (let i = 0; i < entries.length; i += this.limits.maxOps) {
       const chunk = entries.slice(i, i + this.limits.maxOps)
@@ -450,7 +521,7 @@ export class DovetailServer<U extends User = User> {
     const room = this.#rooms.get(name)
     room?.members.delete(session)
     session.rooms.delete(name)
-    if (room && room.members.size === 0 && room.log.length === 0) this.#rooms.delete(name)
+    if (room) this.#idle(name, room)
   }
 
   async #write(session: Session<U>, message: WriteMessage) {
@@ -528,7 +599,12 @@ export class DovetailServer<U extends User = User> {
         .catch(error => void this.#options.onError?.(error))
       if (valid !== true) throw new Refusal('invalid-message', 'The update is not valid.')
     }
-    await this.#docs.append(room, doc, update)
+    try {
+      await this.#docs.append(room, doc, update)
+    } catch (error) {
+      if (error instanceof TooLargeError) throw new Refusal('too-large', error.message)
+      throw error
+    }
     this.#relay(room, { type: 'doc-update', room, doc, update, origin: session.id }, session)
   }
 

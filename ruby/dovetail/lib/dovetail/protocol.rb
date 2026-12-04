@@ -297,6 +297,7 @@ module Dovetail
       def check_ack(m)
         name(m["ref"], "ref")
         optional_name(m, "cursor", "")
+        fail("reset", "must be a boolean") if m.key?("reset") && ![true, false].include?(m["reset"])
         document(m["document"], "document") if m.key?("document")
       end
 

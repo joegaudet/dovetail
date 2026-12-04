@@ -235,6 +235,23 @@ export function conformanceCases(): ConformanceCase[] {
       ],
     },
     {
+      id: 'join-reset',
+      title: 'The server answers a join with reset when it cannot replay the feed after since',
+      steps: [
+        ...joined('a', room('join-reset')),
+        { send: { type: 'write', id: 'w1', room: room('join-reset'), op: note('Plan') } },
+        { expect: { type: 'ack', ref: 'w1' } },
+        ...hello('b'),
+        {
+          client: 'b',
+          send: { type: 'join', id: 'j1', room: room('join-reset'), since: 'c99999999999999999' },
+        },
+        { client: 'b', expect: { type: 'ack', ref: 'j1', reset: true } },
+        { client: 'b', send: { type: 'ping', id: 'p1' } },
+        { client: 'b', expect: { type: 'pong', ref: 'p1' } },
+      ],
+    },
+    {
       id: 'write-reject',
       title: 'The server sends the reject of handleWrite, with the status and the errors',
       steps: [

@@ -10,7 +10,7 @@ module Dovetail
   # so that a broadcast reaches the members in each process.
   class LocalFanout
     def initialize
-      @rooms = Hash.new { |hash, key| hash[key] = {} }
+      @rooms = {}
       @lock = Mutex.new
     end
 
@@ -18,15 +18,24 @@ module Dovetail
     # later, when the session gets the broadcasts of the room. The server sends the ack of the
     # join in the block.
     def join(session, room)
-      @lock.synchronize { @rooms[room][session.id] = session }
+      @lock.synchronize { (@rooms[room] ||= {})[session.id] = session }
       yield
     end
 
-    def leave(session, room) = @lock.synchronize { @rooms[room].delete(session.id) }
+    def leave(session, room)
+      @lock.synchronize do
+        members = @rooms[room] or next
+        members.delete(session.id)
+        @rooms.delete(room) if members.empty?
+      end
+    end
+
+    # The rooms with members.
+    def size = @lock.synchronize { @rooms.size }
 
     # Sends a message to each member of the room, but not to the session `except`.
     def deliver(room, message, except: nil)
-      members = @lock.synchronize { @rooms[room].values }
+      members = @lock.synchronize { @rooms.fetch(room, {}).values }
       members.each { |member| member.send_message(message) unless member.id == except }
     end
   end
@@ -120,7 +129,7 @@ module Dovetail
       @feed_log = feed_log
       @on_error = on_error
       @on_session_end = on_session_end
-      @awareness = Hash.new { |hash, key| hash[key] = {} }
+      @awareness = {}
       @lock = Mutex.new
     end
 
@@ -187,6 +196,9 @@ module Dovetail
       end
       stale.each { |room, id| clear_awareness(id, room) }
     end
+
+    # The rooms with awareness states. @api private
+    def awareness_rooms = @lock.synchronize { @awareness.size }
 
     # @api private
     def handle(session, text)
@@ -336,13 +348,17 @@ module Dovetail
     end
 
     def joined(session, room, message)
-      session.send_message("type" => "ack", "ref" => message["id"], "cursor" => @feed_log.cursor(room))
+      ack = { "type" => "ack", "ref" => message["id"], "cursor" => @feed_log.cursor(room) }
       since = message["since"]
-      return unless since&.match?(/\Ac\d+\z/)
+      entries = @feed_log.since(room, since[1..].to_i) if since&.match?(/\Ac\d+\z/)
+      # The log cannot give each op after `since`: the client must load the room again (R11).
+      ack["reset"] = true if since && entries.nil?
+      session.send_message(ack)
+      return unless entries
 
-      @feed_log.since(room, since[1..].to_i).each_slice(@limits[:max_ops]) do |entries|
-        session.send_message("type" => "feed", "room" => room, "cursor" => "c#{entries.last[0]}",
-                             "ops" => entries.map(&:last))
+      entries.each_slice(@limits[:max_ops]) do |chunk|
+        session.send_message("type" => "feed", "room" => room, "cursor" => "c#{chunk.last[0]}",
+                             "ops" => chunk.map(&:last))
       end
     end
 
@@ -408,7 +424,11 @@ module Dovetail
         raise Refusal.new("invalid-message", "The update is not valid.")
       end
 
-      @docs.append(room, doc, update)
+      begin
+        @docs.append(room, doc, update)
+      rescue TooLarge => e
+        raise Refusal.new("too-large", e.message)
+      end
       @fanout.deliver(room, { "type" => "doc-update", "room" => room, "doc" => doc, "update" => update,
                               "origin" => session.id }, except: session.id)
     end
@@ -440,13 +460,16 @@ module Dovetail
     def awareness(session, room, state)
       return clear_awareness(session.id, room) if state.nil?
 
-      @lock.synchronize { @awareness[room][session.id] = [state, @clock.call] }
+      @lock.synchronize { (@awareness[room] ||= {})[session.id] = [state, @clock.call] }
       @fanout.deliver(room, { "type" => "awareness", "room" => room, "clientId" => session.id, "state" => state },
                       except: session.id)
     end
 
     def clear_awareness(session_id, room)
-      had = @lock.synchronize { @awareness[room].delete(session_id) }
+      had = @lock.synchronize do
+        states = @awareness[room]
+        states&.delete(session_id).tap { @awareness.delete(room) if states&.empty? }
+      end
       return unless had
 
       @fanout.deliver(room, { "type" => "awareness", "room" => room, "clientId" => session_id, "state" => nil },

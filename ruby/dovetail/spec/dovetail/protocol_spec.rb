@@ -45,6 +45,11 @@ RSpec.describe Dovetail::Protocol do
     expect(failure({ "type" => "doc-sync", "room" => "a", "doc" => "d", "step" => 3 })[:path]).to eq("step")
   end
 
+  it "accepts an ack with reset, and refuses a reset that is not a boolean" do
+    expect(described_class.parse({ "type" => "ack", "ref" => "j1", "cursor" => "c3", "reset" => true }, from: :server)).to be_ok
+    expect(failure({ "type" => "ack", "ref" => "j1", "reset" => "yes" }, from: :server)[:path]).to eq("reset")
+  end
+
   it "refuses text that is not JSON, and JSON that is not an object" do
     expect(failure("{nope")).to include(code: "invalid-message", path: "")
     expect(failure("[1]")[:path]).to eq("")

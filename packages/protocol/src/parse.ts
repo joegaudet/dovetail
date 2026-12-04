@@ -248,6 +248,8 @@ const BODIES: Record<string, (c: Checker, m: Record<string, unknown>) => void> =
   ack(c, m) {
     c.name(m['ref'], 'ref')
     c.optionalName(m, 'cursor', '')
+    if (m['reset'] !== undefined && typeof m['reset'] !== 'boolean')
+      c.fail('reset', 'must be a boolean')
     if (m['document'] !== undefined) c.document(m['document'], 'document')
   },
   reject(c, m) {

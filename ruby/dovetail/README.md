@@ -33,7 +33,7 @@ server.notify("u2", verb: "commented", actor: { "type" => "user", "id" => "u1" }
 | `Dovetail::Protocol.parse`      | The trust boundary. The same checks and limits as `parseMessage`. |
 | `Dovetail::Server`              | The rules of `docs/protocol.md` and ADR 0012, as the Node server. |
 | `Dovetail::NotificationsApp`    | A Rack app: `GET /` (a page of notifications) and `POST /read-all`. |
-| `MemoryNotificationStore`, `MemoryDocPersistence`, `MemoryFeedLog`, `LocalFanout` | The memory defaults. |
+| `MemoryNotificationStore`, `MemoryDocPersistence`, `MemoryFeedLog`, `LocalFanout` | The memory defaults, for development and tests only. |
 
 Call `server.sweep_awareness` from time to time to remove old awareness states.
 
@@ -47,3 +47,10 @@ A fanout has `join(session, room) { ... }`, `leave(session, room)` and
 the room. The server sends the `ack` of the join in the block, so a new member gets each frame
 after the `ack`. `LocalFanout` calls the block at once. `Dovetail::Rails::CableFanout` calls it
 when ActionCable confirms the stream.
+
+A feed log has `append(room, ops)`, `cursor(room)` and `since(room, seq)`. `since` gives the
+entries `[seq, op]` after `seq`, or nil when it does not have each of them. Then the `ack` of the
+join has `reset: true` and no feed follows, so the client loads the room again. The first cursor
+of a room comes from the clock (in microseconds), so a cursor of an earlier process never matches
+a new op. `MemoryFeedLog.new(history: 1000, history_bytes: 1 MiB)` limits each room.
+`MemoryDocPersistence.new(max_doc_bytes: 16 MiB)` refuses a larger document with `too-large`.

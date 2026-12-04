@@ -43,11 +43,35 @@ await server.notify('u2', {
 | `mergeUpdates`     | none              | Merges doc updates (as `Y.mergeUpdates`), so a sync sends one step 2. When it throws, the sync sends each update.             |
 | `validateUpdate`   | none              | `(update, { user, session, room, doc }) => boolean`. False refuses a doc update with `invalid-message`.                       |
 | `notifications`    | memory            | A `NotificationStore`.                                                                                                        |
-| `limits`           | protocol defaults | The limits of `parseMessage`, `maxRooms` (100) and `feedHistory` (1000).                                                      |
+| `limits`           | protocol defaults | The limits of `parseMessage` and of the server. Read [Limits](#limits).                                                       |
 | `awarenessTimeout` | 30000 ms          | The time after which an awareness state with no update goes.                                                                  |
 | `clock`            | the system clock  | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                                                                      |
 | `onError`          | none              | Gets each exception of a hook. The client gets a safe `internal` error.                                                       |
 | `onSessionEnd`     | none              | Called once when a connection closes, with `{ id, user, rooms }`.                                                             |
+
+### Limits
+
+`limits` takes these fields. Each one has a safe default.
+
+| Limit              | Default | What it limits                                                                        |
+| ------------------ | ------- | ------------------------------------------------------------------------------------- |
+| `maxMessageBytes`  | 1 MiB   | The size of a frame (`parseMessage`).                                                 |
+| `maxNameLength`    | 256     | A room, a doc name, an id or a cursor (`parseMessage`).                               |
+| `maxOps`           | 1000    | The ops of one feed message (`parseMessage`).                                         |
+| `maxDepth`         | 32      | The nesting of JSON (`parseMessage`).                                                 |
+| `maxRooms`         | 100     | The rooms that one connection can join.                                               |
+| `feedHistory`      | 1000    | The feed ops that each room keeps for a join with `since`.                            |
+| `feedHistoryBytes` | 1 MiB   | The size (JSON) of the feed ops that each room keeps.                                 |
+| `roomIdleMs`       | 600000  | The time after which the server forgets a room with no members, and its feed history. |
+
+When the history of a room does not have each op after the `since` of a join (the cursor is
+older, the room was forgotten, or the server restarted), the `ack` has `reset: true` and no feed
+follows. The client must load the room again. The first cursor of a room comes from the clock,
+so a cursor of an earlier process never matches a new op.
+
+The memory stores (`MemoryDocPersistence`, `MemoryNotificationStore`) are for development and
+tests only. `MemoryDocPersistence({ maxDocBytes })` refuses an update that makes a document larger
+than `maxDocBytes` (default 16 MiB of base64) with a `too-large` error.
 
 A user can join only the own per-user room (`user:<id>`), whatever `authorize` answers.
 

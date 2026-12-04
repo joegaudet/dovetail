@@ -14,7 +14,9 @@ RSpec.describe Dovetail::Server do
   end
 
   let(:server) do
-    described_class.new(authenticate: ->(token) { token == "bad" ? nil : { "id" => token || "anonymous" } })
+    # The time 0, so the cursors of a new room start at c1.
+    described_class.new(authenticate: ->(token) { token == "bad" ? nil : { "id" => token || "anonymous" } },
+                        feed_log: Dovetail::MemoryFeedLog.new(clock: -> { Time.at(0) }))
   end
 
   def client(token = nil, room = nil)
@@ -120,7 +122,7 @@ RSpec.describe Dovetail::Server do
 
     it "sends the reject of handle_write, and acks with its document" do
       document = { "data" => { "type" => "note", "id" => "1", "attributes" => { "title" => "S" } } }
-      s = described_class.new(handle_write: lambda { |write|
+      s = described_class.new(feed_log: Dovetail::MemoryFeedLog.new(clock: -> { Time.at(0) }), handle_write: lambda { |write|
         if write[:op]["document"]["data"]["attributes"]["title"].empty?
           { ok: false, status: 422, errors: [{ "title" => "Invalid" }] }
         else
@@ -200,6 +202,83 @@ RSpec.describe Dovetail::Server do
       send(session, { "type" => "join", "id" => "j1", "room" => "a" })
       send(session, { "type" => "join", "id" => "j2", "room" => "b" })
       expect(wire.frames.last).to include("ref" => "j2", "code" => "rate-limited")
+    end
+  end
+
+  describe "cursors and reset (R11)" do
+    def joiner(s)
+      wire = Wire.new
+      session = s.connect(wire)
+      send(session, { "type" => "hello", "versions" => [1] })
+      [session, wire]
+    end
+
+    it "answers a join with reset, and sends no feed, when it cannot replay after since" do
+      s = described_class.new(feed_log: Dovetail::MemoryFeedLog.new(history: 2, clock: -> { Time.at(0) }))
+      a, w = joiner(s)
+      w.frames.clear
+      send(a, { "type" => "join", "id" => "j1", "room" => "n", "since" => "c5" })
+      expect(w.next).to eq("type" => "ack", "ref" => "j1", "cursor" => "c0", "reset" => true)
+      3.times { |i| s.publish("n", note.call("v#{i}")["document"]) }
+      w.frames.clear
+      send(a, { "type" => "join", "id" => "j2", "room" => "n", "since" => "c0" })
+      expect(w.next).to eq("type" => "ack", "ref" => "j2", "cursor" => "c3", "reset" => true)
+      send(a, { "type" => "join", "id" => "j3", "room" => "n", "since" => "c1" })
+      expect(w.next).to eq("type" => "ack", "ref" => "j3", "cursor" => "c3")
+      expect(w.next).to include("type" => "feed", "cursor" => "c3")
+      send(a, { "type" => "join", "id" => "j4", "room" => "n", "since" => "x7" })
+      expect(w.next).to include("ref" => "j4", "reset" => true)
+      expect(w.frames).to be_empty
+    end
+
+    it "starts the cursors of a room after each cursor of an earlier process" do
+      before = Dovetail::MemoryFeedLog.new(clock: -> { Time.at(0.005) })
+      expect(before.append("n", [{}, {}])).to eq("c5002")
+      after = Dovetail::MemoryFeedLog.new(clock: -> { Time.at(0.006) })
+      expect(after.append("n", [{}, {}, {}])).to eq("c6003")
+      expect(after.since("n", 5002)).to be_nil
+      expect(after.since("n", 6001).map(&:first)).to eq([6002, 6003])
+    end
+
+    it "limits the feed history in bytes, and does not keep a room that it only read" do
+      log = Dovetail::MemoryFeedLog.new(history_bytes: 300, clock: -> { Time.at(0) })
+      5.times { log.append("n", [note.call("x" * 100)]) }
+      expect(log.since("n", 0)).to be_nil
+      expect(log.since("n", 4).map(&:first)).to eq([5])
+      log.cursor("other")
+      log.since("other", 0)
+      expect(log.size).to eq(1)
+    end
+  end
+
+  describe "memory limits (S5)" do
+    it "refuses a doc update over max_doc_bytes with too-large" do
+      s = described_class.new(docs: Dovetail::MemoryDocPersistence.new(max_doc_bytes: 6))
+      wire = Wire.new
+      session = s.connect(wire)
+      send(session, { "type" => "hello", "versions" => [1] })
+      send(session, { "type" => "join", "id" => "j", "room" => "n" })
+      send(session, { "type" => "doc-update", "room" => "n", "doc" => "d", "update" => "AAEC" })
+      send(session, { "type" => "doc-update", "room" => "n", "doc" => "d", "update" => "AAED" })
+      expect(wire.frames.last).to include("type" => "error", "code" => "too-large")
+    end
+
+    it "does not keep rooms or users that it only read" do
+      fanout = Dovetail::LocalFanout.new
+      s = described_class.new(fanout: fanout)
+      session = s.connect(Wire.new)
+      send(session, { "type" => "hello", "versions" => [1] })
+      send(session, { "type" => "join", "id" => "j", "room" => "n" })
+      send(session, { "type" => "awareness", "room" => "n", "state" => nil })
+      send(session, { "type" => "leave", "id" => "l", "room" => "n" })
+      fanout.deliver("other", { "type" => "pong", "ref" => "p" })
+      expect(fanout.size).to eq(0)
+      expect(s.awareness_rooms).to eq(0)
+      store = Dovetail::MemoryNotificationStore.new
+      store.list("nobody")
+      store.unread_count("nobody")
+      store.mark_all_read("nobody", "2026-12-03T10:00:00Z")
+      expect(store.users).to eq(0)
     end
   end
 

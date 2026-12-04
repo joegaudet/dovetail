@@ -49,6 +49,9 @@ The client uses `@dovetail-ts/transport-cable`, which subscribes to `Dovetail::C
 - A broadcast goes through ActionCable, so each process gets it (`CableFanout`).
 - The feed cursors come from `Rails.cache` (`CacheFeedLog`). The cache must have an atomic
   `increment`.
+- When the cache does not have each op after the `since` of a join (an entry expired, the
+  cursor is older than the history, or the cache was cleared), the `ack` has `reset: true` and
+  the client loads the room again.
 - ActionCable runs the actions of a connection on a worker pool, so two frames can run in a
   different order. Set `config.action_cable.worker_pool_size = 1` when the order matters.
 - The `ack` of a join goes out only when the stream of the room is live (the pubsub adapter

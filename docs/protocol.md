@@ -3,7 +3,8 @@
 This document is the spec of ADR 0001 and of the notification parts of ADR 0009.
 `@dovetail-ts/protocol` implements it. Each server (the Node server and the Rails gem) must pass
 `@dovetail-ts/conformance`. A change to this protocol needs a new protocol version and a new
-conformance case.
+conformance case. An optional field that an old receiver can ignore is not a change of version
+(ADR 0024), but it needs a conformance case too.
 
 ## Frames
 
@@ -80,6 +81,19 @@ The server calls the host `authorize(user, room, action)` hook for each join, wi
 { "type": "join", "id": "r1", "room": "note:1", "since": "c41" }
 { "type": "ack", "ref": "r1", "cursor": "c44" }
 ```
+
+When the server cannot send each change after `since` (its history of the room is shorter, it
+forgot the room, or it restarted), the `ack` has `reset: true` and `cursor` is the current
+cursor. No feed comes after it. The client must load the data of the room again, and then use
+the new cursor. A cursor is opaque to the client.
+
+```json
+{ "type": "join", "id": "r2", "room": "note:1", "since": "c3" }
+{ "type": "ack", "ref": "r2", "cursor": "c1764759600000044", "reset": true }
+```
+
+`reset` is an addition to version 1. `parseMessage` accepts an `ack` with more fields, so a
+client that does not know `reset` ignores it, as before.
 
 ## The store feed
 

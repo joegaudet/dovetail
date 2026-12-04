@@ -75,3 +75,39 @@ away at once.
 
 The client sends `leave` for each room that its drain loop held, also when the server refused
 the join. Both servers already answered with an `ack`. A conformance case now checks this.
+
+### The `reset` of a join, and cursors that start at the clock (R11)
+
+A join with a `since` that the server cannot replay gets `reset: true` on its `ack`, with the
+current cursor and no feed. The client must load the room again (another agent does the client
+part). The server cannot replay when `since` is above its last cursor, when the history dropped
+ops after `since`, when `since` is not a `c<n>` cursor, or (Rails) when a cache entry expired.
+
+A cursor is still `c<n>`. The first op of a room gets the seq of the clock in microseconds (or
+the highest seq of the process, when that is higher). So the cursors of a room that the server
+forgot, or of an earlier process, are below the floor of the new room, and the join gets `reset`.
+A room with no ops keeps the cursor `c0`. `c0` means "I have nothing", so a join with `c0` gets
+the whole history when the room did not drop an op yet. A clock that goes back between two
+processes can give an old cursor again. That is the only gap that stays.
+
+The protocol version stays 1. `reset` is an optional field of `ack`. `parseMessage` (TS and Ruby)
+accepts an `ack` with fields that it does not know, so an old client ignores `reset` and behaves
+as before. The parsers check that `reset` is a boolean when it is there. The conformance case
+`join-reset` runs on Node WS, Node SSE and Rails.
+
+A Ruby feed log `since(room, seq)` now gives nil when it cannot replay. A custom feed log of a
+host must do the same.
+
+### Memory limits (S5)
+
+- The feed history of a room has a byte limit (`feedHistoryBytes`, Ruby `history_bytes`, 1 MiB)
+  next to the op limit.
+- The Node server forgets a room with no members: at once when it has no history, else after
+  `roomIdleMs` (10 minutes). A relay no longer makes a room. The server timers do not keep a Node
+  process alive (`unref`).
+- `MemoryDocPersistence` has a limit for each document (`maxDocBytes`, 16 MiB of base64) and
+  appends in place (the old code copied the list on each append). An update over the limit gets
+  `too-large`. A doc name already has a limit: `maxNameLength` (256) of `parseMessage`.
+- The memory stores of Node and Ruby no longer add an entry on a read. The READMEs say that the
+  memory stores are for development and tests only. The Ruby `MemoryFeedLog` keeps each room
+  that got an op, with its limits, as a development store.
