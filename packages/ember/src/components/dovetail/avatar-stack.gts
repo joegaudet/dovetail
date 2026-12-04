@@ -17,7 +17,7 @@ export interface AvatarStackSignature {
     includeSelf?: boolean
     /**
      * True for an avatar URL of a peer that the page can load. The default allows an `https:`
-     * URL or a URL of the same origin. An avatar with a refused URL shows the initials.
+     * URL only (a relative URL on an `https:` page too). An avatar with a refused URL shows the initials.
      */
     allowAvatarUrl?: (url: string) => boolean
   }

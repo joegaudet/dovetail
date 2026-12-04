@@ -28,13 +28,12 @@ export function safeColor(color: unknown): string {
 }
 
 /**
- * The default policy of the avatar URLs of the peers: an `https:` URL, or a URL of the same
- * origin as the page (for example `/ann.png`). No `javascript:`, `data:` or other `http:` URL.
+ * The default policy of the avatar URLs of the peers: an `https:` URL only. A relative URL
+ * (for example `/ann.png`) resolves against the page, so it passes on an `https:` page.
  */
 export function isSafeAvatarUrl(url: string): boolean {
   try {
-    const parsed = new URL(url, globalThis.location?.href)
-    return parsed.protocol === 'https:' || parsed.origin === globalThis.location?.origin
+    return new URL(url, globalThis.location?.href).protocol === 'https:'
   } catch {
     return false
   }

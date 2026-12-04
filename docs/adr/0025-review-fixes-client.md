@@ -6,7 +6,7 @@ Status: accepted (2026-12-03)
 
 The code review and the security review of Dovetail found four problems on the client side
 (C1 to C4). This ADR records the decisions of the fixes. The server agent fixes the server part
-of each problem. ADR 0009, 0013, 0016 and 0018 point here.
+of each problem. It changes decisions of ADR 0009, 0013, 0016 and 0018.
 
 ## Decisions
 
@@ -32,6 +32,11 @@ The limit: a peer that knows the id of a notification can change its read, seen 
 on the screen of the user, until the next trusted change of the record. The ids are random UUIDs
 by default, and the server agent makes the servers refuse a notification resource in a write to
 a shared room.
+
+A second limit: the inbox drops a notification that it does not have, also from an ack. Before
+this fix, an ack (from the leader or from another tab) of a notification that is not loaded
+caused a refresh of the hidden unread count. Now the count of that tab changes only with the
+next page, the next feed op or the next count refresh.
 
 ### C2: a mark read or an archive sends only what it must
 
@@ -60,9 +65,10 @@ them in `readPresence`. The components check them again:
   this value in its `--dovetail-cursor` property, because a custom property takes any value,
   also `url(...)`. The avatar stack gives only this value to each person.
 - The avatar stack gives an image only a URL that `@allowAvatarUrl` allows. The default,
-  `isSafeAvatarUrl`, allows an `https:` URL or a URL of the same origin as the page. The guide
-  shows `avatarUrl: '/ann.png'`, so the same origin stays allowed. A `javascript:`, a `data:` or
-  an `http:` URL of another origin shows the initials.
+  `isSafeAvatarUrl`, allows only an `https:` URL. A relative URL resolves against the page, so
+  `/ann.png` passes on an `https:` page, and not on an `http:` page. A `javascript:`, a `data:` or
+  an `http:` URL shows the initials. A same-origin rule is not used: on a page with an opaque
+  origin (a sandboxed frame), a `data:` URL has the same origin `null`.
 - The Loro binding gives `LoroEphemeralCursorPlugin` its own `createCursor`. The default caret
   of `loro-prosemirror` writes the remote color into a `style` string with no check. The new
   caret checks the color with the same rule and sets the DOM properties. The Yjs binding needs no

@@ -90,7 +90,7 @@ module('Ember | <Dovetail::AvatarStack>', function (hooks) {
     await stack.names.should.deep.equal([])
   })
 
-  test('gives an image only an https URL or a URL of the same origin', async function () {
+  test('gives an image only an https URL', async function () {
     const withUrl = (name: string, avatarUrl: string) => ({
       ...person(name),
       user: { ...person(name).user, avatarUrl },
@@ -109,7 +109,7 @@ module('Ember | <Dovetail::AvatarStack>', function (hooks) {
     await render(<template><AvatarStack @presence={{urls}} /></template>)
     const stack = new AvatarStackHarness(ember())
     await stack.names.should.deep.equal(['Ana', 'Ben', 'Cy', 'Di', 'Ed'])
-    await stack.imageUrls.should.deep.equal(['https://127.0.0.1:1/ana.png', '', '', '', '/ed.png'])
+    await stack.imageUrls.should.deep.equal(['https://127.0.0.1:1/ana.png', '', '', '', ''])
   })
 
   test('takes a URL policy of the host', async function () {

@@ -109,9 +109,10 @@ trust them:
 - A name shows only as text.
 - A color goes into a style only when it is a hex color (`#rgb`, `#rgba`, `#rrggbb` or
   `#rrggbbaa`). Another value, for example `url(...)`, shows as gray. Use hex colors.
-- An avatar URL goes to the image only when it is an `https:` URL or a URL of the same origin.
-  Give `@allowAvatarUrl` (a function of the URL that returns true or false) to the avatar stack
-  to use your own policy. An avatar with a refused URL shows the initials.
+- An avatar URL goes to the image only when it is an `https:` URL. A relative URL, for example
+  `/ann.png`, passes on an `https:` page. Give `@allowAvatarUrl` (a function of the URL that
+  returns true or false) to the avatar stack to use your own policy. An avatar with a refused
+  URL shows the initials.
 
 The components use the Joinery tokens. Joinery has no green or amber token, so the status dots
 use `--dovetail-online` and `--dovetail-away`. Set them to change the colors.
