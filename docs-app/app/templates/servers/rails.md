@@ -141,8 +141,8 @@ inbox `url: '/dovetail'`.
 - The gems have no socket limits (connections, frame rate, buffered bytes). ActionCable and the
   Rack server own the sockets: set the limits there, or in a proxy.
 - When the cache does not have each op after the `since` of a join (an entry expired, the
-  cursor is older than the history, or the cache was cleared), the `ack` has `reset: true` and
-  the client loads the room again.
+  cursor is older than the history, or the cache was cleared), the `ack` has `reset: true`. Load
+  the records of the room again: read [The store feed](../features/store-feed.md).
 - The process runs one sweep of the old awareness states each 5 s, when the server starts.
 - ActionCable logs the data of each action. The channel hides the token of a `hello` frame in
   that log line (`"token":"[FILTERED]"`).

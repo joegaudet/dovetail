@@ -566,13 +566,10 @@ await this.dovetail.configure({
             <pre><code>pnpm add @dovetail-ts/server
 
 import { createDovetailServer, listen } from '@dovetail-ts/server'
+import { authenticate } from './auth' // Null for a blank token. Read “Auth hooks”.
 
 const server = createDovetailServer({
-  // A blank token never gets here. Compare a digest in constant time.
-  authenticate: async token =&gt; {
-    const user = token ? await users.findByTokenDigest(sha256(token)) : null
-    return user &amp;&amp; timingSafeEqual(user.tokenDigest, sha256(token)) ? user : null
-  },
+  authenticate,
   // Only true allows. A doc edit needs 'write'.
   authorize: async (user, room, action) =&gt; (await canAccess(user, room, action)) === true,
 })
