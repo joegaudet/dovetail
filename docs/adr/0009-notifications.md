@@ -22,3 +22,7 @@ The Node server and the Rails gems have a `notify(user, payload)` API.
 ## Consequences
 
 Dovetail does not make its own toast component. Email delivery is not in scope.
+
+Changed by ADR 0025: the inbox adds a notification only from the feed of the per-user room, and a
+mark read or an archive sends only the fields that change. Changed by ADR 0024: a notification goes
+only to a per-user room, and the server sets each time only when it is null.

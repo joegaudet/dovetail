@@ -56,7 +56,8 @@ The Ember service shows a simpler `status`: `online`, `connecting`, `reconnectin
 - The delay doubles from `base` (500 ms) to `max` (30 s). The jitter gives a delay between half
   the step and the full step. The offline queue uses the same function (`backoffDelay`).
 - After each open, the connection joins each room again with the last feed cursor, so the server
-  sends only the changes after that cursor.
+  sends only the changes after that cursor. When the server cannot do that, its `ack` has
+  `reset: true`: read [The store feed](store-feed.md).
 - The connection sends a `ping` each `heartbeatInterval`. A ping with no `pong` in `ackTimeout`
   moves the connection to `reconnecting`.
 - An `unauthorized` error means that the token expired. The connection closes, and the next

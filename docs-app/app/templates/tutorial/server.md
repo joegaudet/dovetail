@@ -28,16 +28,16 @@ interface User {
   name: string
 }
 
-/** This tutorial has a fixed token for each user. A real app gets the user from its login. */
-const USERS: Record<string, User> = {
-  'ana-token': { id: 'ana', name: 'Ana' },
-  'ben-token': { id: 'ben', name: 'Ben' },
-}
+/** This tutorial has a fixed token for each user. A real app keeps a digest of each token. */
+const USERS = new Map<string, User>([
+  ['ana-token', { id: 'ana', name: 'Ana' }],
+  ['ben-token', { id: 'ben', name: 'Ben' }],
+])
 
 const notes = new Map<string, Resource>()
 
 const server = createDovetailServer<User>({
-  authenticate: token => (token ? (USERS[token] ?? null) : null),
+  authenticate: token => (token ? (USERS.get(token) ?? null) : null),
   authorize: (user, room) => user !== null && (room === 'notes' || room.startsWith('note:')),
   handleWrite: ({ user, op }) => {
     if (op.op === 'delete') {
@@ -80,7 +80,9 @@ serve({
 ## What each hook does
 
 - `authenticate` gets the token of the `hello` message. It gives the user, or `null` to refuse
-  the connection. The client gets the token from its `getToken()` hook.
+  the connection. The client gets the token from its `getToken()` hook. The server refuses a
+  missing or blank token before it calls the hook. A real app keeps a digest of each token and
+  compares it in constant time: read [Auth hooks](../features/auth-hooks.md).
 - `authorize` decides each join and each write. A user can always join the own per-user room
   `user:<id>`, whatever this hook answers.
 - `handleWrite` applies a write. An answer with `ok: true` acks the write. The server then feeds
@@ -95,7 +97,8 @@ change of the client rebases on it.
 `dovetailRoutes(server)` gives a Hono app. Under `/dovetail`, the server has:
 
 - `GET /dovetail/ws`: the WebSocket endpoint.
-- `GET /dovetail/sse` and `POST /dovetail/sse/:connection`: the SSE endpoint.
+- `GET /dovetail/sse` and `POST /dovetail/sse`: the SSE endpoint. Each POST has the connection
+  id in the `Dovetail-Connection` header, and the same `Authorization` header as the stream.
 - `GET /dovetail/notifications` and `POST /dovetail/notifications/read-all`: the notification
   pages and "mark all as read".
 

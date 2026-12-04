@@ -78,3 +78,6 @@ Milestones M1 and M2 build `@dovetail-ts/core` and `@dovetail-ts/warp-drive`. AD
 
 The Ember addon wraps `SyncClient.state` and `onChange` to make them reactive. The number
 0011 can also be in use by another agent; rename this ADR at the merge if two ADRs have it.
+
+Changed by ADR 0023: a join with `since` keeps that cursor at the `ack`, a failed join rejects its
+waiters, the ledger takes the store state as its base, and listener errors go to `onError`.

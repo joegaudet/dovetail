@@ -30,7 +30,18 @@ Source: https://github.com/joegaudet/dovetail
 4. Turn off the undo of Tiptap StarterKit (`undoRedo: false`). The CRDT has its own undo.
 5. Check `capabilities` of the engine before you show a feature. Automerge has no Tiptap
    binding.
-6. On the server, implement `authenticate(token)` and `authorize(user, room, action)`. Never
-   trust a write of a client: check it in `handleWrite`.
-7. Test components with the harnesses of `@dovetail-ts/test-support` and the
-   `@harnessed-ts/should` matchers. Use `FakeHub` and `FakeClock` for the transport and time.
+6. On the server, implement `authenticate(token)` and `authorize(user, room, action)`. The
+   server refuses a blank token before `authenticate`. Keep a digest of each token and compare
+   it in constant time. `authorize` allows only when it returns `true`, and a doc edit needs
+   `'write'`. Never trust a write of a client: check it in `handleWrite`, and skip a resend with
+   the write `id`. Check doc updates with `validateUpdate`.
+7. Presence names, colors and avatars are client data. Only `user.id` comes from the server.
+   Give each user a `#rrggbb` color and an absolute `https:` avatar URL.
+8. A notification goes only to the per-user room (`user:<id>`). Send it with `server.notify`.
+9. When the `ack` of a join has `reset: true`, load the records of the room again.
+10. The memory stores of the servers are for development and tests only. On Rails, give
+    `broadcasts_dovetail` an `attributes:` allowlist.
+11. Read the security page of the guide before production:
+    https://joegaudet.com/dovetail/guide/servers/security.md
+12. Test components with the harnesses of `@dovetail-ts/test-support` and the
+    `@harnessed-ts/should` matchers. Use `FakeHub` and `FakeClock` for the transport and time.

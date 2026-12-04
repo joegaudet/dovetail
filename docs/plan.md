@@ -256,6 +256,36 @@ Benchdog also has a gem in `ruby/`, so this change helps Benchdog too.
 The work stops when all milestones are on draft PRs with CI green. Then I give the user one
 command for the release. Nobody merges, tags or publishes by hand.
 
+## Changes after review (2026-12-03)
+
+The milestones were done when a code review and a security review found faults. The fixes changed
+some decisions. Each change has an ADR:
+
+| ADR  | Change                                                                                                  |
+| ---- | ------------------------------------------------------------------------------------------------------- |
+| 0020 | Hardening after M4: each tab shows each write, a clean stop, early edits and `inPageServer()`.          |
+| 0021 | Polish: the Rails join race, room holders, `onSessionEnd` and tests on a real WarpDrive store.          |
+| 0022 | The live demo of the marketing page: a route of `test-app` on `inPageServer()`.                         |
+| 0023 | Core client fixes: the join cursor, failed joins, temporary ids, doc rows of other tabs, safe presence. |
+| 0024 | Server fixes: write right for doc edits, blank tokens, limits, `reset`, the SSE header, Rails order.    |
+| 0025 | Client fixes: only the per-user room adds a notification, small notification writes, safe presence.     |
+
+The color contract: a presence color is a hex color. Give `#rrggbb`. `readPresence` of
+`@dovetail-ts/core` accepts only `#rrggbb` from a peer, and shows gray (`#6b7280`) for another
+value. The components accept `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa` in a style. An avatar URL
+of a peer must be an absolute `https:` URL. Presence names are client data: only `user.id` comes
+from the server.
+
+The protocol additions keep version 1, because an old receiver can ignore them:
+
+- `reset: true` on the `ack` of a join, when the server cannot send each change after `since`. The
+  client loads the room again.
+- A partial notification in a client `write` to a per-user room: `type`, `id` and only the times
+  that change.
+
+The version rule of `docs/protocol.md` changed with them (ADR 0024): an optional field that an
+old receiver can ignore is not a change of version, but it needs a conformance case.
+
 ## Open risks
 
 - The Loro and Automerge ProseMirror bindings can be less complete than `y-prosemirror`. The

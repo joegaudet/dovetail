@@ -37,3 +37,6 @@ not see the state of the other.
   when the maintainer agrees to a change of the lockfile.
 - Each version adds the size of the content to the document.
 - `@dovetail-ts/tiptap` depends on `@dovetail-ts/crdt-yjs`, `yjs` and `@tiptap/y-tiptap`.
+
+Changed by ADR 0025: the author of a comment and the name of a caret are client data, and the Loro
+caret checks the color before it uses it.

@@ -112,3 +112,7 @@ rooms import it from there. This does the last consequence of ADR 0014.
   `heartbeatInterval: 0`, or uses `tick`.
 - A join that gets no ack in `ackTimeout` on an open connection waits until the next
   reconnect.
+
+Changed by ADR 0023: `destroy()` sends `state: null` before it leaves the room, a doc session clears
+only its own IndexedDB rows, and `readPresence` accepts only a `#rrggbb` color and an `https:`
+avatar URL.

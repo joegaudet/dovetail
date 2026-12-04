@@ -48,7 +48,7 @@ bin/rails generate dovetail:install
 ```
 
 Read [Node server](../servers/node-server.md) and [Rails](../servers/rails.md) for the next
-steps.
+steps. Read [Security](../servers/security.md) before you go to production.
 
 ## Use the Joinery styles
 

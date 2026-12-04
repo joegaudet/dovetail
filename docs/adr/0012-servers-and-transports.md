@@ -82,3 +82,7 @@ The Vitest global setup of the conformance suite starts the dummy Rails app, so
 The protocol does not change, and its version stays 1. `docs/protocol.md` has a section for
 these server rules. A server with a CRDT engine can answer step 1 with a real diff, and a
 client accepts both forms.
+
+Changed by ADR 0024: the SSE route is `POST /sse` with the `Dovetail-Connection` header, the Rails
+channel orders the frames itself (`worker_pool_size` is no longer needed), and an optional field
+that an old receiver can ignore does not change the protocol version.

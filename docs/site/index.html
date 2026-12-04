@@ -568,8 +568,13 @@ await this.dovetail.configure({
 import { createDovetailServer, listen } from '@dovetail-ts/server'
 
 const server = createDovetailServer({
-  authenticate: token =&gt; users.findByToken(token),
-  authorize: (user, room, action) =&gt; canAccess(user, room, action),
+  // A blank token never gets here. Compare a digest in constant time.
+  authenticate: async token =&gt; {
+    const user = token ? await users.findByTokenDigest(sha256(token)) : null
+    return user &amp;&amp; timingSafeEqual(user.tokenDigest, sha256(token)) ? user : null
+  },
+  // Only true allows. A doc edit needs 'write'.
+  authorize: async (user, room, action) =&gt; (await canAccess(user, room, action)) === true,
 })
 await listen(server, { port: 3000, path: '/dovetail' })</code></pre>
           </div>
@@ -579,14 +584,16 @@ await listen(server, { port: 3000, path: '/dovetail' })</code></pre>
 bin/rails generate dovetail:install
 
 class Note &lt; ApplicationRecord
-  broadcasts_dovetail to: -&gt;(note) { "note:#{note.id}" }
+  broadcasts_dovetail to: -&gt;(note) { "note:#{note.id}" },
+                      attributes: %i[title body updated_at]
 end</code></pre>
           </div>
         </div>
         <p>
           Read the <a href="guide/">guide</a>, start with the
           <a href="guide/getting-started/introduction.md">introduction</a>, and see each component
-          in the <a href="stories/">stories</a>.
+          in the <a href="stories/">stories</a>. Before you go to production, read the
+          <a href="guide/servers/security.md">security page</a>.
         </p>
       </section>
       <section id="workbench">

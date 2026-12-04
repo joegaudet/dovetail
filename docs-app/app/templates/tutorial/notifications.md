@@ -12,7 +12,7 @@ client also writes a `comment` record, and the server notifies the other users. 
 ```ts
 if (data.type === 'comment' && user) {
   const noteId = String(data.attributes?.['noteId'])
-  for (const other of Object.values(USERS)) {
+  for (const other of USERS.values()) {
     if (other.id === user.id) continue
     await server.notify(other.id, {
       verb: 'commented',

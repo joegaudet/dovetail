@@ -76,3 +76,6 @@ awareness (ADR 0015). The components must use Joinery (ADR 0006).
   `docs-app` have `@dovetail-ts/server` as a dev dependency.
 - A presence that starts before the document of its room links the awareness two times. The
   order rule above prevents it.
+
+Changed by ADR 0025: the components use only a hex color (`safeColor`) and only an `https:` avatar
+URL (`@allowAvatarUrl`).
