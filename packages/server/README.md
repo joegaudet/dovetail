@@ -9,8 +9,11 @@ Part of [Dovetail](https://joegaudet.com/dovetail/). Not released yet.
 import { createDovetailServer, listen } from '@dovetail-ts/server'
 
 const server = createDovetailServer({
-  authenticate: async token => users.findByToken(token), // { id } or null
-  authorize: async (user, room, action) => canAccess(user, room, action), // 'join' | 'write'
+  // Never look up a blank token. Compare a digest of the token in constant time; the guide
+  // page "Auth hooks" has a full example. Give back { id } or null.
+  authenticate: async token => (token ? users.findByTokenDigest(token) : null),
+  // Only `true` allows the action. Action is 'join' or 'write'.
+  authorize: async (user, room, action) => (await canAccess(user, room, action)) === true,
   handleWrite: async ({ user, room, op }) => {
     const document = await save(user, op)
     return document

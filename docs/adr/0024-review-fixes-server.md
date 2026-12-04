@@ -144,8 +144,8 @@ The new `limits` of the Node server have safe defaults: `maxConnections` (10000)
 
 `broadcasts_dovetail` raises `ArgumentError` without `attributes:` (an allowlist) or `document:`.
 The old default sent `as_json` of the record, so each column went to each member of the room. The
-generator makes no model, so it does not change. The marketing page (`docs/site/index.html`) has
-the old example. That file is not in the scope of this work.
+generator makes no model, so it does not change. A later docs pass changed the example on the
+marketing page (`docs/site/index.html`) to use `attributes:`.
 
 ### The cable channel runs the frames of a connection in order (R6)
 
