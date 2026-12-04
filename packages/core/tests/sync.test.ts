@@ -4,7 +4,7 @@ import { Connection, SyncClient, WriteQueue, openDovetailDB } from '../src/index
 import type { StoreSink, SyncState } from '../src/index.ts'
 import { installFakeIndexedDB } from '../../test-support/src/index.ts'
 import { FakeServer, settle } from './helpers.ts'
-import type { FakeServerOptions } from './helpers.ts'
+import type { FakeServerOptions, JoinAnswer } from './helpers.ts'
 import { FakeChannels, FakeLocks } from './tabs-fakes.ts'
 
 /** A store in memory. A push merges the attributes, as `store.push` does. */
@@ -107,7 +107,43 @@ describe('SyncClient', () => {
     const { server, clock, client } = await setup()
     await client.write('note:1', edit('1', 'A'))
     await settle(clock)
-    expect(server.received.map(m => m.type)).toEqual(['hello', 'join', 'write'])
+    expect(server.received.map(m => m.type)).toEqual(['hello', 'join', 'write', 'leave'])
+  })
+
+  it('leaves the room of a write after the answer when nothing else holds the room', async () => {
+    const { server, clock, client, connection } = await setup()
+    await client.write('note:1', edit('1', 'A'))
+    await settle(clock)
+    expect(server.sent('leave')).toEqual([expect.objectContaining({ room: 'note:1' })])
+    expect(connection.rooms).toEqual([])
+    expect(connection.holders('note:1')).toBe(0)
+  })
+
+  it('keeps a subscribed room joined after a write to it', async () => {
+    const { server, clock, client, connection } = await setup()
+    client.subscribe('note:1')
+    await settle(clock)
+    await client.write('note:1', edit('1', 'A'))
+    await settle(clock)
+    expect(server.sent('leave')).toEqual([])
+    expect(connection.rooms).toEqual(['note:1'])
+  })
+
+  it('dead-letters each write to a forbidden room, and sends the writes of other rooms', async () => {
+    const { server, clock, client } = await setup({
+      onJoin: (room): JoinAnswer => (room === 'secret' ? { error: 'forbidden' } : {}),
+    })
+    const first = await client.write('secret', edit('1', 'A'))
+    await settle(clock)
+    const second = await client.write('secret', edit('2', 'B'))
+    await client.write('note:1', edit('3', 'C'))
+    await settle(clock)
+    expect(client.state.deadLetters.map(d => [d.id, d.status])).toEqual([
+      [first, 403],
+      [second, 403],
+    ])
+    expect(server.sent('write').map(w => w.room)).toEqual(['note:1'])
+    expect(client.state.queued).toBe(0)
   })
 
   it('queues writes while offline, and sends them when the network is back', async () => {
@@ -145,13 +181,23 @@ describe('SyncClient', () => {
     expect(client.state.queued).toBe(0)
   })
 
-  it('discards a dead letter', async () => {
-    const { clock, client } = await setup({ onWrite: () => ({ status: 409, errors: [] }) })
+  it('discards a dead letter, and rolls back the queued writes that depend on it', async () => {
+    const { clock, client, sink } = await setup({ onWrite: () => ({ status: 409, errors: [] }) })
+    sink.apply(edit('1', 'Server'))
     const id = await client.write('note:1', edit('1', 'A'))
     await settle(clock)
+    expect(sink.title('1')).toBe('Server')
+    // The second write changes the same record, so it waits for the dead letter.
+    await client.write('note:1', edit('1', 'B'))
+    await settle(clock)
+    expect(sink.title('1')).toBe('B')
+    expect(client.state.queued).toBe(1)
     await client.discard(id)
+    expect(sink.title('1')).toBe('Server')
+    expect(client.state.queued).toBe(0)
     expect(client.state.deadLetters).toEqual([])
     expect(client.state.errors).toEqual([])
+    expect(client.ledger.pending).toBe(0)
   })
 
   it('retries a write with backoff after a network error', async () => {
@@ -308,6 +354,66 @@ describe('SyncClient', () => {
     expect(sink.records.has('note:tmp-1')).toBe(false)
   })
 
+  it('sends the server id in a write to a temporary id that the server already mapped', async () => {
+    const { server, clock, client } = await setup({
+      onWrite: op =>
+        op.op === 'upsert' && !Array.isArray(op.document.data) && op.document.data?.id === 'tmp-1'
+          ? { ack: true, document: { data: { type: 'note', id: '41', attributes: {} } } }
+          : { ack: true },
+    })
+    await client.write('note:1', edit('tmp-1', 'New'))
+    await settle(clock)
+    await client.write('note:1', edit('tmp-1', 'Later'))
+    await settle(clock)
+    expect(server.sent('write').map(w => w.op)).toEqual([edit('tmp-1', 'New'), edit('41', 'Later')])
+  })
+
+  it('sends the server id in a write that comes while the leader handles the ack', async () => {
+    const server = new FakeServer({
+      onWrite: op =>
+        op.op === 'upsert' && !Array.isArray(op.document.data) && op.document.data?.id === 'tmp-1'
+          ? { ack: true, document: { data: { type: 'note', id: '41', attributes: {} } } }
+          : { ack: true },
+    })
+    let late: Promise<string> | undefined
+    const tab: { client?: SyncClient } = {}
+    // A write comes after the queue remap, and before the ledger has the new id.
+    const queue = new Proxy(new WriteQueue(await openDovetailDB()), {
+      get(target, key) {
+        const value = Reflect.get(target, key) as unknown
+        if (typeof value !== 'function') return value
+        if (key !== 'remap') return value.bind(target)
+        return async (map: ReadonlyMap<string, string>) => {
+          await target.remap(map)
+          late ??= tab.client?.write('note:1', edit('tmp-1', 'Late'))
+          await late
+        }
+      },
+    })
+    const connection = new Connection({
+      transport: () => server.hub.connect(),
+      clock: server.clock,
+      network: server.network,
+    })
+    const client = new SyncClient({
+      connection,
+      sink: new MemorySink(),
+      queue,
+      locks: new FakeLocks(),
+      channel: undefined,
+      clock: server.clock,
+    })
+    tab.client = client
+    open = [client]
+    await client.start()
+    connection.connect()
+    await settle(server.clock)
+    await client.write('note:1', edit('tmp-1', 'New'))
+    await settle(server.clock)
+    expect(late).toBeDefined()
+    expect(server.sent('write').map(w => w.op)).toEqual([edit('tmp-1', 'New'), edit('41', 'Late')])
+  })
+
   it('keeps queued writes after a reload, and applies them again', async () => {
     const o = origin()
     const first = await o.tab()
@@ -324,6 +430,23 @@ describe('SyncClient', () => {
     await settle(o.clock)
     expect(o.server.sent('write')).toHaveLength(1)
     expect(second.client.state.queued).toBe(0)
+  })
+
+  it('after a retry and a second reject, puts back the newest store state, not the old base', async () => {
+    const { server, clock, client, sink } = await setup({
+      onWrite: () => ({ status: 422, errors: [] }),
+    })
+    sink.apply(edit('1', 'Old'))
+    const id = await client.write('note:1', edit('1', 'Local'))
+    await settle(clock)
+    expect(sink.title('1')).toBe('Old')
+    client.subscribe('note:1')
+    await settle(clock)
+    server.push({ type: 'feed', room: 'note:1', cursor: 'c1', ops: [edit('1', 'Newer')] })
+    await settle(clock)
+    await client.retry(id)
+    await settle(clock)
+    expect(sink.title('1')).toBe('Newer')
   })
 
   it('after a reload, a reject puts back the server state of the record', async () => {

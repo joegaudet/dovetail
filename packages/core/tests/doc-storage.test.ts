@@ -31,6 +31,20 @@ describe('IndexedDBDocStorage', () => {
     expect(await s.load('note:1', 'body')).toEqual([])
   })
 
+  it('clears only the updates that it loaded or appended, so another tab keeps its updates', async () => {
+    const db = await openDovetailDB()
+    const tabA = new IndexedDBDocStorage(db)
+    const tabB = new IndexedDBDocStorage(db)
+    await tabA.append('note:1', 'body', bytes(1))
+    await tabB.append('note:1', 'body', bytes(2))
+    await tabA.clear('note:1', 'body')
+    expect(await tabB.load('note:1', 'body')).toEqual([bytes(2)])
+    // B loaded (and so sent) both rows. A row that came after the load stays.
+    await tabA.append('note:1', 'body', bytes(3))
+    await tabB.clear('note:1', 'body')
+    expect(await tabA.load('note:1', 'body')).toEqual([bytes(3)])
+  })
+
   it('takes a promise of the database, so a host can make it before the database opens', async () => {
     const s = new IndexedDBDocStorage(openDovetailDB())
     await s.append('note:1', 'body', bytes(1))

@@ -11,8 +11,9 @@ import type { Connection } from './connection'
 export interface PresenceUser {
   id: string
   name: string
-  /** A CSS color for the avatar and the pointer. */
+  /** The color of the avatar and the pointer, as `#rrggbb`. A peer with another value shows gray. */
   color: string
+  /** An `https:` URL. A peer avatar with another scheme is dropped. */
   avatarUrl?: string
 }
 
@@ -76,6 +77,18 @@ export type PresenceRoomOptions = PresenceTiming &
   )
 
 const FIELDS = ['user', 'status', 'typing', 'pointer']
+/** Keys that could change a prototype. They never go into `extra`. */
+const UNSAFE = ['__proto__', 'constructor', 'prototype']
+/** The color of a peer whose color is not `#rrggbb`. */
+const FALLBACK_COLOR = '#6b7280'
+
+const isHttps = (url: string): boolean => {
+  try {
+    return new URL(url).protocol === 'https:'
+  } catch {
+    return false
+  }
+}
 
 /**
  * Reads the presence in a remote awareness state. Remote states are not trusted: a state
@@ -87,10 +100,17 @@ export function readPresence(state: JsonObject): Presence | null {
   const { id, name, color, avatarUrl } = user
   if (typeof id !== 'string' || typeof name !== 'string' || typeof color !== 'string') return null
   const pointer = state['pointer']
-  const extra: JsonObject = {}
-  for (const [key, value] of Object.entries(state)) if (!FIELDS.includes(key)) extra[key] = value
+  // `fromEntries` defines own keys, so a `__proto__` key cannot set the prototype.
+  const extra: JsonObject = Object.fromEntries(
+    Object.entries(state).filter(([key]) => !FIELDS.includes(key) && !UNSAFE.includes(key)),
+  )
   return {
-    user: { id, name, color, ...(typeof avatarUrl === 'string' ? { avatarUrl } : {}) },
+    user: {
+      id,
+      name,
+      color: /^#[0-9a-fA-F]{6}$/.test(color) ? color : FALLBACK_COLOR,
+      ...(typeof avatarUrl === 'string' && isHttps(avatarUrl) ? { avatarUrl } : {}),
+    },
     status: state['status'] === 'away' ? 'away' : 'online',
     typing: state['typing'] === true,
     pointer:
@@ -131,12 +151,13 @@ export class PresenceRoom {
     } else {
       this.awareness = new JsonAwareness(globalThis.crypto.randomUUID())
       const { connection, room, awarenessRenewal } = options
+      // The stops run in reverse order, so the room is released last: after the null state.
       this.#stops.push(
+        connection.retain(room),
         linkAwareness(connection, room, this.awareness, {
           clock: this.#clock,
           ...(awarenessRenewal === undefined ? {} : { renewEvery: awarenessRenewal }),
         }),
-        connection.retain(room),
       )
     }
     this.#state = { self: this.#self, peers: [] }
@@ -200,19 +221,25 @@ export class PresenceRoom {
   set(fields: JsonObject): void {
     const extra = { ...this.#self.extra }
     for (const [key, value] of Object.entries(fields)) {
-      if (FIELDS.includes(key)) continue
+      if (FIELDS.includes(key) || UNSAFE.includes(key)) continue
       if (value === null) delete extra[key]
       else extra[key] = value
     }
     this.#update({ extra })
   }
 
-  /** Stops the timers, and leaves the room or removes the presence fields of the awareness. */
+  /**
+   * Stops the timers, and leaves the room or removes the presence fields of the awareness. On
+   * the awareness of a document, `user` stays: the editor carets use it for the name and color.
+   */
   destroy(): void {
     for (const timer of [this.#idle, this.#typing, this.#throttle]) this.#clock.clearTimeout(timer)
     for (const stop of this.#stops.splice(0).reverse()) stop()
     this.#listeners.clear()
-    if ('awareness' in this.#options) this.awareness.setLocalState(this.#kept())
+    if ('awareness' in this.#options) {
+      const user = this.awareness.getLocalState()?.['user']
+      this.awareness.setLocalState({ ...this.#kept(), ...(user === undefined ? {} : { user }) })
+    }
   }
 
   #update(change: Partial<Presence>): void {

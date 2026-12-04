@@ -33,6 +33,7 @@ connection.connect()
 | `heartbeatInterval` | `30_000`                     | The time between two pings. A ping with no pong in `ackTimeout` moves the state to `reconnecting`. 0 sends no ping. |
 | `joinUserRoom`      | `false`                      | Joins the per-user room of the user, for notifications.                                                             |
 | `client`            | none                         | The name and the version of the client, for the hello.                                                              |
+| `onError`           | `console.error`              | Gets each error that a listener throws. The other listeners still get the message.                                  |
 
 The members:
 
@@ -47,7 +48,9 @@ The members:
 - `holders(room)` gives the number of holders of a room (the `retain` calls that are not
   released). `onHoldersChange(listener)` runs with the room after each change.
 - `join(room, since?)` and `leave(room)`. After a reconnect, the connection joins each room
-  again with the last feed cursor.
+  again with the last feed cursor. A join with `since` keeps that cursor until the replay feed
+  moves it, so a drop before the replay loses no op. A join that the server refuses or that
+  fails rejects its waiters, and the next `join` sends it again.
 - `write(id, room, op)` gives `{ status: 'ack' }` or `{ status: 'reject' }`.
 - `ping()` resolves at the pong. The server handles the messages of a connection in order, so
   at the pong it has each message that was sent before the ping.
@@ -93,7 +96,9 @@ await sync.write('note:1', {
   another tab. After it, the host can close the database.
 
 A write that gets no answer in the ack timeout goes back in the queue, so the queue does not
-stop. A write that the server rejects goes to the dead letters.
+stop. A write that the server rejects goes to the dead letters, and so does a write to a room
+that the server does not let the user join. The leader holds the room of a write only for the
+send. A write to a temporary id that has a server id goes out with the server id.
 
 The parts are also exported: `OptimisticLedger` (on a `StoreSink`), `WriteQueue`,
 `openDovetailDB`, `tempId`, `tempIdMapping`, `remapOp` and `backoffDelay`.
@@ -133,7 +138,8 @@ await session.destroy()
 - `destroy()` stops the sync and releases the room. The updates that the server does not have
   stay in the storage.
 
-`IndexedDBDocStorage` keeps the updates in the same database as the write queue. It takes the
+`IndexedDBDocStorage` keeps the updates in the same database as the write queue. All tabs
+share the rows, so `clear` removes only the rows that the storage loaded or appended. It takes the
 database or a promise of it (`new IndexedDBDocStorage(openDovetailDB())`), so a host can make
 the session before the database opens.
 `MemoryDocStorage` of `@dovetail-ts/crdt` keeps them in memory.
@@ -149,7 +155,7 @@ import { PresenceRoom } from '@dovetail-ts/core'
 const presence = new PresenceRoom({
   connection,
   room: 'board:1',
-  user: { id: 'u1', name: 'Ann', color: '#c33', avatarUrl: '/ann.png' },
+  user: { id: 'u1', name: 'Ann', color: '#cc3333', avatarUrl: 'https://example.com/ann.png' },
 })
 const stop = presence.subscribe(state => render(state.self, state.peers))
 container.addEventListener('pointermove', event => {
@@ -161,7 +167,7 @@ input.addEventListener('input', () => presence.typing())
 
 | Option               | Default      | What it does                                                              |
 | -------------------- | ------------ | ------------------------------------------------------------------------- |
-| `user`               | (required)   | `{ id, name, color, avatarUrl? }`.                                        |
+| `user`               | (required)   | `{ id, name, color, avatarUrl? }`. `color` is `#rrggbb`.                  |
 | `connection`, `room` | none         | A room without a document. The presence room joins it.                    |
 | `awareness`          | none         | The awareness of a document (`docSession.handle.awareness`).              |
 | `clock`              | `globalThis` | The timers.                                                               |
@@ -176,10 +182,13 @@ input.addEventListener('input', () => presence.typing())
 - `subscribe(listener)` runs after each change, and returns a function that stops it.
 - `activity()` marks the user as active. `setPointer` and `typing` also do this.
 - `setPointer(pointer)`, `typing()`, `stopTyping()` and `set(fields)` change the local state.
-- `destroy()` stops the timers and leaves the room.
+- `destroy()` stops the timers and leaves the room. On the awareness of a document, it removes
+  the presence fields but keeps `user`, because the editor carets use it.
 
 Remote states are not trusted. `readPresence(state)` checks each one: a state with no valid
-user is not a peer, and a field that is not valid gets its default.
+user is not a peer, and a field that is not valid gets its default. A color that is not
+`#rrggbb` becomes gray, an `avatarUrl` that is not `https:` is dropped, and `extra` never has
+the keys `__proto__`, `constructor` or `prototype`.
 
 `linkAwareness(connection, room, awareness)` is the part that connects the `awareness`
 messages of a room to a `DocAwareness`. `DocSession` and `PresenceRoom` use it.

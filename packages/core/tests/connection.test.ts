@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { SUPPORTED_VERSIONS } from '@dovetail-ts/protocol'
 import type { FeedMessage, StoreOp } from '@dovetail-ts/protocol'
-import { Connection, ConnectionState, NetworkError } from '../src/index.ts'
+import { Connection, ConnectionState, NetworkError, ProtocolError } from '../src/index.ts'
 import type { ConnectionOptions } from '../src/index.ts'
 import { FakeServer, settle } from './helpers.ts'
-import type { FakeServerOptions } from './helpers.ts'
+import type { FakeServerOptions, JoinAnswer } from './helpers.ts'
 
 function setup(serverOptions: FakeServerOptions = {}, options: Partial<ConnectionOptions> = {}) {
   const server = new FakeServer(serverOptions)
@@ -162,6 +162,43 @@ describe('Connection life cycle', () => {
     expect(server.hub.connections).toBe(0)
   })
 
+  it('closes a transport that opens after close(), so no socket stays open', async () => {
+    const server = new FakeServer()
+    let release = () => {}
+    const gate = new Promise<void>(resolve => (release = resolve))
+    const connection = new Connection({
+      transport: () => {
+        const real = server.hub.connect()
+        let open = false
+        // A socket in CONNECTING: isOpen is false until open() resolves, and close() does nothing.
+        return {
+          get isOpen() {
+            return open && real.isOpen
+          },
+          async open() {
+            await gate
+            await real.open()
+            open = true
+          },
+          send: message => real.send(message),
+          close: (code, reason) => {
+            if (open) real.close(code, reason)
+          },
+          onMessage: listener => real.onMessage(listener),
+          onClose: listener => real.onClose(listener),
+        }
+      },
+      clock: server.clock,
+      network: server.network,
+    })
+    connection.connect()
+    await settle(server.clock)
+    connection.close()
+    release()
+    await settle(server.clock)
+    expect(server.hub.connections).toBe(0)
+  })
+
   it('can connect again after close()', async () => {
     const { clock, connection } = setup()
     connection.connect()
@@ -211,6 +248,74 @@ describe('Connection rooms', () => {
     await settle(clock, 1000)
     expect(server.sent('join')).toHaveLength(1)
     expect(connection.rooms).toEqual([])
+  })
+
+  it('keeps the since cursor until the replay comes, so a drop after the join ack loses no op', async () => {
+    const { server, clock, connection } = setup({
+      // The server acks with its head cursor first, and sends the replay after the ack.
+      onJoin: (_room, since) => (since === undefined ? { cursor: 'c5' } : { cursor: 'c9' }),
+    })
+    connection.connect()
+    void connection.join('note:1')
+    await settle(clock)
+    expect(connection.cursor('note:1')).toBe('c5')
+    server.push(feed('note:1', 'c7'))
+    await settle(clock)
+    server.peer.close(1011, 'restart')
+    await settle(clock, 1000)
+    // The second join got the ack with c9. The socket drops before the replay of c8 and c9.
+    expect(connection.cursor('note:1')).toBe('c7')
+    server.peer.close(1011, 'restart')
+    await settle(clock, 1000)
+    expect(server.sent('join').map(j => j.since)).toEqual([undefined, 'c7', 'c7'])
+  })
+
+  it('rejects the waiters of a forbidden join, and sends the join again at the next join()', async () => {
+    let refuse = true
+    const { server, clock, connection } = setup({
+      onJoin: (): JoinAnswer => (refuse ? { error: 'forbidden' } : {}),
+    })
+    connection.connect()
+    await settle(clock)
+    const first = connection.join('note:1').catch((error: unknown) => error)
+    await settle(clock)
+    expect(await first).toBeInstanceOf(ProtocolError)
+    refuse = false
+    const second = connection.join('note:1')
+    await settle(clock)
+    await second
+    expect(server.sent('join')).toHaveLength(2)
+  })
+
+  it('rejects the waiters of a join that gets a server error, and can join again', async () => {
+    let error = true
+    const { server, clock, connection } = setup({
+      onJoin: (): JoinAnswer => (error ? { error: 'rate-limited' } : {}),
+    })
+    connection.connect()
+    await settle(clock)
+    const first = connection.join('note:1').catch((e: unknown) => e)
+    await settle(clock)
+    expect(await first).toBeInstanceOf(NetworkError)
+    error = false
+    const second = connection.join('note:1')
+    await settle(clock)
+    await second
+    expect(server.sent('join')).toHaveLength(2)
+    expect(connection.state).toBe(ConnectionState.Open)
+  })
+
+  it('keeps the waiters of a join over a drop, and resolves them after the reconnect', async () => {
+    const { server, clock, connection } = setup({ onJoin: () => 'none' })
+    connection.connect()
+    await settle(clock)
+    let joined = false
+    void connection.join('note:1').then(() => (joined = true))
+    await settle(clock)
+    server.options.onJoin = () => ({})
+    server.peer.close(1006, 'drop')
+    await settle(clock, 1000)
+    expect(joined).toBe(true)
   })
 
   it('joins the per-user room after the welcome when joinUserRoom is set', async () => {
@@ -267,6 +372,30 @@ describe('Connection subscriptions', () => {
     await settle(clock)
     expect(got).toEqual([])
     expect(connection.state).toBe(ConnectionState.Reconnecting)
+  })
+
+  it('gives a message to each listener when one listener throws, and reports the error', async () => {
+    const errors: unknown[] = []
+    const { server, clock, connection } = setup({}, { onError: error => errors.push(error) })
+    connection.connect()
+    const got: string[] = []
+    connection.onMessage('doc-update', () => {
+      throw new Error('bad update')
+    })
+    connection.onMessage('doc-update', m => got.push(m.update))
+    const feeds: string[] = []
+    connection.onFeed('note:1', () => {
+      throw new Error('bad feed')
+    })
+    connection.onFeed('note:1', m => feeds.push(m.cursor))
+    await settle(clock)
+    server.push({ type: 'doc-update', room: 'r', doc: 'd', update: 'AAEC' })
+    server.push(feed('note:1', 'c1'))
+    await settle(clock)
+    expect(got).toEqual(['AAEC'])
+    expect(feeds).toEqual(['c1'])
+    expect(errors.map(e => (e as Error).message)).toEqual(['bad update', 'bad feed'])
+    expect(connection.state).toBe(ConnectionState.Open)
   })
 
   it('sends local messages with send()', async () => {

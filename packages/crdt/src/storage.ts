@@ -14,7 +14,10 @@ export interface DocStorage {
   append(room: string, doc: string, update: Uint8Array): Promise<void>
   /** The updates of the document, in the order of `append`. */
   load(room: string, doc: string): Promise<Uint8Array[]>
-  /** Removes the updates of the document, when the server has them. */
+  /**
+   * Removes the updates of the document, when the server has them. A storage that tabs share
+   * removes only the updates that it loaded or appended, so an update of another tab stays.
+   */
   clear(room: string, doc: string): Promise<void>
   /** The documents that have updates. */
   docs(): Promise<DocKey[]>

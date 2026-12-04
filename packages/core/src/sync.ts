@@ -7,7 +7,7 @@ import type { BackoffOptions, Timers } from './backoff'
 import { NetworkError, ProtocolError } from './connection'
 import type { Connection } from './connection'
 import type { DeadLetter, QueuedWrite } from './db'
-import { OptimisticLedger, tempIdMapping } from './ledger'
+import { OptimisticLedger, remapOp, tempIdMapping } from './ledger'
 import type { LedgerError, StoreSink } from './ledger'
 import type { WriteQueue } from './queue'
 import { browserChannel, browserLocks } from './tabs'
@@ -165,6 +165,8 @@ export class SyncClient {
    */
   async write(room: string, op: StoreOp): Promise<string> {
     const id = globalThis.crypto.randomUUID()
+    // A temporary id that has a server id now goes to the queue with the server id.
+    op = remapOp(op, this.ledger.idMap)
     const base = this.ledger.baseOf(op)
     this.ledger.apply(id, op)
     await this.#queue.add({ id, room, op, base })
@@ -298,9 +300,22 @@ export class SyncClient {
 
   /** Sends the ready writes one by one, in order, while this tab leads and the connection is open. */
   async #loop(): Promise<void> {
+    // The rooms that the loop holds for its sends. It releases them at the end.
+    const holds = new Map<string, () => void>()
+    try {
+      await this.#sendAll(holds)
+    } finally {
+      for (const release of holds.values()) release()
+    }
+  }
+
+  async #sendAll(holds: Map<string, () => void>): Promise<void> {
     while (this.#leader && !this.#stopped && this.connection.isOpen) {
-      const write = await this.#queue.next()
-      if (!write) return
+      const queued = await this.#queue.next()
+      if (!queued) return
+      // A write that came between the queue remap and the ack in the ledger has a temporary id.
+      const write = { ...queued, op: remapOp(queued.op, this.ledger.idMap) }
+      if (!holds.has(write.room)) holds.set(write.room, this.connection.retain(write.room))
       try {
         // A join can wait for a reconnect that never comes, so `stop()` ends the wait.
         await Promise.race([this.connection.join(write.room), this.#halt])
