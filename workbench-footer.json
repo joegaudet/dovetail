@@ -1,7 +1,6 @@
 {
-  "slug": null,
+  "slug": "dovetail",
   "name": "Dovetail",
-  "logo": "logo.svg",
   "links": [
     ["Guide", "guide/"],
     ["Stories", "stories/"],
