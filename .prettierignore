@@ -19,3 +19,9 @@ ruby/
 # workflow that it writes from release-kit.json (node scripts/release-kit/release-kit.mjs).
 scripts/release-kit/
 .github/workflows/release.yml
+# The Workbench footer kit: a copy, locked by scripts/workbench-footer/lock.json, and the
+# files that it writes from workbench-footer.json (node scripts/workbench-footer/footer.mjs).
+scripts/workbench-footer/
+docs/site/workbench-footer.css
+docs-app/app/components/workbench-footer.gts
+docs-app/app/styles/workbench-footer.css

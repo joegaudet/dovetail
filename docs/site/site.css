@@ -532,25 +532,9 @@ pre > code {
 
 /* ---- footer ------------------------------------------------------------------------------- */
 
-.site-footer {
-  padding-block: 2.5rem;
-  border-top: 1px solid var(--border);
-  color: var(--muted-foreground);
-  font-size: 0.9rem;
-}
-
-.site-footer p {
-  max-width: 60rem;
-  margin: 0 0 0.75rem;
-}
-
-.site-footer a {
-  color: inherit;
-}
-
-.site-footer [aria-current='page'] {
-  font-weight: 600;
-  text-decoration: none;
+.wb-footer {
+  /* The shared Ember Workbench footer (workbench-footer.css) with the Dovetail accent. */
+  --wb-accent: var(--site-accent);
 }
 
 .sr-only {
