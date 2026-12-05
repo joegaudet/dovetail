@@ -1,5 +1,14 @@
 # @dovetail-ts/hocuspocus
 
+## 1.0.1
+
+### Patch Changes
+
+- 21b3dbf: Publish through OIDC trusted publishing only, with the Ember Workbench release kit. Each version from this release on has npm provenance.
+- Updated dependencies [21b3dbf]
+  - @dovetail-ts/crdt@1.0.1
+  - @dovetail-ts/protocol@1.0.1
+
 ## 1.0.0
 
 ### Major Changes
