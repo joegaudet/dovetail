@@ -1,0 +1,13 @@
+{
+  "repo": "joegaudet/dovetail",
+  "node": "24.11.1",
+  "npm": {
+    "packages": "packages/*",
+    "legalFiles": ["LICENSE"]
+  },
+  "pages": false,
+  "rubygems": [
+    { "dir": "ruby/dovetail", "name": "dovetail" },
+    { "dir": "ruby/dovetail-rails", "name": "dovetail-rails" }
+  ]
+}

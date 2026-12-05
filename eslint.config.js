@@ -22,6 +22,8 @@ export default tseslint.config(
       '**/*.d.ts',
       'docs/**',
       'ruby/**',
+      // The Ember Workbench release kit: a copy, checked by scripts/release-kit.test.mjs.
+      'scripts/release-kit/**',
       'test-app/config/**',
       'docs-app/config/**',
       'docs-app/tmp/**',
