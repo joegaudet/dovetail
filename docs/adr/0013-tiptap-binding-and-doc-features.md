@@ -40,3 +40,5 @@ not see the state of the other.
 
 Changed by ADR 0025: the author of a comment and the name of a caret are client data, and the Loro
 caret checks the color before it uses it.
+
+Added to by ADR 0026: `threads.edit`, `threads.remove` (a soft delete) and `threads.removeThread`.

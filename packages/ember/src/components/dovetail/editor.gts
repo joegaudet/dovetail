@@ -1,10 +1,12 @@
 import Component from '@glimmer/component'
+import { tracked } from '@glimmer/tracking'
 import { service } from '@ember/service'
 import { hash } from '@ember/helper'
 import { registerDestructor } from '@ember/destroyable'
 import type Owner from '@ember/owner'
 import { modifier } from 'ember-modifier'
 import { Editor as TiptapEditor } from '@tiptap/core'
+import type { AnyExtension } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { PresenceRoom } from '@dovetail-ts/core'
 import type { PresenceUser } from '@dovetail-ts/core'
@@ -32,18 +34,27 @@ export interface EditorSignature {
     binding?: EditorBinding
     /** The accessible name of the text box. The default is `Document`. */
     label?: string
+    /**
+     * More Tiptap extensions of the app. The editor adds them after StarterKit and the Dovetail
+     * extension. They cannot replace these two: do not give an extension with the name of an
+     * extension of StarterKit or of Dovetail. A new array makes a new Tiptap editor.
+     */
+    extensions?: AnyExtension[]
   }
   Blocks: {
-    /** The presence of the room, and the features of the editor: threads, versions, undo. */
-    default: [{ presence: LivePresence; features: Dovetail }]
+    /**
+     * The presence of the room, the features of the editor (threads, versions, undo), and the
+     * Tiptap editor. `editor` is undefined until the editor starts with the doc session.
+     */
+    default: [{ presence: LivePresence; features: Dovetail; editor: TiptapEditor | undefined }]
   }
   Element: HTMLDivElement
 }
 
 /**
  * A Tiptap editor that co-edits one document of a room through a `DocSession`, and shows the
- * carets of the peers. It yields the presence of the room (for an avatar stack) and the
- * Dovetail features of the editor: `features.threads` and `features.versions`.
+ * carets of the peers. It yields the presence of the room (for an avatar stack), the Dovetail
+ * features of the editor (`features.threads` and `features.versions`) and the Tiptap `editor`.
  */
 export default class Editor extends Component<EditorSignature> {
   @service('dovetail') declare dovetail: DovetailService
@@ -51,6 +62,8 @@ export default class Editor extends Component<EditorSignature> {
   readonly doc: LiveDoc
   readonly presence: LivePresence
   readonly user: PresenceUser
+  /** The Tiptap editor. It is undefined until the editor starts with the doc session. */
+  @tracked editor: TiptapEditor | undefined
 
   constructor(owner: Owner, args: EditorSignature['Args']) {
     super(owner, args)
@@ -96,8 +109,13 @@ export default class Editor extends Component<EditorSignature> {
   mount = modifier((element: HTMLElement) => {
     const editor = new TiptapEditor({
       element,
-      // The CRDT has its own undo, so the undo of StarterKit is off.
-      extensions: [StarterKit.configure({ undoRedo: false }), this.features.extension],
+      extensions: [
+        // The CRDT has its own undo, so the undo of StarterKit is off.
+        StarterKit.configure({ undoRedo: false }),
+        this.features.extension,
+        // The extensions of the app come last, so they add to the two above.
+        ...(this.args.extensions ?? []),
+      ],
       editorProps: {
         attributes: {
           role: 'textbox',
@@ -108,6 +126,7 @@ export default class Editor extends Component<EditorSignature> {
         },
       },
     })
+    this.editor = editor
     return () => editor.destroy()
   })
 
@@ -124,7 +143,7 @@ export default class Editor extends Component<EditorSignature> {
       {{#if this.doc.started}}
         <div {{this.mount}}></div>
       {{/if}}
-      {{yield (hash presence=this.presence features=this.features)}}
+      {{yield (hash presence=this.presence features=this.features editor=this.editor)}}
     </div>
   </template>
 }
