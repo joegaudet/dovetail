@@ -50,7 +50,9 @@ export default class NoteBody extends Component<NoteBodySignature> {
 ```
 
 With `@room`, the editor gets the document from the service (`dovetail.doc`) with the Yjs engine,
-and the presence of the room. It yields `presence` and `features`.
+and the presence of the room. It yields `presence`, `features` and `editor` (the Tiptap editor,
+when the session starts). To add Tiptap extensions of your app, give them in `@extensions`: read
+[Tiptap co-edit](../features/tiptap.md).
 
 ## What the editor does
 
@@ -72,6 +74,10 @@ and the presence of the room. It yields `presence` and `features`.
   presses Undo.
 - `threads.create(body)` starts a comment thread on the selection. Select some text first. The
   anchor follows the edits of all users. `threads.reply`, `resolve` and `reopen` change a thread.
+- `threads.edit(commentId, body)` changes a comment, and `threads.remove(commentId)` removes it.
+  A removed comment stays in its thread with an empty body and `deleted: true`.
+  `threads.removeThread(threadId)` removes a thread. These methods do not check the author: show
+  the controls only for the comments of the user, and check the thread data on the server.
 - `versions.create(name)` keeps the content now as a version. `versions.list()` gives the
   timeline. `versions.preview(id)` gives the content of a version as Tiptap JSON, and
   `versions.restore(id)` makes the content equal to it, as an edit of this user.

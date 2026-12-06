@@ -79,3 +79,6 @@ awareness (ADR 0015). The components must use Joinery (ADR 0006).
 
 Changed by ADR 0025: the components use only a hex color (`safeColor`) and only an `https:` avatar
 URL (`@allowAvatarUrl`).
+
+Added to by ADR 0026: `<Dovetail::Editor>` takes `@extensions` after its fixed extensions, and
+yields its Tiptap `editor`.

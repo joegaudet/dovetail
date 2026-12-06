@@ -287,6 +287,16 @@ The protocol additions keep version 1, because an old receiver can ignore them:
 The version rule of `docs/protocol.md` changed with them (ADR 0024): an optional field that an
 old receiver can ignore is not a change of version, but it needs a conformance case.
 
+## Additions after 1.0 (2026-12-06)
+
+A live knowledge base app uses Dovetail from npm, and needs more features. These are additions:
+they do not change a decision above. Each addition has an ADR:
+
+| ADR  | Addition                                                                                       |
+| ---- | ---------------------------------------------------------------------------------------------- |
+| 0026 | Comment edit and remove: `threads.edit`, `threads.remove` (a soft delete) and `removeThread`.  |
+| 0026 | `<Dovetail::Editor>`: `@extensions` after the fixed extensions, and the Tiptap `editor` yield. |
+
 ## Open risks
 
 - The Loro and Automerge ProseMirror bindings can be less complete than `y-prosemirror`. The
