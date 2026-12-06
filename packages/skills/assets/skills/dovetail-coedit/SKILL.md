@@ -133,6 +133,12 @@ the feature.
 
 - `threads.create(body)` starts a thread on the selection. Select some text first.
 - `threads.reply(id, body)`, `threads.resolve(id)` and `threads.reopen(id)` change a thread.
+- `threads.edit(commentId, body)` changes a comment and sets `editedAt`. It writes only the key
+  of that comment, so other changes at the same time stay.
+- `threads.remove(commentId)` keeps the record with an empty `body` and `deleted: true`, so the
+  replies keep their place. `threads.removeThread(threadId)` removes a thread and its comments.
+- `edit`, `remove` and `removeThread` do not check the author. Show the controls only for the
+  comments of the user, and check the thread data on the server.
 - `threads.list()` gives `from` and `to`, the anchor now. They are null when the anchor is gone.
 - `threads.subscribe(listener)` tells you about each change, also from peers.
 - An open thread has the `dovetail-comment` class and a `data-thread-id` attribute. Give the
@@ -141,9 +147,10 @@ the feature.
 
 ## Activity events
 
-`onActivity` gets `edited` (at most one each minute), `commented` and `restored` events of the
-local user. Give `log.add` of an `ActivityLog` (`@dovetail-ts/notifications`), and show
-`log.events` in `<Dovetail::ActivityFeed>`. `<Dovetail::Editor>` does not take `onActivity`.
+`onActivity` gets `edited` (at most one each minute), `commented`, `comment-edited`,
+`comment-removed`, `thread-removed` and `restored` events of the local user. Give `log.add` of an
+`ActivityLog` (`@dovetail-ts/notifications`), and show `log.events` in
+`<Dovetail::ActivityFeed>`. `<Dovetail::Editor>` does not take `onActivity`.
 
 ## Offline
 
