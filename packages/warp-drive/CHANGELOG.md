@@ -1,5 +1,13 @@
 # @dovetail-ts/warp-drive
 
+## 1.1.0
+
+### Patch Changes
+
+- Updated dependencies [26bccab]
+  - @dovetail-ts/core@1.1.0
+  - @dovetail-ts/protocol@1.1.0
+
 ## 1.0.1
 
 ### Patch Changes

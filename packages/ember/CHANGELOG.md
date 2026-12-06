@@ -1,5 +1,22 @@
 # @dovetail-ts/ember
 
+## 1.1.0
+
+### Minor Changes
+
+- 493673e: `<Dovetail::Editor>` takes `@extensions`, a list of Tiptap extensions of the app. The editor adds them after StarterKit and the Dovetail extension, and they cannot replace these two. The block gets `editor`, the Tiptap editor, next to `presence` and `features`. It is undefined until the editor starts with the doc session. `EditorHarness.marked(id)` gives the text of each element of the content with the `data-test-<id>` attribute, for the marks and the decorations of an extension. The `dovetail-coedit` skill shows the new argument and the new yield.
+
+### Patch Changes
+
+- Updated dependencies [493673e]
+- Updated dependencies [26bccab]
+  - @dovetail-ts/tiptap@1.1.0
+  - @dovetail-ts/core@1.1.0
+  - @dovetail-ts/warp-drive@1.1.0
+  - @dovetail-ts/crdt@1.1.0
+  - @dovetail-ts/crdt-yjs@1.1.0
+  - @dovetail-ts/protocol@1.1.0
+
 ## 1.0.1
 
 ### Patch Changes

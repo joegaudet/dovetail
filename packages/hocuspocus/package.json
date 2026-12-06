@@ -1,6 +1,6 @@
 {
   "name": "@dovetail-ts/hocuspocus",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "The Hocuspocus adapter: doc sync and presence. Yjs only.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",

@@ -1,5 +1,17 @@
 # @dovetail-ts/server
 
+## 1.1.0
+
+### Minor Changes
+
+- dd2e5e3: The Node server takes a `bus` option, so an app can run more than one server process (ADR 0027). A `ServerBus` has `publish(message)` and `subscribe(listener)`, for example on Redis pub/sub or Postgres LISTEN/NOTIFY. It carries the feed ops, the doc updates and the awareness states of each room to the other servers. Give the same `docs` and `notifications` stores to each server. With a bus, each cursor has the id of the server (`c<seq>.<id>`), so a join with the cursor of another server gets `reset: true` and the client loads the room again. Without a bus, nothing changes. `MemoryServerBus` connects two servers in one test. The `dovetail-server` skill shows the option.
+- 3eae8fd: The new entry `@dovetail-ts/server/postgres` has the stores and the bus on Postgres (ADR 0028): `PostgresDocPersistence`, `PostgresNotificationStore`, `PostgresServerBus` on LISTEN/NOTIFY (a large message goes through a table), `migrate(db)` and `POSTGRES_SCHEMA`. It has no runtime dependency: give it a `pg.Pool`, a `Pool` of `@neondatabase/serverless`, or PGlite. `pgListener(connect)` keeps a LISTEN on a client of its own, and connects again after a drop. The `dovetail-server` skill shows the setup.
+- 3eae8fd: With a `bus`, each `POST /sse` sends its frame on the bus to the server of its stream (ADR 0028), so an SSE client works behind a load balancer with no sticky sessions, and on a Vercel Function. The frames keep their order. The bus carries the SHA-256 of the `Authorization` header, not the token. A POST gets 202 when the bus has the frame, and 503 when the bus fails. The server of the stream ends the stream when the digest is different. Without a bus, nothing changes. The server has two new members: `bus` and `sendFrame(frame)`. The new `nodeServer(server, { path })` gives the Node HTTP server of the routes, with the WebSocket upgrade, before it listens: a Vercel Function exports it. The `dovetail-server` skill tells how to run on Vercel.
+
+### Patch Changes
+
+- @dovetail-ts/protocol@1.1.0
+
 ## 1.0.1
 
 ### Patch Changes

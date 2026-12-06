@@ -1,5 +1,26 @@
 # @dovetail-ts/test-support
 
+## 1.1.0
+
+### Minor Changes
+
+- 493673e: `<Dovetail::Editor>` takes `@extensions`, a list of Tiptap extensions of the app. The editor adds them after StarterKit and the Dovetail extension, and they cannot replace these two. The block gets `editor`, the Tiptap editor, next to `presence` and `features`. It is undefined until the editor starts with the doc session. `EditorHarness.marked(id)` gives the text of each element of the content with the `data-test-<id>` attribute, for the marks and the decorations of an extension. The `dovetail-coedit` skill shows the new argument and the new yield.
+- 26bccab: Add `RecordedHarness` to `@dovetail-ts/test-support`. It gives a `should` check to a value that is not on the page, for example the warnings of a server: `await RecordedHarness.of(ember(), () => warnings).value().should.deep.equal([])`. Harnessed 0.11 gives `should` only to the methods of a harness, so a check of such a value needs a harness. With `retryAssertions` on, the check reads the value again on each try.
+
+  The `dovetail-testing` skill of `@dovetail-ts/skills` lists `RecordedHarness`.
+
+### Patch Changes
+
+- 26bccab: Accept Switchyard 0.8 and Harnessed 0.11. An app on these versions now gets one copy of each.
+
+  - `@dovetail-ts/core` accepts `@switchyard-ts/core` at `>=0.5.0 <0.9.0`. Before, it accepted only `0.5.0`.
+  - `@dovetail-ts/inspector` accepts `@switchyard-ts/core`, `@switchyard-ts/ember` and `@switchyard-ts/graph` at `>=0.5.0 <0.9.0`. Before, it accepted only `0.5.0`.
+  - `@dovetail-ts/test-support` accepts `@harnessed-ts/core`, `@harnessed-ts/dom` and `@harnessed-ts/should` at `^0.10.0 || ^0.11.0`.
+
+  The ranges keep the old versions, so an app on Switchyard 0.5 or Harnessed 0.10 continues to work. The code needs no change. The maintainer can change the ranges to accept only the new versions.
+
+- @dovetail-ts/protocol@1.1.0
+
 ## 1.0.1
 
 ### Patch Changes
