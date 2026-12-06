@@ -1,7 +1,7 @@
 # Dovetail
 
 Real-time and offline sync for Ember. Dovetail is a tool of
-[Ember Workbench](https://joegaudet.com/ember-workbench/).
+[Ember Workbench](https://ember-workbench.dev/).
 
 - The server pushes JSON:API documents into the WarpDrive store.
 - Local writes are optimistic. A write that the server rejects rolls back.
@@ -9,7 +9,7 @@ Real-time and offline sync for Ember. Dovetail is a tool of
   online again. One leader tab sends the queue.
 - Tiptap documents co-edit through a pluggable CRDT engine: Yjs, Loro or Automerge.
 - Presence and status components (avatars, live cursors, typing, the connection badge) use
-  [Joinery](https://joegaudet.com/ember-joinery/).
+  [Joinery](https://ember-workbench.dev/ember-joinery/).
 - One notification stream feeds toasts, an inbox and activity feeds.
 - A Node server and a Rails gem speak one wire protocol and pass one conformance suite.
 
@@ -17,13 +17,13 @@ A dovetail joint holds two boards together. Each board keeps its own shape.
 
 ## Links
 
-- [Marketing page and live demo](https://joegaudet.com/dovetail/) (the demo alone:
-  [demo](https://joegaudet.com/dovetail/demo/#/demo))
-- [Guide](https://joegaudet.com/dovetail/guide/): a tutorial, one page for each feature, the
+- [Marketing page and live demo](https://ember-workbench.dev/dovetail/) (the demo alone:
+  [demo](https://ember-workbench.dev/dovetail/demo/#/demo))
+- [Guide](https://ember-workbench.dev/dovetail/guide/): a tutorial, one page for each feature, the
   servers and the tests
-- [Stories](https://joegaudet.com/dovetail/stories/): each component in each state, in Jig
-- [Ember Workbench](https://joegaudet.com/ember-workbench/)
-- [llms.txt](https://joegaudet.com/dovetail/llms.txt): the rules for an agent that writes code
+- [Stories](https://ember-workbench.dev/dovetail/stories/): each component in each state, in Jig
+- [Ember Workbench](https://ember-workbench.dev/)
+- [llms.txt](https://ember-workbench.dev/dovetail/llms.txt): the rules for an agent that writes code
   with Dovetail
 
 ## Install
@@ -44,7 +44,7 @@ pnpm add yjs @tiptap/core @tiptap/pm @tiptap/starter-kit @tiptap/y-tiptap \
 
 Then install a server: `pnpm add @dovetail-ts/server` for Node, or `bundle add dovetail-rails`
 for Rails. Read the
-[installation page](https://joegaudet.com/dovetail/guide/getting-started/installation.md).
+[installation page](https://ember-workbench.dev/dovetail/guide/getting-started/installation.md).
 
 ## A minimal example
 
@@ -135,7 +135,7 @@ import { Editor } from '@dovetail-ts/ember/editor'
 Dovetail has no auth logic of its own. Your server hooks decide who the user is
 (`authenticate`), what the user can do (`authorize`) and which writes are valid (`handleWrite`,
 `validateUpdate`). Presence names are client data. The memory stores are for development and tests
-only. Read the [security page](https://joegaudet.com/dovetail/guide/servers/security.md) of the
+only. Read the [security page](https://ember-workbench.dev/dovetail/guide/servers/security.md) of the
 guide and its production checklist before you go to production.
 
 ## Contribute

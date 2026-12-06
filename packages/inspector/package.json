@@ -9,7 +9,7 @@
     "url": "git+https://github.com/joegaudet/dovetail.git",
     "directory": "packages/inspector"
   },
-  "homepage": "https://joegaudet.com/dovetail/",
+  "homepage": "https://ember-workbench.dev/dovetail/",
   "bugs": "https://github.com/joegaudet/dovetail/issues",
   "keywords": [
     "ember-addon",

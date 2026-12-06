@@ -3,7 +3,7 @@
 The Yjs `DocEngine` of Dovetail. Yjs is the reference engine. It has all the capabilities:
 the Tiptap binding, remote cursors, per-user undo, version history and comment anchors.
 
-Part of [Dovetail](https://joegaudet.com/dovetail/). Not released yet.
+Part of [Dovetail](https://ember-workbench.dev/dovetail/). Not released yet.
 
 ## Make a document
 

@@ -12,7 +12,7 @@ writes in an offline queue, and gives presence, notifications and live co-edit.
 - The Node server and the Rails gems: the `dovetail-server` skill.
 - Tests: the `dovetail-testing` skill.
 
-Full guide: https://joegaudet.com/dovetail/guide/getting-started/introduction.md
+Full guide: https://ember-workbench.dev/dovetail/guide/getting-started/introduction.md
 
 ## Install
 
@@ -282,10 +282,10 @@ import { ActivityFeed, Inbox, InboxButton, ToastBridge } from '@dovetail-ts/noti
 
 `Connection`, `SyncClient`, `WriteQueue`, `openDovetailDB`, `PresenceRoom` and `DocSession` of
 `@dovetail-ts/core` do the same work. The service makes them for you. Read
-https://joegaudet.com/dovetail/guide/features/connection.md.
+https://ember-workbench.dev/dovetail/guide/features/connection.md.
 
 ## Hosted providers
 
 Hocuspocus, Liveblocks, PartyKit and Supabase have adapters. Hocuspocus, Liveblocks and PartyKit
 sync Yjs documents only. The Neon adapter waits for a later release. Read
-https://joegaudet.com/dovetail/guide/features/hosted-adapters.md.
+https://ember-workbench.dev/dovetail/guide/features/hosted-adapters.md.

@@ -9,7 +9,7 @@ description: Add live co-edit to a Tiptap 3 editor with Dovetail (@dovetail-ts/t
 comment threads and activity events to a Tiptap 3 editor. It does not use the paid Tiptap cloud
 extensions. It works on each `DocEngine` that has a binding.
 
-Full guide: https://joegaudet.com/dovetail/guide/features/tiptap.md
+Full guide: https://ember-workbench.dev/dovetail/guide/features/tiptap.md
 
 ## The editor component (Ember)
 
