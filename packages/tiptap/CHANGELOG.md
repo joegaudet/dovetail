@@ -1,5 +1,13 @@
 # @dovetail-ts/tiptap
 
+## 1.1.1
+
+### Patch Changes
+
+- @dovetail-ts/crdt@1.1.1
+  - @dovetail-ts/crdt-loro@1.1.1
+  - @dovetail-ts/crdt-yjs@1.1.1
+
 ## 1.1.0
 
 ### Minor Changes

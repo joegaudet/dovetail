@@ -1,5 +1,12 @@
 # @dovetail-ts/server
 
+## 1.1.1
+
+### Patch Changes
+
+- The release workflow names the RubyGems.org account that owns a new gem (`rubygemsOwner` in `release-kit.json`, #8). Thus this release publishes the gems `dovetail` and `dovetail-rails` (1.0.0) on RubyGems.org for the first time. The npm packages have no change.
+- @dovetail-ts/protocol@1.1.1
+
 ## 1.1.0
 
 ### Minor Changes

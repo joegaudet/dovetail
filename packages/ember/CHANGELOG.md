@@ -1,5 +1,16 @@
 # @dovetail-ts/ember
 
+## 1.1.1
+
+### Patch Changes
+
+- @dovetail-ts/core@1.1.1
+  - @dovetail-ts/crdt@1.1.1
+  - @dovetail-ts/crdt-yjs@1.1.1
+  - @dovetail-ts/protocol@1.1.1
+  - @dovetail-ts/tiptap@1.1.1
+  - @dovetail-ts/warp-drive@1.1.1
+
 ## 1.1.0
 
 ### Minor Changes
