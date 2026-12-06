@@ -29,7 +29,7 @@ each kind.
 Hocuspocus, `@liveblocks/yjs` and y-partykit support Yjs only. Each of these adapters checks the
 handle first. A handle of another engine gives an `EngineError`:
 
-```
+```text
 The Hocuspocus adapter supports the Yjs engine only. This document uses the "loro" engine.
 ```
 
