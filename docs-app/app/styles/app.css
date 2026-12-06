@@ -177,25 +177,10 @@ html {
   padding: 1.5rem 0 5rem;
 }
 
-/* The sibling projects, as on the project site's footer. */
-.guide-footer {
-  padding: 1.5rem clamp(var(--g-gutter), 3vw, 2rem);
-  border-top: 1px solid var(--g-border);
-  color: var(--g-muted);
-  font-size: 0.875rem;
-}
-
-.guide-footer p {
-  margin: 0.25rem 0;
-}
-
-.guide-footer a {
-  color: inherit;
-}
-
-.guide-footer [aria-current='page'] {
-  font-weight: 600;
-  text-decoration: none;
+/* The shared Ember Workbench footer (workbench-footer.css): the guide accent and width. */
+.wb-footer {
+  --wb-accent: var(--g-accent);
+  --wb-max: calc(1240px - 4rem); /* .guide-layout, less its side padding */
 }
 
 @media (max-width: 860px) {

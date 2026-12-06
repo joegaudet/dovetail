@@ -1,0 +1,23 @@
+{
+  "slug": "dovetail",
+  "name": "Dovetail",
+  "links": [
+    ["Guide", "guide/"],
+    ["Stories", "stories/"],
+    ["GitHub", "https://github.com/joegaudet/dovetail"],
+    ["llms.txt", "llms.txt"]
+  ],
+  "targets": [
+    {
+      "type": "html",
+      "root": "docs/site",
+      "pages": ["index.html"]
+    },
+    {
+      "type": "gts",
+      "file": "docs-app/app/components/workbench-footer.gts",
+      "base": "https://joegaudet.com/dovetail/",
+      "css": "docs-app/app/styles/workbench-footer.css"
+    }
+  ]
+}

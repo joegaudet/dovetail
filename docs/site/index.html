@@ -56,6 +56,7 @@
     <link rel="stylesheet" href="joinery/joinery.css" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="alternate" type="text/plain" href="llms.txt" title="llms.txt" />
+    <link rel="stylesheet" href="workbench-footer.css" />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -527,59 +528,71 @@
         <p class="eyebrow">Get started</p>
         <h2>Install<a class="section-link" href="#install" aria-label="Link to “Install”">#</a></h2>
         <p>The second command is only for notifications and co-edit.</p>
-        <pre><code>pnpm add @dovetail-ts/core @dovetail-ts/ember @dovetail-ts/warp-drive @dovetail-ts/transport-ws
-pnpm add @dovetail-ts/notifications @dovetail-ts/tiptap @dovetail-ts/crdt-yjs
-pnpm add @ember-joinery/ember</code></pre>
+        <pre
+          data-lang="bash"
+        ><code><span class="line"><span style="color:#FFB757">pnpm</span><span style="color:#ADDCFF"> add</span><span style="color:#ADDCFF"> @dovetail-ts/core</span><span style="color:#ADDCFF"> @dovetail-ts/ember</span><span style="color:#ADDCFF"> @dovetail-ts/warp-drive</span><span style="color:#ADDCFF"> @dovetail-ts/transport-ws</span></span>
+<span class="line"><span style="color:#FFB757">pnpm</span><span style="color:#ADDCFF"> add</span><span style="color:#ADDCFF"> @dovetail-ts/notifications</span><span style="color:#ADDCFF"> @dovetail-ts/tiptap</span><span style="color:#ADDCFF"> @dovetail-ts/crdt-yjs</span></span>
+<span class="line"><span style="color:#FFB757">pnpm</span><span style="color:#ADDCFF"> add</span><span style="color:#ADDCFF"> @ember-joinery/ember</span></span></code></pre>
         <div class="pair">
           <div>
             <p class="label-above">Configure the service</p>
-            <pre><code>import { WebSocketTransport } from '@dovetail-ts/transport-ws'
-import { storeSink } from '@dovetail-ts/warp-drive'
-
-await this.dovetail.configure({
-  transport: () =&gt; new WebSocketTransport({ url: 'wss://example.com/dovetail/ws' }),
-  getToken: () =&gt; this.session.token,
-  user: { id: 'u1', name: 'Ana Lima', color: '#1d4ed8' },
-  sink: storeSink(this.store),
-})</code></pre>
+            <pre
+              data-lang="typescript"
+            ><code><span class="line"><span style="color:#FF9492">import</span><span style="color:#F0F3F6"> { WebSocketTransport } </span><span style="color:#FF9492">from</span><span style="color:#ADDCFF"> '@dovetail-ts/transport-ws'</span></span>
+<span class="line"><span style="color:#FF9492">import</span><span style="color:#F0F3F6"> { storeSink } </span><span style="color:#FF9492">from</span><span style="color:#ADDCFF"> '@dovetail-ts/warp-drive'</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#FF9492">await</span><span style="color:#91CBFF"> this</span><span style="color:#F0F3F6">.dovetail.</span><span style="color:#DBB7FF">configure</span><span style="color:#F0F3F6">({</span></span>
+<span class="line"><span style="color:#DBB7FF">  transport</span><span style="color:#F0F3F6">: () </span><span style="color:#FF9492">=></span><span style="color:#FF9492"> new</span><span style="color:#DBB7FF"> WebSocketTransport</span><span style="color:#F0F3F6">({ url: </span><span style="color:#ADDCFF">'wss://example.com/dovetail/ws'</span><span style="color:#F0F3F6"> }),</span></span>
+<span class="line"><span style="color:#DBB7FF">  getToken</span><span style="color:#F0F3F6">: () </span><span style="color:#FF9492">=></span><span style="color:#91CBFF"> this</span><span style="color:#F0F3F6">.session.token,</span></span>
+<span class="line"><span style="color:#F0F3F6">  user: { id: </span><span style="color:#ADDCFF">'u1'</span><span style="color:#F0F3F6">, name: </span><span style="color:#ADDCFF">'Ana Lima'</span><span style="color:#F0F3F6">, color: </span><span style="color:#ADDCFF">'#1d4ed8'</span><span style="color:#F0F3F6"> },</span></span>
+<span class="line"><span style="color:#F0F3F6">  sink: </span><span style="color:#DBB7FF">storeSink</span><span style="color:#F0F3F6">(</span><span style="color:#91CBFF">this</span><span style="color:#F0F3F6">.store),</span></span>
+<span class="line"><span style="color:#F0F3F6">})</span></span></code></pre>
           </div>
           <div>
             <p class="label-above">Show a room</p>
-            <pre><code>import { Editor } from '@dovetail-ts/ember/editor'
-
-&lt;template&gt;
-  &lt;Editor @room='note:1' @label='Note' as |editor|&gt;
-    &lt;Dovetail::AvatarStack @presence={{editor.presence}} /&gt;
-  &lt;/Editor&gt;
-  &lt;Dovetail::ConnectionBadge /&gt;
-  &lt;Dovetail::SyncStatus /&gt;
-&lt;/template&gt;</code></pre>
+            <pre
+              data-lang="glimmer-ts"
+            ><code><span class="line"><span style="color:#FF9492">import</span><span style="color:#F0F3F6"> { Editor } </span><span style="color:#FF9492">from</span><span style="color:#ADDCFF"> '@dovetail-ts/ember/editor'</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#F0F3F6">&#x3C;</span><span style="color:#72F088">template</span><span style="color:#F0F3F6">></span></span>
+<span class="line"><span style="color:#F0F3F6">  &#x3C;</span><span style="color:#FFB757">Editor</span><span style="color:#F0F3F6;font-style:italic"> @</span><span style="color:#91CBFF">room</span><span style="color:#F0F3F6">=</span><span style="color:#ADDCFF">'note:1'</span><span style="color:#F0F3F6;font-style:italic"> @</span><span style="color:#91CBFF">label</span><span style="color:#F0F3F6">=</span><span style="color:#ADDCFF">'Note'</span><span style="color:#FF9492"> as</span><span style="color:#91CBFF"> |editor|</span><span style="color:#F0F3F6">></span></span>
+<span class="line"><span style="color:#F0F3F6">    &#x3C;</span><span style="color:#FFB757">Dovetail::AvatarStack</span><span style="color:#F0F3F6;font-style:italic"> @</span><span style="color:#91CBFF">presence</span><span style="color:#F0F3F6">=</span><span style="color:#FF9492">{{</span><span style="color:#91CBFF">editor.presence</span><span style="color:#FF9492">}}</span><span style="color:#F0F3F6"> /></span></span>
+<span class="line"><span style="color:#F0F3F6">  &#x3C;/</span><span style="color:#FFB757">Editor</span><span style="color:#F0F3F6">></span></span>
+<span class="line"><span style="color:#F0F3F6">  &#x3C;</span><span style="color:#FFB757">Dovetail::ConnectionBadge</span><span style="color:#F0F3F6"> /></span></span>
+<span class="line"><span style="color:#F0F3F6">  &#x3C;</span><span style="color:#FFB757">Dovetail::SyncStatus</span><span style="color:#F0F3F6"> /></span></span>
+<span class="line"><span style="color:#F0F3F6">&#x3C;/</span><span style="color:#72F088">template</span><span style="color:#F0F3F6">></span></span></code></pre>
           </div>
         </div>
         <div class="pair">
           <div>
             <p class="label-above">A Node server</p>
-            <pre><code>pnpm add @dovetail-ts/server
-
-import { createDovetailServer, listen } from '@dovetail-ts/server'
-import { authenticate } from './auth' // Null for a blank token. Read “Auth hooks”.
-
-const server = createDovetailServer({
-  authenticate,
-  // Only true allows. A doc edit needs 'write'.
-  authorize: async (user, room, action) =&gt; (await canAccess(user, room, action)) === true,
-})
-await listen(server, { port: 3000, path: '/dovetail' })</code></pre>
+            <pre
+              data-lang="bash"
+            ><code><span class="line"><span style="color:#FFB757">pnpm</span><span style="color:#ADDCFF"> add</span><span style="color:#ADDCFF"> @dovetail-ts/server</span></span></code></pre>
+            <pre
+              data-lang="typescript"
+            ><code><span class="line"><span style="color:#FF9492">import</span><span style="color:#F0F3F6"> { createDovetailServer, listen } </span><span style="color:#FF9492">from</span><span style="color:#ADDCFF"> '@dovetail-ts/server'</span></span>
+<span class="line"><span style="color:#FF9492">import</span><span style="color:#F0F3F6"> { authenticate } </span><span style="color:#FF9492">from</span><span style="color:#ADDCFF"> './auth'</span><span style="color:#BDC4CC"> // Null for a blank token. Read “Auth hooks”.</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#FF9492">const</span><span style="color:#91CBFF"> server</span><span style="color:#FF9492"> =</span><span style="color:#DBB7FF"> createDovetailServer</span><span style="color:#F0F3F6">({</span></span>
+<span class="line"><span style="color:#F0F3F6">  authenticate,</span></span>
+<span class="line"><span style="color:#BDC4CC">  // Only true allows. A doc edit needs 'write'.</span></span>
+<span class="line"><span style="color:#DBB7FF">  authorize</span><span style="color:#F0F3F6">: </span><span style="color:#FF9492">async</span><span style="color:#F0F3F6"> (</span><span style="color:#FFB757">user</span><span style="color:#F0F3F6">, </span><span style="color:#FFB757">room</span><span style="color:#F0F3F6">, </span><span style="color:#FFB757">action</span><span style="color:#F0F3F6">) </span><span style="color:#FF9492">=></span><span style="color:#F0F3F6"> (</span><span style="color:#FF9492">await</span><span style="color:#DBB7FF"> canAccess</span><span style="color:#F0F3F6">(user, room, action)) </span><span style="color:#FF9492">===</span><span style="color:#91CBFF"> true</span><span style="color:#F0F3F6">,</span></span>
+<span class="line"><span style="color:#F0F3F6">})</span></span>
+<span class="line"><span style="color:#FF9492">await</span><span style="color:#DBB7FF"> listen</span><span style="color:#F0F3F6">(server, { port: </span><span style="color:#91CBFF">3000</span><span style="color:#F0F3F6">, path: </span><span style="color:#ADDCFF">'/dovetail'</span><span style="color:#F0F3F6"> })</span></span></code></pre>
           </div>
           <div>
             <p class="label-above">A Rails app</p>
-            <pre><code>bundle add dovetail-rails
-bin/rails generate dovetail:install
-
-class Note &lt; ApplicationRecord
-  broadcasts_dovetail to: -&gt;(note) { "note:#{note.id}" },
-                      attributes: %i[title body updated_at]
-end</code></pre>
+            <pre
+              data-lang="bash"
+            ><code><span class="line"><span style="color:#FFB757">bundle</span><span style="color:#ADDCFF"> add</span><span style="color:#ADDCFF"> dovetail-rails</span></span>
+<span class="line"><span style="color:#FFB757">bin/rails</span><span style="color:#ADDCFF"> generate</span><span style="color:#ADDCFF"> dovetail:install</span></span></code></pre>
+            <pre
+              data-lang="ruby"
+            ><code><span class="line"><span style="color:#FF9492">class</span><span style="color:#FFB757"> Note</span><span style="color:#F0F3F6"> &#x3C; </span><span style="color:#91CBFF">ApplicationRecord</span></span>
+<span class="line"><span style="color:#F0F3F6">  broadcasts_dovetail </span><span style="color:#91CBFF">to:</span><span style="color:#91CBFF"> -></span><span style="color:#F0F3F6">(note) { </span><span style="color:#ADDCFF">"note:</span><span style="color:#FF9492">#{</span><span style="color:#ADDCFF">note.</span><span style="color:#DBB7FF">id</span><span style="color:#FF9492">}</span><span style="color:#ADDCFF">"</span><span style="color:#F0F3F6"> },</span></span>
+<span class="line"><span style="color:#91CBFF">                      attributes:</span><span style="color:#91CBFF"> %i[title body updated_at]</span></span>
+<span class="line"><span style="color:#FF9492">end</span></span></code></pre>
           </div>
         </div>
         <p>
@@ -612,29 +625,41 @@ end</code></pre>
       </section>
     </main>
 
-    <footer class="site-footer">
-      <div class="container">
-        <p>
-          MIT © Joe Gaudet · <a href="guide/">Guide</a> · <a href="stories/">Stories</a> ·
-          <a href="https://github.com/joegaudet/dovetail#readme">README</a> ·
-          <a href="llms.txt">llms.txt</a>
-        </p>
-        <p>
-          More open source from <a href="https://joegaudet.com/">Joe Gaudet</a>:
-          <a href="https://joegaudet.com/ember-workbench/">Ember Workbench</a> ·
-          <a href="https://joegaudet.com/harnessed/">harnessed</a> ·
-          <a href="https://joegaudet.com/millwork/">Millwork</a> ·
-          <a href="https://joegaudet.com/ember-formwright/">Formwright</a> ·
-          <a href="https://joegaudet.com/ember-joinery/">Joinery</a> ·
-          <a href="https://joegaudet.com/switchyard/">switchyard</a> ·
-          <a href="https://joegaudet.com/ember-marquetry/">Marquetry</a> ·
-          <a href="https://joegaudet.com/jig/">Jig</a> ·
-          <a href="https://joegaudet.com/benchdog/">Benchdog</a> ·
-          <a href="https://joegaudet.com/ember-lattice/">Lattice</a> ·
-          <a href="./" aria-current="page">Dovetail</a>
-        </p>
-      </div>
-    </footer>
+    <!-- workbench-footer: written by scripts/workbench-footer/footer.mjs; do not edit -->
+    <!-- prettier-ignore -->
+    <footer class="wb-footer">
+<div class="wb-inner">
+<div class="wb-row">
+<p class="wb-brand"><a class="wb-name" href="./"><img src="https://joegaudet.com/ember-workbench/images/logos/dovetail.svg" alt="" width="24" height="24">Dovetail</a> <span>MIT © <a class="wb-holder" href="https://joegaudet.com/"><img src="https://joegaudet.com/ember-workbench/images/joe.webp" alt="" width="22" height="22">Joe Gaudet</a></span></p>
+<ul class="wb-links">
+<li><a href="guide/">Guide</a></li>
+<li><a href="stories/">Stories</a></li>
+<li><a href="https://github.com/joegaudet/dovetail">GitHub</a></li>
+<li><a href="llms.txt">llms.txt</a></li>
+</ul>
+</div>
+<div class="wb-family">
+<a href="https://joegaudet.com/ember-workbench/"><img src="https://joegaudet.com/ember-workbench/images/logo.svg" alt="" width="16" height="16"> Part of Ember Workbench</a>
+<ul class="wb-tools">
+<li><a href="https://joegaudet.com/ember-joinery/"><img src="https://joegaudet.com/ember-workbench/images/logos/ember-joinery.svg" alt="" width="16" height="16">Joinery</a></li>
+<li><a href="https://joegaudet.com/ember-formwright/"><img src="https://joegaudet.com/ember-workbench/images/logos/ember-formwright.svg" alt="" width="16" height="16">Formwright</a></li>
+<li><a href="https://joegaudet.com/ember-lattice/"><img src="https://joegaudet.com/ember-workbench/images/logos/ember-lattice.svg" alt="" width="16" height="16">Lattice</a></li>
+<li><a href="https://joegaudet.com/switchyard/"><img src="https://joegaudet.com/ember-workbench/images/logos/switchyard.svg" alt="" width="16" height="16">Switchyard</a></li>
+<li><a href="https://joegaudet.com/real-enums/"><img src="https://joegaudet.com/ember-workbench/images/logos/real-enums.svg" alt="" width="16" height="16">Real Enums</a></li>
+<li><a href="https://joegaudet.com/millwork/"><img src="https://joegaudet.com/ember-workbench/images/logos/millwork.svg" alt="" width="16" height="16">Millwork</a></li>
+<li><a href="https://joegaudet.com/dovetail/" aria-current="page"><img src="https://joegaudet.com/ember-workbench/images/logos/dovetail.svg" alt="" width="16" height="16">Dovetail</a></li>
+<li><a href="https://joegaudet.com/ember-marquetry/"><img src="https://joegaudet.com/ember-workbench/images/logos/ember-marquetry.svg" alt="" width="16" height="16">Marquetry</a></li>
+<li><a href="https://joegaudet.com/meridian/"><img src="https://joegaudet.com/ember-workbench/images/logos/meridian.svg" alt="" width="16" height="16">Meridian</a></li>
+<li><a href="https://joegaudet.com/scribe/"><img src="https://joegaudet.com/ember-workbench/images/logos/scribe.svg" alt="" width="16" height="16">Scribe</a></li>
+<li><a href="https://joegaudet.com/harnessed/"><img src="https://joegaudet.com/ember-workbench/images/logos/harnessed.svg" alt="" width="16" height="16">Harnessed</a></li>
+<li><a href="https://joegaudet.com/jig/"><img src="https://joegaudet.com/ember-workbench/images/logos/jig.svg" alt="" width="16" height="16">Jig</a></li>
+<li><a href="https://joegaudet.com/benchdog/"><img src="https://joegaudet.com/ember-workbench/images/logos/benchdog.svg" alt="" width="16" height="16">Benchdog</a></li>
+<li><a href="https://joegaudet.com/skillsaw/"><img src="https://joegaudet.com/ember-workbench/images/logos/skillsaw.svg" alt="" width="16" height="16">Skillsaw</a></li>
+</ul>
+</div>
+</div>
+</footer>
+    <!-- /workbench-footer -->
     <script src="site.js"></script>
   </body>
 </html>

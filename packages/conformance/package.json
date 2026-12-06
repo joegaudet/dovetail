@@ -1,6 +1,6 @@
 {
   "name": "@dovetail-ts/conformance",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "The protocol conformance suite. It runs against any Dovetail server URL.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
@@ -34,7 +34,7 @@
   ],
   "sideEffects": false,
   "scripts": {
-    "build": "tsc --build --force && tsup",
+    "build": "tsc --build && tsup",
     "prepack": "node ../../scripts/legal-files.mjs . && tsup"
   },
   "dependencies": {

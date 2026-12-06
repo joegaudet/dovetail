@@ -1,0 +1,28 @@
+{
+  "version": 4,
+  "workbench": {
+    "name": "Ember Workbench",
+    "url": "https://joegaudet.com/ember-workbench/"
+  },
+  "holder": {
+    "name": "Joe Gaudet",
+    "url": "https://joegaudet.com/",
+    "photo": "https://joegaudet.com/ember-workbench/images/joe.webp"
+  },
+  "tools": [
+    { "slug": "ember-joinery", "name": "Joinery", "url": "https://joegaudet.com/ember-joinery/" },
+    { "slug": "ember-formwright", "name": "Formwright", "url": "https://joegaudet.com/ember-formwright/" },
+    { "slug": "ember-lattice", "name": "Lattice", "url": "https://joegaudet.com/ember-lattice/" },
+    { "slug": "switchyard", "name": "Switchyard", "url": "https://joegaudet.com/switchyard/" },
+    { "slug": "real-enums", "name": "Real Enums", "url": "https://joegaudet.com/real-enums/" },
+    { "slug": "millwork", "name": "Millwork", "url": "https://joegaudet.com/millwork/" },
+    { "slug": "dovetail", "name": "Dovetail", "url": "https://joegaudet.com/dovetail/" },
+    { "slug": "ember-marquetry", "name": "Marquetry", "url": "https://joegaudet.com/ember-marquetry/" },
+    { "slug": "meridian", "name": "Meridian", "url": "https://joegaudet.com/meridian/" },
+    { "slug": "scribe", "name": "Scribe", "url": "https://joegaudet.com/scribe/" },
+    { "slug": "harnessed", "name": "Harnessed", "url": "https://joegaudet.com/harnessed/" },
+    { "slug": "jig", "name": "Jig", "url": "https://joegaudet.com/jig/" },
+    { "slug": "benchdog", "name": "Benchdog", "url": "https://joegaudet.com/benchdog/" },
+    { "slug": "skillsaw", "name": "Skillsaw", "url": "https://joegaudet.com/skillsaw/" }
+  ]
+}
