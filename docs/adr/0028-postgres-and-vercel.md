@@ -36,7 +36,7 @@ Three problems stop a Vercel deploy:
   drops, it connects again after `retryMs` (1 s) and sends each LISTEN again. It ends the client
   at the last UNLISTEN.
 - The tests use PGlite (Postgres in WebAssembly) in the test process. It is a new dev dependency
-  of the server package, so it needs the agreement of the maintainer.
+  of the server package. The maintainer agreed to it (2026-12-06).
 - The doc store keeps the size of each document in a row of `dovetail_docs`. One statement
   changes the size and adds the update. The lock of the row keeps two appends to one document
   apart, so `maxDocBytes` holds also for appends on different instances.
