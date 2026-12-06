@@ -103,6 +103,8 @@ A user can join only the own per-user room (`user:<id>`), whatever `authorize` a
 | `authenticate(token)`     | The user of a token, with the hook. Null on a refusal or an error.                                                   |
 | `notifications`           | The `NotificationStore`.                                                                                             |
 | `id`                      | The id of the server on the bus.                                                                                     |
+| `bus`                     | The bus of the server, or undefined.                                                                                 |
+| `sendFrame(frame)`        | Sends a frame of a `POST /sse` on the bus. False with no bus or when the bus fails. The routes use it.               |
 | `close()`                 | Closes each connection, and stops the listener of the bus.                                                           |
 
 ## More than one server
@@ -134,8 +136,79 @@ const server = createDovetailServer({ bus, docs, notifications /* and the hooks 
   record at the same time, their members can keep a different version until the next change.
 - The bus must carry a doc update of `maxMessageBytes`. Postgres NOTIFY takes 8000 bytes or
   less: keep a large message in a table, and send its key.
-- A `POST /sse` must go to the server of its stream. With no sticky sessions, use WebSocket.
+- A message must come before each message that a server sends after its `publish` resolves.
+  Postgres NOTIFY and Redis pub/sub do this.
+- With a bus, each `POST /sse` sends its frame on the bus to the server of its stream (ADR 0028),
+  so a POST can go to each server.
 - `MemoryServerBus` is a bus in memory, for tests with two servers in one process.
+
+## Postgres
+
+`@dovetail-ts/server/postgres` has the stores and the bus on Postgres (ADR 0028). It has no
+runtime dependency: give it a `pg.Pool`, a `Pool` of `@neondatabase/serverless`, or PGlite.
+
+```ts
+import pg from 'pg'
+import { createDovetailServer, listen } from '@dovetail-ts/server'
+import {
+  PostgresDocPersistence,
+  PostgresNotificationStore,
+  PostgresServerBus,
+  migrate,
+  pgListener,
+} from '@dovetail-ts/server/postgres'
+
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })
+await migrate(pool)
+// The LISTEN needs a connection of its own: a direct URL, not a pooler in transaction mode.
+const connect = async () => {
+  const client = new pg.Client({ connectionString: process.env.DATABASE_LISTEN_URL })
+  await client.connect()
+  return client
+}
+const bus = await PostgresServerBus.open({ db: pool, listener: pgListener(connect) })
+const server = createDovetailServer({
+  docs: new PostgresDocPersistence(pool),
+  notifications: new PostgresNotificationStore(pool),
+  bus,
+  // and the hooks
+})
+await listen(server, { port: 3000, path: '/dovetail' })
+```
+
+| Export                      |                                                                                                                                                              |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `migrate(db)`               | Makes the tables (`dovetail_docs`, `dovetail_doc_updates`, `dovetail_notifications`, `dovetail_bus`) when they are not there. Each instance can call it.     |
+| `POSTGRES_SCHEMA`           | The SQL of the tables, for a host with its own migrations.                                                                                                   |
+| `PostgresDocPersistence`    | The doc updates. `maxDocBytes` (default 16 MiB) limits each document, also over more than one instance.                                                      |
+| `PostgresNotificationStore` | The notifications, one JSON row each.                                                                                                                        |
+| `PostgresServerBus.open()`  | A `ServerBus` on LISTEN/NOTIFY. Options: `db`, `listener`, `channel` (default `dovetail`), `maxPayload` (default 7000 bytes), `onError`. `close()` stops it. |
+| `pgListener(connect)`       | A LISTEN on a client of its own. After a drop, it connects again after `retryMs` (default 1000) and sends each LISTEN again. PGlite needs no adapter.        |
+
+- A message over `maxPayload` goes into `dovetail_bus`, and the NOTIFY has its id. Each such
+  insert deletes the rows that are older than one hour.
+- A NOTIFY with no listener is lost. While the LISTEN connection is down, the members of the
+  server do not get the changes of the other servers.
+
+## On Vercel
+
+A Vercel Function with Fluid compute can serve the routes, the WebSocket too. Each request can go
+to a different instance, so use the Postgres stores and bus. `nodeServer(server, { path })` gives
+the Node HTTP server, with the WebSocket upgrade, before it listens. The function exports it:
+
+```ts
+// The entry of the function, for example api/dovetail.ts
+import { createDovetailServer, nodeServer } from '@dovetail-ts/server'
+// ...the pool, the bus and the stores, as in "Postgres"
+const server = createDovetailServer({ docs, notifications, bus /* and the hooks */ })
+export default nodeServer(server, { path: '/dovetail' })
+```
+
+- Send each path under `/dovetail` to the function, and set its `maxDuration`. At `maxDuration`
+  Vercel closes the WebSocket. The client connects again, maybe to another instance: it gets
+  `reset: true` at the join, and loads its rooms again.
+- On Neon, give the pooled URL to the pool, and the direct URL to the LISTEN.
+- SSE works too: each `POST /sse` goes on the bus to the instance of its stream.
 
 ## In a browser
 
@@ -170,15 +243,16 @@ page.network.set('offline') // the open transports close, and the client sees of
 ## The HTTP routes
 
 `dovetailRoutes(server)` gives a Hono app. `listen(server, { port, hostname, path })` serves it
-on Node with `ws`, and gives `{ port, url, close() }`.
+on Node with `ws`, and gives `{ port, url, close() }`. `nodeServer(server, { path })` gives the
+Node HTTP server with `ws` before it listens, for example for a Vercel Function.
 
-| Route                          |                                                                                                                                                                                                                                        |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /ws`                      | The WebSocket endpoint.                                                                                                                                                                                                                |
-| `GET /sse`                     | The SSE stream. Its first event is `open` with `{ connection }`.                                                                                                                                                                       |
-| `POST /sse`                    | One client frame, with the `Dovetail-Connection` header (the id of the `open` event) and the `Authorization` header of the stream. 202, or 404 (unknown id), 403 (other `Authorization`). The body limit is `maxMessageBytes`.         |
-| `GET /notifications`           | A page of the notifications of the user of `Authorization: Bearer <token>`. Query: `filter` (`unread`, `all`, `archived`), `before` (the `meta.next` of the page before), `limit`. The answer has `data` and `meta: { next, unread }`. |
-| `POST /notifications/read-all` | Marks each unread notification as read. The answer is `{ meta: { updated } }`.                                                                                                                                                         |
+| Route                          |                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /ws`                      | The WebSocket endpoint.                                                                                                                                                                                                                                                                                                                                  |
+| `GET /sse`                     | The SSE stream. Its first event is `open` with `{ connection }`.                                                                                                                                                                                                                                                                                         |
+| `POST /sse`                    | One client frame, with the `Dovetail-Connection` header (the id of the `open` event) and the `Authorization` header of the stream. 202, or 404 (unknown id), 403 (other `Authorization`). The body limit is `maxMessageBytes`. With a bus: 202 when the bus has the frame, or 503. The server of the stream ends the stream for another `Authorization`. |
+| `GET /notifications`           | A page of the notifications of the user of `Authorization: Bearer <token>`. Query: `filter` (`unread`, `all`, `archived`), `before` (the `meta.next` of the page before), `limit`. The answer has `data` and `meta: { next, unread }`.                                                                                                                   |
+| `POST /notifications/read-all` | Marks each unread notification as read. The answer is `{ meta: { updated } }`.                                                                                                                                                                                                                                                                           |
 
 The rules of the server (the order of messages, the doc sync of an opaque server, the writes
 to a per-user room) are in `docs/protocol.md` and ADR 0012.

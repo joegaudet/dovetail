@@ -23,6 +23,11 @@ export type BusMessage =
       clientId: string
       state: JsonObject | null
     }
+  /**
+   * A frame of a `POST /sse`, for the server that has the stream (ADR 0028). `auth` is the
+   * SHA-256 (hex) of the `Authorization` header of the POST, so the bus carries no token.
+   */
+  | { type: 'frame'; server: string; connection: string; auth: string; text: string }
 
 /**
  * Carries the changes of the rooms between the servers of one app, for example with Redis
@@ -31,7 +36,9 @@ export type BusMessage =
 export interface ServerBus {
   /**
    * Sends a message to each server, this server too. The messages of one server must come in the
-   * order of `publish`. An error goes to `onError` of the server.
+   * order of `publish`. A message must come before each message that a server sends after this
+   * `publish` resolves, so the SSE frames of a client keep their order. Postgres NOTIFY and Redis
+   * pub/sub do this. An error goes to `onError` of the server.
    */
   publish(message: BusMessage): void | Promise<void>
   /** Calls `listener` with each message. Gives a function that stops it. */

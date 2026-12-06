@@ -2,8 +2,15 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 import { WebSocket as NodeSocket, WebSocketServer } from 'ws'
-import { createDovetailServer, dovetailRoutes, listen } from '../src/index.ts'
-import type { DovetailServer } from '../src/index.ts'
+import type { AddressInfo } from 'node:net'
+import {
+  MemoryServerBus,
+  createDovetailServer,
+  dovetailRoutes,
+  listen,
+  nodeServer,
+} from '../src/index.ts'
+import type { BusMessage, DovetailServer, ServerBus } from '../src/index.ts'
 
 let running: { close(): Promise<void> } | undefined
 afterEach(async () => {
@@ -192,6 +199,142 @@ describe('the SSE endpoint', () => {
     expect(server.connections).toBe(1)
     abort.abort()
     await expect.poll(() => server.connections).toBe(0)
+  })
+})
+
+/**
+ * A bus that gives each message to the listeners 20 ms after `publish` resolves, in the order of
+ * the publishes of all servers. Postgres NOTIFY acts so: the commit comes before the delivery.
+ */
+class LateBus implements ServerBus {
+  readonly #memory = new MemoryServerBus()
+  #queue = Promise.resolve()
+
+  get listeners(): number {
+    return this.#memory.listeners
+  }
+
+  async publish(message: BusMessage): Promise<void> {
+    this.#queue = this.#queue
+      .then(() => new Promise(resolve => setTimeout(resolve, 20)))
+      .then(() => this.#memory.publish(message))
+  }
+
+  subscribe(listener: (message: BusMessage) => void): () => void {
+    return this.#memory.subscribe(listener)
+  }
+}
+
+describe('the SSE endpoint on two servers (ADR 0028)', () => {
+  /** Two servers on one bus, each one on its own port. */
+  async function twoServers(bus: ServerBus) {
+    const a = await listen(createDovetailServer({ bus }), { port: 0 })
+    const b = await listen(createDovetailServer({ bus }), { port: 0 })
+    running = { close: async () => void (await Promise.all([a.close(), b.close()])) }
+    return { a, b }
+  }
+
+  async function stream(url: string, headers: Record<string, string> = {}) {
+    const abort = new AbortController()
+    const response = await fetch(`${url}/sse`, { signal: abort.signal, headers })
+    const events = parseSse(response.body as ReadableStream<Uint8Array>)
+    const id = JSON.parse((await events.next()).value?.data ?? '{}').connection as string
+    return {
+      abort,
+      events,
+      id,
+      next: async () => JSON.parse((await events.next()).value?.data ?? 'null') as unknown,
+    }
+  }
+
+  const post = (url: string, id: string, body: string, headers: Record<string, string> = {}) =>
+    fetch(`${url}/sse`, {
+      method: 'POST',
+      body,
+      headers: { 'dovetail-connection': id, ...headers },
+    })
+  const HELLO = '{"type":"hello","versions":[1]}'
+  const ping = (id: string) => JSON.stringify({ type: 'ping', id })
+
+  it('takes a POST on each server, and keeps the order of the frames', async () => {
+    const { a, b } = await twoServers(new LateBus())
+    const s = await stream(a.url)
+    expect((await post(b.url, s.id, HELLO)).status).toBe(202)
+    expect(await s.next()).toMatchObject({ type: 'welcome' })
+    // A POST on the server of the stream must not go before a POST on the other server.
+    for (const [url, id] of [
+      [b.url, 'p1'],
+      [a.url, 'p2'],
+      [b.url, 'p3'],
+      [a.url, 'p4'],
+    ] as const)
+      expect((await post(url, s.id, ping(id))).status).toBe(202)
+    const pongs = [await s.next(), await s.next(), await s.next(), await s.next()]
+    expect(pongs).toEqual(['p1', 'p2', 'p3', 'p4'].map(ref => ({ type: 'pong', ref })))
+    s.abort.abort()
+  })
+
+  it('closes the stream when a POST has another Authorization header, and sends no token on the bus', async () => {
+    const bus = new MemoryServerBus()
+    const sent: BusMessage[] = []
+    bus.subscribe(message => sent.push(message))
+    const { a, b } = await twoServers(bus)
+    const s = await stream(a.url, { authorization: 'Bearer secret-one' })
+    const auth = { authorization: 'Bearer secret-one' }
+    expect((await post(b.url, s.id, HELLO, auth)).status).toBe(202)
+    expect(await s.next()).toMatchObject({ type: 'welcome' })
+    expect((await post(b.url, s.id, ping('p1'), { authorization: 'Bearer two' })).status).toBe(202)
+    expect((await s.events.next()).done).toBe(true)
+    expect(JSON.stringify(sent)).not.toContain('secret-one')
+    expect(sent.find(m => m.type === 'frame')).toMatchObject({
+      connection: s.id,
+      auth: expect.stringMatching(/^[0-9a-f]{64}$/),
+    })
+  })
+
+  it('answers 503 when the bus does not take the frame', async () => {
+    const failing: ServerBus = {
+      publish: () => Promise.reject(new Error('the bus is down')),
+      subscribe: () => () => {},
+    }
+    const errors: unknown[] = []
+    const server = createDovetailServer({ bus: failing, onError: error => errors.push(error) })
+    const { url } = await start(server)
+    const s = await stream(url)
+    expect((await post(url, s.id, HELLO)).status).toBe(503)
+    expect(errors).toEqual([new Error('the bus is down')])
+    s.abort.abort()
+  })
+
+  it('listens to the bus only while the server has a stream', async () => {
+    const bus = new MemoryServerBus()
+    const { a } = await twoServers(bus)
+    expect(bus.listeners).toBe(2)
+    const s = await stream(a.url)
+    expect(bus.listeners).toBe(3)
+    s.abort.abort()
+    await expect.poll(() => bus.listeners).toBe(2)
+  })
+})
+
+describe('nodeServer', () => {
+  it('gives the HTTP server of the routes with the WebSocket, before it listens', async () => {
+    const server = createDovetailServer()
+    const http = nodeServer(server, { path: '/dovetail' })
+    expect(http.listening).toBe(false)
+    await new Promise<void>(resolve => http.listen(0, '127.0.0.1', resolve))
+    running = {
+      close: () =>
+        new Promise(done => {
+          server.close()
+          http.close(() => done())
+        }),
+    }
+    const { port } = http.address() as AddressInfo
+    const c = await socket(`ws://127.0.0.1:${port}/dovetail/ws`)
+    c.ws.send('{"type":"hello","versions":[1]}')
+    expect(await c.next()).toMatchObject({ type: 'welcome', version: 1 })
+    c.ws.close()
   })
 })
 

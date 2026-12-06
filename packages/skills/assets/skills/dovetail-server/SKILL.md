@@ -183,9 +183,15 @@ await server.notify('u2', {
 - The routes set no CORS headers. Serve the app and the server from one origin.
 - More than one Node server process: give each server a `bus` (a `ServerBus`, for example on
   Redis or Postgres) and the same `docs` and `notifications` stores. The bus carries the feed,
-  the doc updates and the awareness of each room. A join with the cursor of another server gets
-  `reset: true`. Use WebSocket, because a `POST /sse` must go to the server of its stream.
-  `MemoryServerBus` connects two servers in one test.
+  the doc updates, the awareness of each room and the frames of each `POST /sse`. A join with
+  the cursor of another server gets `reset: true`. `MemoryServerBus` connects two servers in one
+  test.
+- On Postgres, use `@dovetail-ts/server/postgres`: `migrate(pool)`, `PostgresDocPersistence`,
+  `PostgresNotificationStore`, and `PostgresServerBus.open({ db: pool, listener })`. The
+  `listener` is `pgListener(connect)`, on a direct connection of its own (not a pooler in
+  transaction mode), or a PGlite instance.
+- On a Vercel Function, export `nodeServer(server, { path: '/dovetail' })` with the Postgres
+  stores and bus. A WebSocket closes at `maxDuration`, and the client loads its rooms again.
 
 ## Rails
 

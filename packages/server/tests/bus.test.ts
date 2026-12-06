@@ -274,6 +274,17 @@ describe('the bus', () => {
     expect(await c.quiet()).toBe(true)
   })
 
+  it('gives its bus, and leaves the SSE frames to the routes (ADR 0028)', async () => {
+    const bus = new MemoryServerBus()
+    const errors: unknown[] = []
+    const { server } = serverOn(bus, { onError: error => errors.push(error) })
+    expect(server.bus).toBe(bus)
+    expect(createDovetailServer().bus).toBeUndefined()
+    await bus.publish({ type: 'frame', server: 'other', connection: 'c', auth: '', text: '{}' })
+    await new Promise(r => setTimeout(r, 0))
+    expect(errors).toEqual([])
+  })
+
   it('stops listening at close', async () => {
     const bus = new MemoryServerBus()
     const { server } = serverOn(bus)
@@ -285,8 +296,9 @@ describe('the bus', () => {
   it('gives each message to each listener in order, and stops a listener', async () => {
     const bus = new MemoryServerBus()
     const got: string[] = []
-    const stop = bus.subscribe(m => got.push(`1:${m.room}`))
-    bus.subscribe(m => got.push(`2:${m.room}`))
+    const room = (m: BusMessage) => ('room' in m ? m.room : '')
+    const stop = bus.subscribe(m => got.push(`1:${room(m)}`))
+    bus.subscribe(m => got.push(`2:${room(m)}`))
     const message = (room: string): BusMessage => ({ type: 'feed', server: 's', room, ops: [] })
     await bus.publish(message('a'))
     await bus.publish(message('b'))

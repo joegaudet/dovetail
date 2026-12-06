@@ -298,6 +298,11 @@ export class DovetailServer<U extends User = User> {
     this.#unsubscribe = options.bus?.subscribe(message => this.#fromBus(message))
   }
 
+  /** The bus of the server, or undefined. The SSE routes send their frames on it (ADR 0028). */
+  get bus(): ServerBus | undefined {
+    return this.#options.bus
+  }
+
   /** The open connections. */
   get connections(): number {
     return this.#sessions.size
@@ -435,6 +440,22 @@ export class DovetailServer<U extends User = User> {
     return changed.length
   }
 
+  /**
+   * Sends a frame of a `POST /sse` on the bus, to the server that has its stream (ADR 0028). False
+   * when the server has no bus, or when the bus fails: the error goes to `onError`.
+   */
+  async sendFrame(frame: { connection: string; auth: string; text: string }): Promise<boolean> {
+    const bus = this.#options.bus
+    if (!bus) return false
+    try {
+      await bus.publish({ type: 'frame', server: this.id, ...frame })
+      return true
+    } catch (error) {
+      this.#options.onError?.(error)
+      return false
+    }
+  }
+
   /** Closes each connection, and stops the listener of the bus. */
   close(): void {
     this.#unsubscribe?.()
@@ -467,6 +488,9 @@ export class DovetailServer<U extends User = User> {
         }
         case 'awareness':
           return this.#remoteAwareness(message.room, message.clientId, message.state)
+        case 'frame':
+          // The SSE routes take the frames (ADR 0028).
+          return
         default:
           throw new Error('dovetail: the bus gave a message of an unknown type')
       }
