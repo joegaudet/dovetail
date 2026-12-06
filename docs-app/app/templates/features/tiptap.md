@@ -19,18 +19,70 @@ import { Editor } from '@dovetail-ts/ember/editor'
 </template>
 ```
 
-| Argument   | Default          | What it does                                                 |
-| ---------- | ---------------- | ------------------------------------------------------------ |
-| `@room`    | none             | The room. The editor gets the document from the service.     |
-| `@engine`  | the Yjs engine   | The engine of the document of `@room`.                       |
-| `@doc`     | none             | A `LiveDoc` of your own, in place of `@room`. Needs `@user`. |
-| `@user`    | the service user | The local user of the carets.                                |
-| `@binding` | `yjsBinding`     | The binding of the engine.                                   |
-| `@label`   | `Document`       | The accessible name of the text box.                         |
+| Argument      | Default          | What it does                                                    |
+| ------------- | ---------------- | --------------------------------------------------------------- |
+| `@room`       | none             | The room. The editor gets the document from the service.        |
+| `@engine`     | the Yjs engine   | The engine of the document of `@room`.                          |
+| `@doc`        | none             | A `LiveDoc` of your own, in place of `@room`. Needs `@user`.    |
+| `@user`       | the service user | The local user of the carets.                                   |
+| `@binding`    | `yjsBinding`     | The binding of the engine.                                      |
+| `@label`      | `Document`       | The accessible name of the text box.                            |
+| `@extensions` | none             | More Tiptap extensions, after StarterKit and Dovetail (a list). |
 
-It yields `presence` (the presence of the room) and `features` (the `Dovetail` object below).
-`data-state` is `loading` until the doc session starts, then `syncing`, and `synced` when the
-server has each local change.
+It yields `presence` (the presence of the room), `features` (the `Dovetail` object below) and
+`editor` (the Tiptap editor). `data-state` is `loading` until the doc session starts, then
+`syncing`, and `synced` when the server has each local change.
+
+### More extensions
+
+The editor always has StarterKit (without its undo) and the Dovetail extension. `@extensions`
+adds the Tiptap extensions of your app after these two:
+
+```gts
+import { Placeholder } from '@tiptap/extensions'
+import { Editor } from '@dovetail-ts/ember/editor'
+
+const extensions = [Placeholder.configure({ placeholder: 'Write a note' })]
+
+<template><Editor @room='note:1' @label='Note' @extensions={{extensions}} /></template>
+```
+
+Install each extension package that you use, as `@tiptap/extensions` here.
+
+- An extension of `@extensions` cannot replace StarterKit, Dovetail or an extension in them. Do
+  not give an extension with the same name as one of them: Tiptap does not support two
+  extensions with one name. To change StarterKit, make an editor of your own (below).
+- Give the same list on each render. A new list makes a new Tiptap editor.
+
+### The Tiptap editor
+
+`editor` is the Tiptap `Editor` of the component. Use it to read the selection, to run a
+command, or to listen to its events. It is undefined until the doc session starts, because the
+editor starts with the session. A modifier or a component that gets `editor` runs again when it
+changes:
+
+```gts
+import { modifier } from 'ember-modifier'
+import type { Editor as TiptapEditor } from '@tiptap/core'
+
+const onSelection = modifier((element: HTMLElement, [editor]: [TiptapEditor | undefined]) => {
+  if (!editor) return
+  const show = () => {
+    const { from, to } = editor.state.selection
+    element.textContent = `${to - from} characters selected`
+  }
+  editor.on('selectionUpdate', show)
+  return () => editor.off('selectionUpdate', show)
+})
+
+<template>
+  <Editor @room='note:1' as |e|>
+    <output {{onSelection e.editor}}></output>
+  </Editor>
+</template>
+```
+
+Do not call `editor.destroy()`: the component destroys the editor.
 
 ## Add it to an editor of your own
 

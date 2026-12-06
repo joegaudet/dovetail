@@ -50,7 +50,9 @@ export default class NoteBody extends Component<NoteBodySignature> {
 ```
 
 With `@room`, the editor gets the document from the service (`dovetail.doc`) with the Yjs engine,
-and the presence of the room. It yields `presence` and `features`.
+and the presence of the room. It yields `presence`, `features` and `editor` (the Tiptap editor,
+when the session starts). To add Tiptap extensions of your app, give them in `@extensions`: read
+[Tiptap co-edit](../features/tiptap.md).
 
 ## What the editor does
 

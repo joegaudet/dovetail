@@ -17,6 +17,14 @@ export class EditorHarness extends DovetailHarness {
     return (await this.#content().text()).trim()
   }
 
+  /**
+   * The text of each element of the content with the `data-test-<id>` attribute. An extension
+   * of `@extensions` can give this attribute to its marks and decorations.
+   */
+  async marked(id: string): Promise<string[]> {
+    return this.elementBy(testId(id)).texts()
+  }
+
   /** The names of the peers whose caret the editor shows. */
   async carets(): Promise<string[]> {
     const names = (await this.self.attribute('data-carets')) ?? ''

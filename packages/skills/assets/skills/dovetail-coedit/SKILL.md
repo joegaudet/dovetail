@@ -39,7 +39,10 @@ import { AvatarStack } from '@dovetail-ts/ember'
 | `@label`   | `Document`       | The accessible name of the text box.                         |
 
 - Configure the `dovetail` service first (the `dovetail` skill).
-- It yields `presence` and `features` (`threads`, `versions`, `undo`, `redo`).
+- It yields `presence`, `features` (`threads`, `versions`, `undo`, `redo`) and `editor` (the
+  Tiptap editor, undefined until the doc session starts).
+- `@extensions` adds Tiptap extensions after StarterKit and Dovetail. Do not give an extension
+  with the name of an extension of StarterKit or of Dovetail. Give the same list on each render.
 - `data-state` is `loading` until the doc session starts, then `syncing`, then `synced` when
   the server has each local change.
 - In code, `dovetail.doc(owner, room, engine, { doc })` gives a `LiveDoc`. The default document

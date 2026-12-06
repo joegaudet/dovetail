@@ -142,8 +142,13 @@ import { Editor } from '@dovetail-ts/ember/editor'
   engine by default (`@engine` changes it), and the presence of the room.
 - With `@doc` (a `LiveDoc`) and `@user`, it uses a document of your own, for example on a
   second connection.
-- It yields `presence` and `features`: the `threads`, `versions`, `undo` and `redo` of
-  `@dovetail-ts/tiptap`.
+- It yields `presence`, `features` (the `threads`, `versions`, `undo` and `redo` of
+  `@dovetail-ts/tiptap`) and `editor`, the Tiptap editor. `editor` is undefined until the editor
+  starts with the doc session. Do not destroy it: the component does.
+- `@extensions` adds Tiptap extensions of the app (a list) after StarterKit and the Dovetail
+  extension. They cannot replace these two: do not give an extension with the name of an
+  extension of StarterKit or of Dovetail. Give the same list on each render: a new list makes a
+  new Tiptap editor.
 - `data-state` is `loading` until the doc session starts, then `syncing`, and `synced` when the
   server has each local change. The text box shows when the session starts. A local edit
   before the start is not lost, but an editor that mounts before it makes the carets of the
