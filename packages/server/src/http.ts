@@ -1,11 +1,15 @@
 // The HTTP side of the server, on Hono: the WebSocket endpoint, the SSE endpoint and the
-// notification endpoints (ADR 0012). `listen` serves them on Node with `ws`.
-import { serve, upgradeWebSocket } from '@hono/node-server'
+// notification endpoints (ADR 0012). `nodeServer` gives them as a Node HTTP server with `ws`, for
+// a Vercel Function (ADR 0028), and `listen` serves them on a port.
+import { createHash } from 'node:crypto'
+import { createAdaptorServer, upgradeWebSocket } from '@hono/node-server'
+import type { ServerType } from '@hono/node-server'
 import { Hono } from 'hono'
 import type { Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { streamSSE } from 'hono/streaming'
 import { WebSocketServer } from 'ws'
+import type { BusMessage } from './bus'
 import type { DovetailServer, User } from './server'
 import { TextSocket } from './socket'
 
@@ -32,20 +36,36 @@ const FILTERS = ['unread', 'all', 'archived'] as const
 /** A comment line keeps an idle SSE stream open through proxies. */
 const HEARTBEAT_MS = 15_000
 
+/** The SHA-256 (hex) of an `Authorization` header. The streams and the bus keep only this. */
+const digest = (header: string) => createHash('sha256').update(header).digest('hex')
+
 /**
  * The routes of a Dovetail server, to mount in a Hono app:
  *
  * - `GET /ws`: the WebSocket endpoint. It needs the `ws` server of `listen` (or of your own
  *   `serve` call with `websocket`).
  * - `GET /sse` and `POST /sse`: the SSE endpoint. Each POST names its stream in the
- *   `Dovetail-Connection` header, and has the `Authorization` header of the stream.
+ *   `Dovetail-Connection` header, and has the `Authorization` header of the stream. With a bus,
+ *   each POST goes on the bus to the server of its stream, so a POST can go to each server.
  * - `GET /notifications` and `POST /notifications/read-all`: the notifications of the user of
  *   the `Authorization: Bearer <token>` header.
  */
 export function dovetailRoutes<U extends User>(server: DovetailServer<U>): Hono {
   const app = new Hono()
-  /** The open SSE streams: the socket and the `Authorization` header of each one. */
-  const streams = new Map<string, { socket: TextSocket; auth: string }>()
+  /** The open SSE streams: the socket, the digest of the `Authorization` header and the end. */
+  const streams = new Map<string, { socket: TextSocket; auth: string; end: () => void }>()
+  // With a bus, the routes listen to it while they have a stream (ADR 0028).
+  const bus = server.bus
+  let unsubscribe: (() => void) | undefined
+  const fromBus = (message: BusMessage) => {
+    if (message.type !== 'frame') return
+    const stream = streams.get(message.connection)
+    if (!stream) return
+    // The server cannot answer 403 to a POST of another server, so it ends the stream. The
+    // client then connects again, as after a POST that fails.
+    if (message.auth !== stream.auth) return stream.end()
+    stream.socket.receive(message.text)
+  }
 
   app.get(
     '/ws',
@@ -112,22 +132,37 @@ export function dovetailRoutes<U extends User>(server: DovetailServer<U>): Hono 
         server.limits,
       )
       stream.onAbort(() => end())
-      await stream.writeSSE({ event: 'open', data: JSON.stringify({ connection: id }) })
-      streams.set(id, { socket, auth: c.req.header('authorization') ?? '' })
+      // Before the `open` event, so the first POST finds the stream (also on the bus).
+      streams.set(id, { socket, auth: digest(c.req.header('authorization') ?? ''), end })
+      if (bus && !unsubscribe) unsubscribe = bus.subscribe(fromBus)
       server.accept(socket)
+      await stream.writeSSE({ event: 'open', data: JSON.stringify({ connection: id }) })
       const heartbeat = every(HEARTBEAT_MS, () => void stream.write(': ping\n\n'))
       await ended
       clearInterval(heartbeat)
       streams.delete(id)
+      if (streams.size === 0) {
+        unsubscribe?.()
+        unsubscribe = undefined
+      }
       socket.closed({ code: 1001, reason: 'the stream closed', wasClean: false })
     })
   })
 
   // The connection id is a secret, so it goes in a header: a URL goes to the access logs.
   app.post('/sse', bodyLimit({ maxSize: server.limits.maxMessageBytes }), async c => {
-    const stream = streams.get(c.req.header('dovetail-connection') ?? '')
+    const connection = c.req.header('dovetail-connection') ?? ''
+    const auth = digest(c.req.header('authorization') ?? '')
+    if (bus) {
+      // Each frame goes on the bus, also for a stream of this server. Thus a frame does not go
+      // before a frame that the client sent earlier to another server.
+      const sent = await server.sendFrame({ connection, auth, text: await c.req.text() })
+      if (!sent) return c.json({ errors: [{ status: '503', title: 'Service Unavailable' }] }, 503)
+      return c.body(null, 202)
+    }
+    const stream = streams.get(connection)
     if (!stream) return c.json({ errors: [{ status: '404', title: 'Not found' }] }, 404)
-    if ((c.req.header('authorization') ?? '') !== stream.auth)
+    if (auth !== stream.auth)
       return c.json({ errors: [{ status: '403', title: 'Forbidden' }] }, 403)
     stream.socket.receive(await c.req.text())
     return c.body(null, 202)
@@ -167,12 +202,37 @@ export function dovetailRoutes<U extends User>(server: DovetailServer<U>): Hono 
   return app
 }
 
-export interface ListenOptions {
+export interface NodeServerOptions {
+  /** The path of the routes. Default `/`. */
+  path?: string
+}
+
+/** The Node HTTP server of the routes, and its `ws` server for the WebSocket upgrade. */
+function build<U extends User>(server: DovetailServer<U>, path: string) {
+  const app = new Hono().route(path, dovetailRoutes(server))
+  const wss = new WebSocketServer({ noServer: true, maxPayload: server.limits.maxMessageBytes })
+  const http = createAdaptorServer({ fetch: app.fetch, websocket: { server: wss } })
+  return { http, wss }
+}
+
+/**
+ * The Node HTTP server of the routes of `server`, with the WebSocket upgrade, before it listens.
+ * A Vercel Function exports it as its default export (ADR 0028). The `ws` server stops when the
+ * HTTP server closes.
+ */
+export function nodeServer<U extends User>(
+  server: DovetailServer<U>,
+  options: NodeServerOptions = {},
+): ServerType {
+  const { http, wss } = build(server, options.path ?? '/')
+  http.on('close', () => wss.close())
+  return http
+}
+
+export interface ListenOptions extends NodeServerOptions {
   /** Default 3000. Give 0 for a free port. */
   port?: number
   hostname?: string
-  /** The path of the routes. Default `/`. */
-  path?: string
 }
 
 export interface Listening {
@@ -189,31 +249,24 @@ export function listen<U extends User>(
   options: ListenOptions = {},
 ): Promise<Listening> {
   const path = options.path ?? '/'
-  const app = new Hono().route(path, dovetailRoutes(server))
-  const wss = new WebSocketServer({ noServer: true, maxPayload: server.limits.maxMessageBytes })
+  const { http, wss } = build(server, path)
   return new Promise(resolve => {
-    const http = serve(
-      {
-        fetch: app.fetch,
-        port: options.port ?? 3000,
-        hostname: options.hostname,
-        websocket: { server: wss },
-      },
-      info => {
-        const base = `http://${options.hostname ?? 'localhost'}:${info.port}`
-        resolve({
-          port: info.port,
-          url: path === '/' ? base : `${base}${path}`,
-          close: () =>
-            new Promise(done => {
-              server.close()
-              wss.close()
-              http.close(() => done())
-              // An SSE stream stays open, so close each connection now.
-              if ('closeAllConnections' in http) http.closeAllConnections()
-            }),
-        })
-      },
-    )
+    http.listen(options.port ?? 3000, options.hostname, () => {
+      const address = http.address()
+      const port = typeof address === 'object' && address ? address.port : (options.port ?? 3000)
+      const base = `http://${options.hostname ?? 'localhost'}:${port}`
+      resolve({
+        port,
+        url: path === '/' ? base : `${base}${path}`,
+        close: () =>
+          new Promise(done => {
+            server.close()
+            wss.close()
+            http.close(() => done())
+            // An SSE stream stays open, so close each connection now.
+            if ('closeAllConnections' in http) http.closeAllConnections()
+          }),
+      })
+    })
   })
 }

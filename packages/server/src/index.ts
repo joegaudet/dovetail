@@ -25,5 +25,5 @@ export type {
 } from './stores'
 export { inPageServer } from './in-page'
 export type { InPageNetwork, InPageServer } from './in-page'
-export { dovetailRoutes, listen } from './http'
-export type { ListenOptions, Listening } from './http'
+export { dovetailRoutes, listen, nodeServer } from './http'
+export type { ListenOptions, Listening, NodeServerOptions } from './http'
