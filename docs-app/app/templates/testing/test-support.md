@@ -20,6 +20,28 @@ Read [Harnesses](harnesses.md) for the component harnesses, the matchers and the
 | `FakeClock`            | `@dovetail-ts/test-support`   | A clock that moves only when the test tells it to.                   |
 | `installFakeIndexedDB` | `@dovetail-ts/test-support`   | An in-memory IndexedDB, for queue tests on Node.                     |
 | `DovetailHarness`      | `@dovetail-ts/test-support`   | The base of the component harnesses.                                 |
+| `RecordedHarness`      | `@dovetail-ts/test-support`   | A `should` check of a value that is not on the page.                 |
+
+## RecordedHarness
+
+Harnessed 0.11 gives `should` only to the methods of a harness. Some checks read a value that is
+not on the page: the warnings of a server, the ops in a sink, or the document of a second user.
+For these checks, `RecordedHarness.of(env, read)` gives a harness with one method, `value()`. It
+calls `read`.
+
+```ts
+import { ember } from '@harnessed-ts/ember'
+import { RecordedHarness } from '@dovetail-ts/test-support'
+
+const sink = RecordedHarness.of(ember(), () => ops.length)
+await sink.value().should.equal(1)
+```
+
+- With `retryAssertions` on, the check calls `read` again on each try, until it passes or the
+  time ends.
+- A failure shows the last value that `read` gave.
+- The harness reads no element. For a value that a component shows, use the harness of the
+  component.
 
 ## inPageServer
 

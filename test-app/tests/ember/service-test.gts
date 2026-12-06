@@ -1,12 +1,12 @@
 import { module, test } from 'qunit'
 import { setupRenderingTest } from 'ember-qunit'
-import { render, settled, waitUntil } from '@ember/test-helpers'
+import { render, settled } from '@ember/test-helpers'
 import { destroy } from '@ember/destroyable'
 import { tracked } from '@glimmer/tracking'
 import { ember } from '@harnessed-ts/ember'
 import type { StoreOp } from '@dovetail-ts/protocol'
 import { AvatarStack, LivePresence, Presence } from '@dovetail-ts/ember'
-import { AvatarStackHarness } from '@dovetail-ts/test-support'
+import { AvatarStackHarness, RecordedHarness } from '@dovetail-ts/test-support'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import { ana, ben, setupRetries, world } from './world.ts'
 
@@ -24,15 +24,16 @@ module('Ember | the dovetail service', function (hooks) {
     dovetail.subscribe(owner, 'note:1')
     await new Promise<void>(resolve => dovetail.connection?.onJoin('note:1', resolve))
     w.server.publish('note:1', note('Plan'))
-    // Not a component test: it checks the sink, so it waits for the op, and throws at the timeout.
-    await waitUntil(() => ops.length === 1)
+    // The sink is not on the page, so a RecordedHarness reads its ops. It reads again until the op
+    // comes.
+    const sink = RecordedHarness.of(ember(), () => ops.length)
+    await sink.value().should.equal(1)
     destroy(owner)
     await settled()
-    const before = ops.length
     w.server.publish('note:1', note('Later'))
     // Nothing can show that a message does not come, so wait a short time first.
     await new Promise(resolve => setTimeout(resolve, 100))
-    if (ops.length !== before) throw new Error('The feed came after the owner was destroyed.')
+    await sink.value().should.equal(1)
     w.destroy()
   })
 
@@ -68,8 +69,11 @@ module('Ember | the dovetail service', function (hooks) {
     const doc = dovetail.doc({}, 'note:1', yjsEngine())
     doc.handle.map('fields').set('title', 'Early')
     const bens = w.peerDoc('note:1')
-    // Not a component test: it reads the document of the peer, and throws at the timeout.
-    await waitUntil(() => bens.handle.map('fields').get('title') === 'Early')
+    // The document of the peer is not on the page, so a RecordedHarness reads it. It reads again
+    // until the edit comes.
+    await RecordedHarness.of(ember(), () => bens.handle.map('fields').get('title'))
+      .value()
+      .should.equal('Early')
     w.destroy()
   })
 
@@ -84,7 +88,9 @@ module('Ember | the dovetail service', function (hooks) {
       request.onblocked = () => resolve('blocked')
       request.onsuccess = () => resolve('deleted')
     })
-    if (result !== 'deleted') throw new Error(`The delete of the database was ${result}.`)
+    await RecordedHarness.of(ember(), () => result)
+      .value()
+      .should.equal('deleted')
     w.destroy()
   })
 })
