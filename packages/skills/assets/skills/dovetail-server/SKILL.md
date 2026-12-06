@@ -186,8 +186,12 @@ await server.notify('u2', {
   the doc updates, the awareness of each room and the frames of each `POST /sse`. A join with
   the cursor of another server gets `reset: true`. `MemoryServerBus` connects two servers in one
   test.
-- On a Vercel Function, export `nodeServer(server, { path: '/dovetail' })`, with a bus and
-  shared stores. A WebSocket closes at `maxDuration`, and the client loads its rooms again.
+- On Postgres, use `@dovetail-ts/server/postgres`: `migrate(pool)`, `PostgresDocPersistence`,
+  `PostgresNotificationStore`, and `PostgresServerBus.open({ db: pool, listener })`. The
+  `listener` is `pgListener(connect)`, on a direct connection of its own (not a pooler in
+  transaction mode), or a PGlite instance.
+- On a Vercel Function, export `nodeServer(server, { path: '/dovetail' })` with the Postgres
+  stores and bus. A WebSocket closes at `maxDuration`, and the client loads its rooms again.
 
 ## Rails
 

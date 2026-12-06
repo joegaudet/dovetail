@@ -28,6 +28,10 @@
       "types": "./dist/browser.d.ts",
       "default": "./dist/browser.js"
     },
+    "./postgres": {
+      "types": "./dist/postgres.d.ts",
+      "default": "./dist/postgres.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -48,6 +52,7 @@
     "ws": "^8.23.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
     "@types/ws": "^8.18.2",
     "tsup": "^8.5.1"
   },

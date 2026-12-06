@@ -142,17 +142,64 @@ const server = createDovetailServer({ bus, docs, notifications /* and the hooks 
   so a POST can go to each server.
 - `MemoryServerBus` is a bus in memory, for tests with two servers in one process.
 
+## Postgres
+
+`@dovetail-ts/server/postgres` has the stores and the bus on Postgres (ADR 0028). It has no
+runtime dependency: give it a `pg.Pool`, a `Pool` of `@neondatabase/serverless`, or PGlite.
+
+```ts
+import pg from 'pg'
+import { createDovetailServer, listen } from '@dovetail-ts/server'
+import {
+  PostgresDocPersistence,
+  PostgresNotificationStore,
+  PostgresServerBus,
+  migrate,
+  pgListener,
+} from '@dovetail-ts/server/postgres'
+
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })
+await migrate(pool)
+// The LISTEN needs a connection of its own: a direct URL, not a pooler in transaction mode.
+const connect = async () => {
+  const client = new pg.Client({ connectionString: process.env.DATABASE_LISTEN_URL })
+  await client.connect()
+  return client
+}
+const bus = await PostgresServerBus.open({ db: pool, listener: pgListener(connect) })
+const server = createDovetailServer({
+  docs: new PostgresDocPersistence(pool),
+  notifications: new PostgresNotificationStore(pool),
+  bus,
+  // and the hooks
+})
+await listen(server, { port: 3000, path: '/dovetail' })
+```
+
+| Export                      |                                                                                                                                                              |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `migrate(db)`               | Makes the tables (`dovetail_docs`, `dovetail_doc_updates`, `dovetail_notifications`, `dovetail_bus`) when they are not there. Each instance can call it.     |
+| `POSTGRES_SCHEMA`           | The SQL of the tables, for a host with its own migrations.                                                                                                   |
+| `PostgresDocPersistence`    | The doc updates. `maxDocBytes` (default 16 MiB) limits each document, also over more than one instance.                                                      |
+| `PostgresNotificationStore` | The notifications, one JSON row each.                                                                                                                        |
+| `PostgresServerBus.open()`  | A `ServerBus` on LISTEN/NOTIFY. Options: `db`, `listener`, `channel` (default `dovetail`), `maxPayload` (default 7000 bytes), `onError`. `close()` stops it. |
+| `pgListener(connect)`       | A LISTEN on a client of its own. After a drop, it connects again after `retryMs` (default 1000) and sends each LISTEN again. PGlite needs no adapter.        |
+
+- A message over `maxPayload` goes into `dovetail_bus`, and the NOTIFY has its id. Each such
+  insert deletes the rows that are older than one hour.
+- A NOTIFY with no listener is lost. While the LISTEN connection is down, the members of the
+  server do not get the changes of the other servers.
+
 ## On Vercel
 
 A Vercel Function with Fluid compute can serve the routes, the WebSocket too. Each request can go
-to a different instance, so give each instance a `bus` and the same `docs` and `notifications`
-stores, as in "More than one server". `nodeServer(server, { path })` gives the Node HTTP server,
-with the WebSocket upgrade, before it listens. The function exports it:
+to a different instance, so use the Postgres stores and bus. `nodeServer(server, { path })` gives
+the Node HTTP server, with the WebSocket upgrade, before it listens. The function exports it:
 
 ```ts
 // The entry of the function, for example api/dovetail.ts
 import { createDovetailServer, nodeServer } from '@dovetail-ts/server'
-
+// ...the pool, the bus and the stores, as in "Postgres"
 const server = createDovetailServer({ docs, notifications, bus /* and the hooks */ })
 export default nodeServer(server, { path: '/dovetail' })
 ```
@@ -160,6 +207,7 @@ export default nodeServer(server, { path: '/dovetail' })
 - Send each path under `/dovetail` to the function, and set its `maxDuration`. At `maxDuration`
   Vercel closes the WebSocket. The client connects again, maybe to another instance: it gets
   `reset: true` at the join, and loads its rooms again.
+- On Neon, give the pooled URL to the pool, and the direct URL to the LISTEN.
 - SSE works too: each `POST /sse` goes on the bus to the instance of its stream.
 
 ## In a browser
