@@ -1,6 +1,6 @@
 ---
 name: dovetail-server
-description: Run and secure a Dovetail server, on Node (@dovetail-ts/server) or Rails (the dovetail and dovetail-rails gems). Use when you write the authenticate, authorize, handleWrite, validateUpdate or authorizeAwareness hooks, set limits or stores, publish records or notifications, use broadcasts_dovetail, or check a server before production.
+description: Run and secure a Dovetail server, on Node (@dovetail-ts/server) or Rails (the dovetail and dovetail-rails gems). Use when you write the authenticate, authorize, handleWrite, validateUpdate or authorizeAwareness hooks, set limits or stores, run more than one server with a bus, publish records or notifications, use broadcasts_dovetail, or check a server before production.
 ---
 
 # The Dovetail server
@@ -181,6 +181,11 @@ await server.notify('u2', {
 - When the feed history of a room does not have each op after the cursor of a join, the `ack`
   has `reset: true`. The client must load the room again with its `reload` hook.
 - The routes set no CORS headers. Serve the app and the server from one origin.
+- More than one Node server process: give each server a `bus` (a `ServerBus`, for example on
+  Redis or Postgres) and the same `docs` and `notifications` stores. The bus carries the feed,
+  the doc updates and the awareness of each room. A join with the cursor of another server gets
+  `reset: true`. Use WebSocket, because a `POST /sse` must go to the server of its stream.
+  `MemoryServerBus` connects two servers in one test.
 
 ## Rails
 

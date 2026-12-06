@@ -53,6 +53,7 @@ await server.notify('u2', {
 | `clock`              | the system clock    | `now`, `setTimeout`, `clearTimeout`. A `FakeClock` fits.                                                                                                                   |
 | `onError`            | none                | Gets each exception of a hook. The client gets a safe `internal` error.                                                                                                    |
 | `onSessionEnd`       | none                | Called once when a connection closes, with `{ id, user, rooms }`.                                                                                                          |
+| `bus`                | none                | A `ServerBus` that carries the changes of the rooms to the other servers of the app. Read [More than one server](#more-than-one-server).                                   |
 
 ### Limits
 
@@ -101,7 +102,40 @@ A user can join only the own per-user room (`user:<id>`), whatever `authorize` a
 | `markAllRead(userId)`     | Marks each unread notification as read. Gives the count.                                                             |
 | `authenticate(token)`     | The user of a token, with the hook. Null on a refusal or an error.                                                   |
 | `notifications`           | The `NotificationStore`.                                                                                             |
-| `close()`                 | Closes each connection.                                                                                              |
+| `id`                      | The id of the server on the bus.                                                                                     |
+| `close()`                 | Closes each connection, and stops the listener of the bus.                                                           |
+
+## More than one server
+
+A server keeps each room in memory. When the app runs more than one server process, give each
+server a `bus` (ADR 0027), and the same `docs` and `notifications` stores. The bus carries the
+feed ops, the doc updates and the awareness states of each room to the other servers.
+
+```ts
+import type { BusMessage, ServerBus } from '@dovetail-ts/server'
+
+const bus: ServerBus = {
+  publish: message => redis.publish('dovetail', JSON.stringify(message)),
+  subscribe: listener => {
+    const on = (_channel: string, text: string) => listener(JSON.parse(text) as BusMessage)
+    subscriber.on('message', on)
+    void subscriber.subscribe('dovetail')
+    return () => void subscriber.off('message', on)
+  },
+}
+const server = createDovetailServer({ bus, docs, notifications /* and the hooks */ })
+```
+
+- The bus must give the messages of one server in their order. It can give a message back to its
+  sender: the server skips its own messages.
+- With a bus, each cursor has the id of the server (`c<seq>.<id>`). A client that connects again
+  to another server gets `reset: true` at the join, and loads the room again.
+- Two servers can apply the ops of two servers in a different order. When two servers change one
+  record at the same time, their members can keep a different version until the next change.
+- The bus must carry a doc update of `maxMessageBytes`. Postgres NOTIFY takes 8000 bytes or
+  less: keep a large message in a table, and send its key.
+- A `POST /sse` must go to the server of its stream. With no sticky sessions, use WebSocket.
+- `MemoryServerBus` is a bus in memory, for tests with two servers in one process.
 
 ## In a browser
 

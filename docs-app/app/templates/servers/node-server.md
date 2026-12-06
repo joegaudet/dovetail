@@ -206,6 +206,65 @@ const server = createDovetailServer({
 })
 ```
 
+## More than one server
+
+A server keeps each room in memory: the members, the feed log and the awareness states. When
+your app runs more than one server process, give each server a `bus`, and the same `docs` and
+`notifications` stores. The bus carries the feed ops, the doc updates and the awareness states
+of each room to the other servers.
+
+A `ServerBus` has two methods: `publish(message)` and `subscribe(listener)`. On Redis pub/sub:
+
+```ts
+import type { BusMessage, ServerBus } from '@dovetail-ts/server'
+
+const bus: ServerBus = {
+  publish: message => redis.publish('dovetail', JSON.stringify(message)),
+  subscribe: listener => {
+    const on = (_channel: string, text: string) => listener(JSON.parse(text) as BusMessage)
+    subscriber.on('message', on)
+    void subscriber.subscribe('dovetail')
+    return () => void subscriber.off('message', on)
+  },
+}
+
+const server = createDovetailServer({ bus, docs, notifications })
+```
+
+The rules of the bus:
+
+- The bus must give the messages of one server in their order. It can give a message back to its
+  sender: each server has an `id`, and it skips its own messages.
+- An error of `publish` goes to `onError`. The members on the same server get the change.
+- A server adds the feed ops of another server only to a room that it has.
+- A server removes the awareness state of a client of another server after `awarenessTimeout`
+  with no update. Thus a server that stops does not leave its states.
+- `close()` stops the listener of the bus.
+
+What changes with a bus:
+
+- Each cursor has the id of the server: `c<seq>.<id>`. A client that connects again to another
+  server gets `reset: true` at the join, and loads the room again with its `reload` hook. Keep
+  that hook fast.
+- Two servers can apply the ops of two servers in a different order. When two servers change one
+  record at the same time, their members can keep a different version until the next change of
+  the record or a reload. The doc updates do not have this problem: a CRDT update gives the same
+  result in each order.
+- The bus must carry a doc update of `maxMessageBytes` and a feed message of `maxOps` ops.
+  Postgres NOTIFY takes 8000 bytes or less: keep a large message in a table, and send its key.
+- The SSE routes keep each stream in the memory of its server. A `POST /sse` must go to the
+  server of its stream. Behind a load balancer with no sticky sessions, use WebSocket.
+
+For tests, `MemoryServerBus` connects two servers in one process:
+
+```ts
+import { MemoryServerBus, createDovetailServer } from '@dovetail-ts/server'
+
+const bus = new MemoryServerBus()
+const a = createDovetailServer({ bus, docs, notifications })
+const b = createDovetailServer({ bus, docs, notifications })
+```
+
 ## The HTTP routes
 
 `dovetailRoutes(server)` gives a Hono app. Mount it in your own Hono app to add your own routes:
