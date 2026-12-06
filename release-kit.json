@@ -9,5 +9,6 @@
   "rubygems": [
     { "dir": "ruby/dovetail", "name": "dovetail" },
     { "dir": "ruby/dovetail-rails", "name": "dovetail-rails" }
-  ]
+  ],
+  "rubygemsOwner": "257293"
 }

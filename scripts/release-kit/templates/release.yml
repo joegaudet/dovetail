@@ -314,6 +314,13 @@ jobs:
           rubygems: latest
       - name: Get a short-lived RubyGems.org key through OIDC
         uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+# kit:if rubygemsOwner
+        with:
+          # The account that owns a new gem (rubygemsOwner of release-kit.json). RubyGems.org
+          # creates a gem through a pending trusted publisher only with it. The key still
+          # pushes the gems that exist.
+          owner: '@@rubygemsOwner@@'
+# kit:end
       - name: Sign and push each gem
         run: |
           set -euo pipefail

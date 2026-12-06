@@ -19,7 +19,7 @@ export const RUBYGEMS = 'https://rubygems.org'
 export const NPM_TRUST_MIN = '11.15.0'
 
 // The settings of release-kit.json, with the default of each optional one.
-const KEYS = ['repo', 'node', 'npm', 'pages', 'prebuild', 'pypi', 'rubygems']
+const KEYS = ['repo', 'node', 'npm', 'pages', 'prebuild', 'pypi', 'rubygems', 'rubygemsOwner']
 const NPM_KEYS = ['packages', 'tag', 'build', 'legalFiles']
 
 /** The folder with release-kit.json, from `start` up. Null when there is none. */
@@ -76,6 +76,18 @@ export function validate(config) {
         problems.push(`${at}: "gemspec" must be a file name that ends in .gemspec`)
     })
   }
+  // The account that owns a new gem. RubyGems.org creates a gem through a pending trusted
+  // publisher only when the workflow names its owner. Give the ID, not the handle: a handle can
+  // change and come back on another account.
+  const owner = config.rubygemsOwner
+  if (owner !== undefined) {
+    if (!/^\d+$/.test(String(owner)))
+      problems.push(
+        'release-kit.json: "rubygemsOwner" must be the ID of a RubyGems.org account (digits, on the page of its pending trusted publishers)',
+      )
+    if (!Array.isArray(config.rubygems) || config.rubygems.length === 0)
+      problems.push('release-kit.json: "rubygemsOwner" needs a gem in "rubygems"')
+  }
   return problems
 }
 
@@ -108,6 +120,7 @@ export function normalize(config) {
     prebuild: config.prebuild ?? null,
     pypi: config.pypi ?? [],
     rubygems: (config.rubygems ?? []).map(gem => ({ gemspec: `${gem.name}.gemspec`, ...gem })),
+    rubygemsOwner: config.rubygemsOwner === undefined ? null : String(config.rubygemsOwner),
   }
 }
 

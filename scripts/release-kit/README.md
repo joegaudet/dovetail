@@ -70,6 +70,7 @@ in `_tests/`.
 | `prebuild`       | none           | A command that runs before the PyPI and RubyGems builds, after `pnpm install`.                       |
 | `pypi`           | none           | The Python packages: the folder with `pyproject.toml`, and the PyPI name.                            |
 | `rubygems`       | none           | The gems: the folder, the gem name, and `gemspec` when the file is not `<name>.gemspec`.             |
+| `rubygemsOwner`  | none           | The ID of the RubyGems.org account that owns a new gem. A new gem cannot publish without it.         |
 
 The versions of the Python packages and the gems are not tied to the `v*` tag. A release builds
 them, and publishes only a version that the registry does not have. With nothing new, the
@@ -125,6 +126,12 @@ you push the release tag. A package can have up to 10 trusted publishers. See th
 
 For PyPI and RubyGems.org, the script prints the values to fill in on each site. A name that is
 not published yet gets a pending publisher. The environment is `release`.
+
+RubyGems.org creates a gem through a pending publisher only when the workflow names the account
+that owns it. Put the ID of your account in `rubygemsOwner`, then run `release-kit.mjs`. The ID is
+on the page of your pending trusted publishers. It is also in
+`https://rubygems.org/api/v1/gems/<a gem of yours>/owners.json`. Use the ID, not the handle: a
+handle can change. The key of the release still pushes the gems that exist.
 
 ## Claim a new npm name
 

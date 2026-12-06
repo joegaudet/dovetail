@@ -48,9 +48,9 @@ const REPLACED = ['scripts/publish.mjs', 'scripts/publish-plan.mjs', 'scripts/pu
 
 /**
  * The template with the settings filled in. The template has three forms of marker:
- *   @@key@@                   a value: node, build, prebuild, packagesDir, repo
+ *   @@key@@                   a value: node, build, prebuild, packagesDir, repo, rubygemsOwner
  *   # kit:if <flag> ... # kit:end      the lines only when the flag is set: pages, prebuild,
- *                                      pypi, rubygems
+ *                                      pypi, rubygems, rubygemsOwner
  *   # kit:each <list> ... # kit:end    the lines once for each entry of pypi or rubygems, with
  *                                      @@dir@@, @@name@@ and @@gemspec@@ of the entry
  */
@@ -61,12 +61,14 @@ export function render(template, config) {
     build: config.npm.build,
     prebuild: config.prebuild ?? '',
     packagesDir: config.npm.packagesDir,
+    rubygemsOwner: config.rubygemsOwner ?? '',
   }
   const flags = {
     pages: config.pages,
     prebuild: Boolean(config.prebuild),
     pypi: config.pypi.length > 0,
     rubygems: config.rubygems.length > 0,
+    rubygemsOwner: Boolean(config.rubygemsOwner),
   }
   const lists = { pypi: config.pypi, rubygems: config.rubygems }
 
