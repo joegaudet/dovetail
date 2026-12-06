@@ -13,6 +13,7 @@ import {
   EditorHarness,
   InboxButtonHarness,
   LiveCursorsHarness,
+  RecordedHarness,
   SyncStatusHarness,
   ToastBridgeHarness,
 } from '@dovetail-ts/test-support'
@@ -136,8 +137,10 @@ module('Demo | the two panes of the marketing page', function (hooks) {
     })
     try {
       await checked.ready
-      // A plain value: the pattern of the service tests, as no harness reads it.
-      if (warnings.length > 0) throw new Error(`The demo server warned: ${warnings.join(' ')}`)
+      // The warnings are not on the page, so a RecordedHarness reads them.
+      await RecordedHarness.of(ember(), () => warnings)
+        .value()
+        .should.deep.equal([])
     } finally {
       await checked.destroy()
     }
