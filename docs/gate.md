@@ -27,7 +27,7 @@ shows a summary with `pass` or `FAIL` for each step.
 | Step          | Command             | What it checks                                                           |
 | ------------- | ------------------- | ------------------------------------------------------------------------ |
 | `format`      | `pnpm format:check` | Prettier.                                                                |
-| `build`       | `pnpm build`        | Each package builds, in dependency order.                                |
+| `build`       | `pnpm build`        | `tsc --build` writes all declarations. Then each package builds.         |
 | `lint`        | `pnpm lint`         | ESLint.                                                                  |
 | `typecheck`   | `pnpm typecheck`    | `tsc --build`, the tools project, and `ember-tsc` in each app and addon. |
 | `unit`        | `pnpm test`         | Vitest (`packages/*/tests`) and the script tests (`scripts/*.test.mjs`). |
