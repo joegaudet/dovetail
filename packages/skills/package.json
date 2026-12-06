@@ -1,6 +1,6 @@
 {
   "name": "@dovetail-ts/skills",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Installs the Dovetail agent skills into the .claude/ directory of a repo.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",

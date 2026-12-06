@@ -1,5 +1,11 @@
 # @dovetail-ts/transport-sse
 
+## 1.1.0
+
+### Patch Changes
+
+- @dovetail-ts/protocol@1.1.0
+
 ## 1.0.1
 
 ### Patch Changes
