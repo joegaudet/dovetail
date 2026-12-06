@@ -11,6 +11,8 @@ export type {
   WriteContext,
   WriteResult,
 } from './server'
+export { MemoryServerBus } from './bus'
+export type { BusMessage, ServerBus } from './bus'
 export { TextSocket } from './socket'
 export type { TextSink, TextSocketLimits } from './socket'
 export { MemoryDocPersistence, MemoryNotificationStore, TooLargeError } from './stores'

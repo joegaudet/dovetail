@@ -26,6 +26,7 @@ import type {
   StoreOp,
   WriteMessage,
 } from '@dovetail-ts/protocol'
+import type { BusMessage, ServerBus } from './bus'
 import { MemoryDocPersistence, MemoryNotificationStore, TooLargeError } from './stores'
 import type { DocPersistence, NotificationChanges, NotificationStore } from './stores'
 
@@ -137,6 +138,11 @@ export interface DovetailServerOptions<U extends User = User> {
   onError?(error: unknown): void
   /** Called once when a connection closes, with the rooms that the session had joined. */
   onSessionEnd?(session: SessionInfo<U>): void | Promise<void>
+  /**
+   * Carries the changes of the rooms to the other servers of the app (ADR 0027). Give the same
+   * `docs` and `notifications` stores to each server. Default: none, for one server.
+   */
+  bus?: ServerBus
 }
 
 /** A session that ended: its id (as in the `welcome`), its user and the rooms it had joined. */
@@ -192,6 +198,12 @@ class Session<U extends User> {
 }
 
 class Room<U extends User> {
+  /**
+   * The end of each cursor: empty, or a dot and the id of the server when it has a bus. Thus a
+   * server replays only after its own cursors.
+   */
+  constructor(readonly tag: string) {}
+
   members = new Set<Session<U>>()
   /** The seq of the last op. 0 until the first op. */
   seq = 0
@@ -203,17 +215,27 @@ class Room<U extends User> {
   bytes = 0
   idle: unknown
   awareness = new Map<Session<U>, { state: JsonObject; timer: unknown }>()
+  /** The timer of each awareness state of a client of another server. */
+  remote = new Map<string, unknown>()
 
   get cursor(): string {
-    return `c${this.seq}`
+    return this.cursorAt(this.seq)
+  }
+
+  cursorAt(seq: number): string {
+    return `c${seq}${this.tag}`
+  }
+
+  /** The seq of a cursor of this room, or null when the cursor is not one of this server. */
+  seqOf(cursor: string): number | null {
+    const match = /^c(\d+)(\.[a-z0-9]+)?$/.exec(cursor)
+    return match && (match[2] ?? '') === this.tag ? Number(match[1]) : null
   }
 
   /** True when the log has each op after the cursor `since`. */
   canReplay(since: string): boolean {
-    const match = /^c(\d+)$/.exec(since)
-    if (!match) return false
-    const after = Number(match[1])
-    if (after > this.seq) return false
+    const after = this.seqOf(since)
+    if (after === null || after > this.seq) return false
     return after >= this.floor || (after === 0 && this.floor === this.base)
   }
 }
@@ -244,6 +266,10 @@ export class DovetailServer<U extends User = User> {
   readonly #sessions = new Set<Session<U>>()
   /** The highest seq of this process, so a new room never gives a cursor again. */
   #highest = 0
+  /** Stops the listener of the bus. */
+  readonly #unsubscribe: (() => void) | undefined
+  /** The id of this server on the bus. */
+  readonly id = crypto.randomUUID().replaceAll('-', '').slice(0, 12)
 
   constructor(options: DovetailServerOptions<U> = {}) {
     this.#options = options
@@ -269,6 +295,7 @@ export class DovetailServer<U extends User = User> {
         'dovetail: the server has no authorize hook, so each user can join and write each room.',
       )
     }
+    this.#unsubscribe = options.bus?.subscribe(message => this.#fromBus(message))
   }
 
   /** The open connections. */
@@ -408,9 +435,64 @@ export class DovetailServer<U extends User = User> {
     return changed.length
   }
 
-  /** Closes each connection. */
+  /** Closes each connection, and stops the listener of the bus. */
   close(): void {
+    this.#unsubscribe?.()
     for (const session of [...this.#sessions]) session.transport.close(1001, 'server closed')
+  }
+
+  /** Sends a change of a room to the other servers. An error goes to `onError`. */
+  #toBus(message: BusMessage): void {
+    const bus = this.#options.bus
+    if (!bus) return
+    try {
+      void Promise.resolve(bus.publish(message)).catch(error => this.#options.onError?.(error))
+    } catch (error) {
+      this.#options.onError?.(error)
+    }
+  }
+
+  /** Gives a change of another server to the members of the room on this server. */
+  #fromBus(message: BusMessage): void {
+    if (message.server === this.id) return
+    try {
+      switch (message.type) {
+        case 'feed':
+          // With no room here, no member and no log need the ops.
+          if (this.#rooms.has(message.room)) this.#feed(message.room, message.ops, undefined, true)
+          return
+        case 'doc-update': {
+          const { room, doc, update, origin } = message
+          return this.#relay(room, { type: 'doc-update', room, doc, update, origin })
+        }
+        case 'awareness':
+          return this.#remoteAwareness(message.room, message.clientId, message.state)
+        default:
+          throw new Error('dovetail: the bus gave a message of an unknown type')
+      }
+    } catch (error) {
+      this.#options.onError?.(error)
+    }
+  }
+
+  /**
+   * Relays the awareness state of a client of another server. The state goes after
+   * `awarenessTimeout` with no update, as a local state does, so a server that stops with no
+   * removal does not leave its states.
+   */
+  #remoteAwareness(name: string, clientId: string, state: JsonObject | null): void {
+    const room = this.#rooms.get(name)
+    if (!room) return
+    this.#clock.clearTimeout(room.remote.get(clientId))
+    room.remote.delete(clientId)
+    if (state !== null) {
+      const timer = this.#clock.setTimeout(
+        () => this.#remoteAwareness(name, clientId, null),
+        this.#options.awarenessTimeout ?? 30_000,
+      )
+      room.remote.set(clientId, timer)
+    }
+    this.#relay(name, { type: 'awareness', room: name, clientId, state })
   }
 
   async #change(userId: string, id: string, changes: NotificationChanges) {
@@ -425,7 +507,7 @@ export class DovetailServer<U extends User = User> {
 
   #room(name: string): Room<U> {
     let room = this.#rooms.get(name)
-    if (!room) this.#rooms.set(name, (room = new Room<U>()))
+    if (!room) this.#rooms.set(name, (room = new Room<U>(this.#options.bus ? `.${this.id}` : '')))
     return room
   }
 
@@ -435,8 +517,11 @@ export class DovetailServer<U extends User = User> {
     if (!result.ok) throw new Error(`dovetail: ${result.error.message}`)
   }
 
-  /** Adds ops to the feed of a room and sends them to its members, but not to `except`. */
-  #feed(name: string, ops: StoreOp[], except?: Session<U>): string {
+  /**
+   * Adds ops to the feed of a room and sends them to its members, but not to `except`. Ops of
+   * this server also go to the bus.
+   */
+  #feed(name: string, ops: StoreOp[], except?: Session<U>, fromBus = false): string {
     this.#check(name, ops)
     const room = this.#room(name)
     if (room.seq === 0) {
@@ -466,6 +551,7 @@ export class DovetailServer<U extends User = User> {
     this.#idle(name, room)
     const message: ServerMessage = { type: 'feed', room: name, cursor: room.cursor, ops }
     for (const member of room.members) if (member !== except) member.send(message)
+    if (!fromBus) this.#toBus({ type: 'feed', server: this.id, room: name, ops })
     return room.cursor
   }
 
@@ -475,13 +561,15 @@ export class DovetailServer<U extends User = User> {
     room.idle = undefined
     if (room.members.size > 0) return
     const forget = () => {
-      if (room.members.size === 0 && this.#rooms.get(name) === room) this.#rooms.delete(name)
+      if (room.members.size > 0 || this.#rooms.get(name) !== room) return
+      this.#rooms.delete(name)
+      for (const timer of room.remote.values()) this.#clock.clearTimeout(timer)
     }
     if (room.log.length === 0) forget()
     else room.idle = this.#clock.setTimeout(forget, this.limits.roomIdleMs)
   }
 
-  #relay(name: string, message: ServerMessage, except: Session<U>): void {
+  #relay(name: string, message: ServerMessage, except?: Session<U>): void {
     for (const member of this.#rooms.get(name)?.members ?? [])
       if (member !== except) member.send(message)
   }
@@ -589,14 +677,14 @@ export class DovetailServer<U extends User = User> {
     const reset = since !== undefined && !room.canReplay(since)
     session.send({ type: 'ack', ref: id, cursor: room.cursor, ...(reset ? { reset } : {}) })
     if (since === undefined || reset) return
-    const after = Number(since.slice(1))
+    const after = room.seqOf(since) ?? room.seq
     const entries = room.log.filter(entry => entry.seq > after)
     for (let i = 0; i < entries.length; i += this.limits.maxOps) {
       const chunk = entries.slice(i, i + this.limits.maxOps)
       session.send({
         type: 'feed',
         room: name,
-        cursor: `c${chunk.at(-1)?.seq}`,
+        cursor: room.cursorAt(chunk.at(-1)?.seq ?? room.seq),
         ops: chunk.map(entry => entry.op),
       })
     }
@@ -692,6 +780,7 @@ export class DovetailServer<U extends User = User> {
       throw error
     }
     this.#relay(room, { type: 'doc-update', room, doc, update, origin: session.id }, session)
+    this.#toBus({ type: 'doc-update', server: this.id, room, doc, update, origin: session.id })
   }
 
   async #sync(session: Session<U>, room: string, doc: string) {
@@ -734,6 +823,7 @@ export class DovetailServer<U extends User = User> {
     )
     room.awareness.set(session, { state, timer })
     this.#relay(name, { type: 'awareness', room: name, clientId: session.id, state }, session)
+    this.#toBus({ type: 'awareness', server: this.id, room: name, clientId: session.id, state })
   }
 
   #clearAwareness(session: Session<U>, name: string): void {
@@ -743,6 +833,13 @@ export class DovetailServer<U extends User = User> {
     this.#clock.clearTimeout(entry.timer)
     room.awareness.delete(session)
     this.#relay(name, { type: 'awareness', room: name, clientId: session.id, state: null }, session)
+    this.#toBus({
+      type: 'awareness',
+      server: this.id,
+      room: name,
+      clientId: session.id,
+      state: null,
+    })
   }
 }
 

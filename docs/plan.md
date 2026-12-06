@@ -287,6 +287,15 @@ The protocol additions keep version 1, because an old receiver can ignore them:
 The version rule of `docs/protocol.md` changed with them (ADR 0024): an optional field that an
 old receiver can ignore is not a change of version, but it needs a conformance case.
 
+## Additions after 1.0 (2026-12-06)
+
+A live knowledge base app uses Dovetail from npm, and needs more features. These are additions:
+they do not change a decision above. Each addition has an ADR:
+
+| ADR  | Addition                                                                                   |
+| ---- | ------------------------------------------------------------------------------------------ |
+| 0027 | The `bus` option of the Node server: more than one server process for the rooms of an app. |
+
 ## Open risks
 
 - The Loro and Automerge ProseMirror bindings can be less complete than `y-prosemirror`. The
