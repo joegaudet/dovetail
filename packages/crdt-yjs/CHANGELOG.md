@@ -1,5 +1,11 @@
 # @dovetail-ts/crdt-yjs
 
+## 1.1.1
+
+### Patch Changes
+
+- @dovetail-ts/crdt@1.1.1
+
 ## 1.1.0
 
 ### Patch Changes
