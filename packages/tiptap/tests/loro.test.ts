@@ -336,6 +336,121 @@ describe('comment threads', () => {
   })
 })
 
+describe('comment edit and remove', () => {
+  /** A thread of Ann on "word", with a reply of Bob one second later. */
+  function discussion(a: Pane, b: Pane) {
+    a.editor.commands.insertContent('Fix this word please')
+    const from = find(a.editor, 'word')
+    a.editor.commands.setTextSelection({ from, to: from + 4 })
+    const thread = a.dovetail.threads.create('Which word?')
+    now += 1000
+    const reply = b.dovetail.threads.reply(thread.id, 'This one')
+    return { thread, first: thread.comments[0]!, reply }
+  }
+
+  it('edits the body of a comment, and each peer gets the body and the edit time', async () => {
+    const [a, b] = await twoPanes()
+    const { first, reply } = discussion(a, b)
+    now += 1000
+    const edited = a.dovetail.threads.edit(first.id, 'Which word here?')
+
+    expect(edited).toEqual({
+      ...first,
+      body: 'Which word here?',
+      editedAt: '2026-12-03T10:00:02.000Z',
+    })
+    expect(b.dovetail.threads.list()[0]?.comments).toEqual([edited, reply])
+  })
+
+  it('removes a comment but keeps its record, so the replies keep their place', async () => {
+    const [a, b] = await twoPanes()
+    const { first, reply } = discussion(a, b)
+    a.dovetail.threads.remove(first.id)
+
+    expect(b.dovetail.threads.list()[0]?.comments).toEqual([
+      { ...first, body: '', deleted: true },
+      reply,
+    ])
+    expect(() => b.dovetail.threads.edit(first.id, 'Back')).toThrow(
+      `The comment "${first.id}" is removed.`,
+    )
+  })
+
+  it('removes a thread and its comments, and the editors stop marking it', async () => {
+    const [a, b] = await twoPanes()
+    const { thread } = discussion(a, b)
+    await Promise.resolve()
+    expect(a.editor.view.dom.querySelector('.dovetail-comment')?.textContent).toBe('word')
+
+    b.dovetail.threads.removeThread(thread.id)
+    expect(a.dovetail.threads.list()).toEqual([])
+    const stored = a.handle.map('dovetail:comments').entries()
+    expect(stored.map(([, comment]) => comment)).toEqual([
+      expect.objectContaining({ body: '', deleted: true }),
+      expect.objectContaining({ body: '', deleted: true }),
+    ])
+    await Promise.resolve()
+    expect(a.editor.view.dom.querySelector('.dovetail-comment')).toBeNull()
+    expect(() => a.dovetail.threads.resolve(thread.id)).toThrow(
+      `No thread "${thread.id}" in this document.`,
+    )
+  })
+
+  it('refuses a comment that is not in the document', async () => {
+    const [a] = await twoPanes()
+    expect(() => a.dovetail.threads.edit('nope', 'Body')).toThrow(
+      'No comment "nope" in this document.',
+    )
+    expect(() => a.dovetail.threads.remove('nope')).toThrow('No comment "nope" in this document.')
+  })
+
+  it('keeps the edits and the reply that two offline users write at the same time', async () => {
+    const engine = loroEngine({ now: () => now })
+    const a = await pane(engine.create(), ANN)
+    a.editor.commands.insertContent('Some text')
+    a.editor.commands.setTextSelection({ from: 1, to: 5 })
+    const thread = a.dovetail.threads.create('Look')
+    const second = a.dovetail.threads.reply(thread.id, 'Second')
+    const b = await pane(engine.load(a.handle.snapshot()), BOB)
+
+    // Apart: Ann edits the first comment. Bob edits the second comment and replies.
+    a.dovetail.threads.edit(thread.comments[0]!.id, 'Look here')
+    b.dovetail.threads.edit(second.id, 'Second, edited')
+    b.dovetail.threads.reply(thread.id, 'From Bob')
+    a.handle.applyUpdate(b.handle.encodeUpdate(a.handle.encodeStateVector()), REMOTE)
+    b.handle.applyUpdate(a.handle.encodeUpdate(b.handle.encodeStateVector()), REMOTE)
+    await tick()
+
+    for (const peer of [a, b]) {
+      expect(
+        peer.dovetail.threads
+          .list()[0]
+          ?.comments.map(c => c.body)
+          .sort(),
+      ).toEqual(['From Bob', 'Look here', 'Second, edited'])
+    }
+  })
+
+  it('reports an edit and each remove as an activity event of the local user', async () => {
+    const [a, b] = await twoPanes()
+    const { thread, first, reply } = discussion(a, b)
+    a.events.splice(0)
+    a.dovetail.threads.edit(first.id, 'Edited')
+    a.dovetail.threads.remove(reply.id)
+    // A comment that is removed already does not change, and makes no event.
+    a.dovetail.threads.remove(reply.id)
+    a.dovetail.threads.removeThread(thread.id)
+
+    const at = { actor: 'u1', createdAt: '2026-12-03T10:00:01.000Z', threadId: thread.id }
+    expect(a.events).toEqual([
+      { verb: 'comment-edited', ...at, commentId: first.id },
+      { verb: 'comment-removed', ...at, commentId: reply.id },
+      { verb: 'thread-removed', ...at },
+    ])
+    expect(b.events.map(event => event.verb)).toEqual(['commented'])
+  })
+})
+
 describe('activity events', () => {
   it('reports local edits once per interval, comments and restores, but not remote edits', async () => {
     const [a, b] = await twoPanes()

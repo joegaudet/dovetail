@@ -27,7 +27,8 @@ export interface DovetailOptions {
 
 /** An action of the local user. The fields match a `notification` (verb, actor, createdAt). */
 export interface ActivityEvent {
-  verb: 'edited' | 'commented' | 'restored'
+  verb:
+    'edited' | 'commented' | 'comment-edited' | 'comment-removed' | 'thread-removed' | 'restored'
   /** The id of the user. */
   actor: string
   /** An ISO 8601 date-time. */
@@ -40,9 +41,14 @@ export interface ActivityEvent {
 export interface ThreadComment {
   id: string
   threadId: string
+  /** The text of the comment. It is empty when the comment is removed. */
   body: string
   by: string
   createdAt: string
+  /** The ISO 8601 date-time of the last edit. Absent when nobody edited the comment. */
+  editedAt?: string
+  /** True when a user removed the comment. The record stays, so the replies keep their place. */
+  deleted?: boolean
 }
 
 /** A comment thread. `from` and `to` are the editor positions of the anchor now, or null. */
@@ -71,6 +77,15 @@ export interface Dovetail {
     /** Starts a thread on the selection of the editor. */
     create(body: string): Thread
     reply(threadId: string, body: string): ThreadComment
+    /** Changes the body of a comment, and sets `editedAt`. The app checks the author. */
+    edit(commentId: string, body: string): ThreadComment
+    /** Removes a comment: its body becomes empty and `deleted` true. The app checks the author. */
+    remove(commentId: string): void
+    /**
+     * Removes a thread and each of its comments. `list()` does not give the thread, and the
+     * editor does not mark its anchor. The app checks the author.
+     */
+    removeThread(threadId: string): void
     resolve(threadId: string): void
     reopen(threadId: string): void
     /** Calls `listener` when a thread or a comment changes, here or by a peer. */
@@ -89,22 +104,28 @@ export interface Dovetail {
   }
 }
 
-type StoredThread = { id: string; anchor: { from: JsonValue; to: JsonValue } } & Omit<
-  Thread,
-  'id' | 'from' | 'to' | 'comments'
->
+type StoredThread = {
+  id: string
+  anchor: { from: JsonValue; to: JsonValue }
+  /** True when a user removed the thread. */
+  deleted?: boolean
+} & Omit<Thread, 'id' | 'from' | 'to' | 'comments'>
 
 const RESTORE = 'dovetail:restore'
 const comments = new PluginKey<DecorationSet>('dovetailComments')
 // shortcut: one `edited` event a minute at most; make it an option when a feed needs other rates.
 const EDITED_INTERVAL = 60_000
 
-/** Values of a shared map that have an `id`. Peers write the map, so skip other values. */
-function records<T>(entries: [string, JsonValue][]): T[] {
+/** Entries of a shared map whose value has an `id`. Peers write the map, so skip other values. */
+function recordEntries<T>(entries: [string, JsonValue][]): [string, T][] {
   return entries
-    .map(([, value]) => value)
-    .filter(value => typeof value === 'object' && value !== null && 'id' in value)
-    .map(value => value as unknown as T)
+    .filter(([, value]) => typeof value === 'object' && value !== null && 'id' in value)
+    .map(([key, value]) => [key, value as unknown as T])
+}
+
+/** Values of a shared map that have an `id`. */
+function records<T>(entries: [string, JsonValue][]): T[] {
+  return recordEntries<T>(entries).map(([, value]) => value)
 }
 
 const byTime = (a: { createdAt: string; id: string }, b: { createdAt: string; id: string }) =>
@@ -150,7 +171,8 @@ export function createDovetail(options: DovetailOptions): Dovetail {
     }
     return records<StoredThread>(threads.entries())
       .filter(thread => typeof thread.anchor === 'object' && thread.anchor !== null)
-      .map(({ anchor, ...thread }) => ({
+      .filter(thread => thread.deleted !== true)
+      .map(({ anchor, deleted: _deleted, ...thread }) => ({
         ...thread,
         from: binding.resolve(state, anchor.from),
         to: binding.resolve(state, anchor.to),
@@ -166,11 +188,62 @@ export function createDovetail(options: DovetailOptions): Dovetail {
     return value
   }
 
+  /** The stored thread `threadId`. A removed thread is not in the document. */
+  function storedThread(threadId: string): StoredThread {
+    const stored = records<StoredThread>(maps().threads.entries()).find(t => t.id === threadId)
+    if (!stored || stored.deleted === true) {
+      throw new Error(`No thread "${threadId}" in this document.`)
+    }
+    return stored
+  }
+
   function setResolved(threadId: string, resolved: boolean): void {
-    const { threads } = maps()
-    const stored = records<StoredThread>(threads.entries()).find(t => t.id === threadId)
-    if (!stored) throw new Error(`No thread "${threadId}" in this document.`)
-    threads.set(threadId, { ...stored, resolved })
+    maps().threads.set(threadId, { ...storedThread(threadId), resolved })
+  }
+
+  /** The key and the record of the comment `commentId`. Each comment has its own key. */
+  function storedComment(commentId: string): [string, ThreadComment] {
+    const found = recordEntries<ThreadComment>(maps().comments.entries()).find(
+      ([, stored]) => stored.id === commentId,
+    )
+    if (!found) throw new Error(`No comment "${commentId}" in this document.`)
+    return found
+  }
+
+  /** Writes the key of one comment only, so a change of another comment at the same time stays. */
+  function rewrite(key: string, value: ThreadComment): ThreadComment {
+    maps().comments.set(key, { ...value })
+    return value
+  }
+
+  function edit(commentId: string, body: string): ThreadComment {
+    const [key, stored] = storedComment(commentId)
+    if (stored.deleted === true) throw new Error(`The comment "${commentId}" is removed.`)
+    const value = rewrite(key, { ...stored, body, editedAt: at() })
+    emit('comment-edited', { threadId: value.threadId, commentId })
+    return value
+  }
+
+  /** Empties the body and sets `deleted`. False when the comment is removed already. */
+  function erase(key: string, stored: ThreadComment): boolean {
+    if (stored.deleted === true) return false
+    rewrite(key, { ...stored, body: '', deleted: true })
+    return true
+  }
+
+  function remove(commentId: string): void {
+    const [key, stored] = storedComment(commentId)
+    if (erase(key, stored)) emit('comment-removed', { threadId: stored.threadId, commentId })
+  }
+
+  function removeThread(threadId: string): void {
+    const { threads, comments } = maps()
+    const stored = storedThread(threadId)
+    for (const [key, value] of recordEntries<ThreadComment>(comments.entries())) {
+      if (value.threadId === threadId) erase(key, value)
+    }
+    threads.set(threadId, { ...stored, deleted: true })
+    emit('thread-removed', { threadId })
   }
 
   function subscribeMaps(listener: () => void): () => void {
@@ -283,6 +356,9 @@ export function createDovetail(options: DovetailOptions): Dovetail {
       },
 
       reply: (threadId, body) => comment(threadId, body),
+      edit,
+      remove,
+      removeThread,
       resolve: threadId => setResolved(threadId, true),
       reopen: threadId => setResolved(threadId, false),
       subscribe: subscribeMaps,

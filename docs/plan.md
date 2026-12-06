@@ -292,10 +292,12 @@ old receiver can ignore is not a change of version, but it needs a conformance c
 A live knowledge base app uses Dovetail from npm, and needs more features. These are additions:
 they do not change a decision above. Each addition has an ADR:
 
-| ADR  | Addition                                                                                    |
-| ---- | ------------------------------------------------------------------------------------------- |
-| 0027 | The `bus` option of the Node server: more than one server process for the rooms of an app.  |
-| 0028 | The Postgres stores and bus (`@dovetail-ts/server/postgres`), SSE on the bus, `nodeServer`. |
+| ADR  | Addition                                                                                       |
+| ---- | ---------------------------------------------------------------------------------------------- |
+| 0026 | Comment edit and remove: `threads.edit`, `threads.remove` (a soft delete) and `removeThread`.  |
+| 0026 | `<Dovetail::Editor>`: `@extensions` after the fixed extensions, and the Tiptap `editor` yield. |
+| 0027 | The `bus` option of the Node server: more than one server process for the rooms of an app.     |
+| 0028 | The Postgres stores and bus (`@dovetail-ts/server/postgres`), SSE on the bus, `nodeServer`.    |
 
 ## Open risks
 
