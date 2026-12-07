@@ -1,6 +1,6 @@
-// The Lattice binding (ADR 0010, ADR 0019): live rows, presence on cells, and a transport
-// bridge for the Lattice collab layer. `@ember-lattice/*` is not on npm yet, so the binding
-// types against local interfaces that the Lattice classes fit structurally.
+// The Lattice binding (ADR 0010, ADR 0019, ADR 0031): live rows, rows on a shared map, presence
+// on cells, and a transport bridge for the Lattice collab layer. `@ember-lattice/*` is not on npm
+// yet, so the binding types against local interfaces that the Lattice classes fit structurally.
 import type { Connection, PresencePeer } from '@dovetail-ts/core'
 import type {
   JsonApiDocument,

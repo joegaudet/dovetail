@@ -163,6 +163,25 @@ const source = liveRows(warpDriveDataSource({ store, buildRequest }), {
 })
 ```
 
+### Rows on a shared map
+
+`mapSource(map, { rowOf, valueOf, compare, origin })` gives the entries of a shared map of a
+document to a Lattice grid, list, board or timeline (ADR 0031). The key of an entry is the row
+id. `rows()` gives the rows in order, for `@items`. `subscribe` gives each change of the map as a
+transaction. `mutate` and `update` write each edit back into the map. `boardMove(source, { lane,
+rank })` is the `@onMove` of a `LatticeBoard`. Each entry is one value, and the last write wins.
+
+```ts
+import { boardMove, mapSource } from '@dovetail-ts/integrations/lattice'
+
+const source = mapSource(new TrackedSharedMap(live.handle.map('issues')), {
+  rowOf: (id, value) => parseIssue(id, value),
+  valueOf: ({ id, ...issue }) => issue,
+  compare: (a, b) => a.rank - b.rank,
+})
+const move = boardMove(source, { lane: 'status', rank: 'rank' })
+```
+
 ### Presence on cells
 
 - `setCell(presenceRoom, { row, col })` sets the cell that the local user edits. Give `null`

@@ -72,7 +72,8 @@ const move = boardMove(source, { lane: 'status', rank: 'rank' })
   `LatticeBoard`, a `LatticeList` or a `LatticeTimeline`. Over a `TrackedSharedMap`, a template
   that reads `rows()` renders again at each change of the map.
 - The source is a Lattice `DataSource` for a grid too. `getRows` gives all the rows, or the rows of
-  an offset range. The row model sorts, filters and groups them on the client. `subscribe` gives
+  an offset range. Use it with the client row model (`loadAllRows`), which sorts, filters and
+  groups the rows on the client. `subscribe` gives
   each change of the map, here or from a peer, as a transaction.
 - `mutate(ops)` and `update(id, changes)` write into the map with `origin`. An update merges its
   changes into the value of the map at the time of the write. An add of an id that exists is an
