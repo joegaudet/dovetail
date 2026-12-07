@@ -1,7 +1,7 @@
 # Security
 
-This page gives the trust model of Dovetail. The Node server and the Rails gem have the same
-rules. Read it before you go to production.
+The Node server and the Rails gem of Dovetail use the same trust model. Read it before you go
+to production.
 
 ## The trust model
 
@@ -16,7 +16,7 @@ who the user is, what the user can do, and which data is valid.
 - The server refuses a missing or blank token before it calls `authenticate`. Set
   `allowAnonymous` (Ruby `allow_anonymous`) only when anonymous users are permitted. Then the hook
   gets `undefined` (Ruby `nil`).
-- Keep a digest of each token, not the token. Compare the digest in constant time
+- Keep a digest of each token. Do not keep the token. Compare the digest in constant time
   (`timingSafeEqual`, Ruby `ActiveSupport::SecurityUtils.secure_compare`).
 - Never give a blank token to a database query. `User.find_by(dovetail_token: nil)` finds the
   first user with no token. Keep the blank check in the hook too.

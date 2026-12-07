@@ -81,7 +81,7 @@ The panel does not show the chart of the statechart. To see the live chart, use
 | `docs()`        | Each document and its sync state.                                                                    |
 
 The sample below is the code of a guide test (`docs-app/tests/examples`). It uses the helpers of
-[Harnesses](harnesses.md#set-up-the-tests). `dovetail.subscribe` and `retain` give the room two
+[Harnesses](harnesses.md#configure-the-tests). `dovetail.subscribe` and `retain` give the room two
 holders. The device then goes offline, and a write waits in the queue.
 
 ```gts
@@ -114,4 +114,4 @@ await inspector.queued.should.equal(0)
 ```
 
 The history starts when the panel renders. The connection can open before or after the render,
-so the sample checks one entry with `include`, not the full history.
+so the sample checks one entry with `include`. It does not check the full history.

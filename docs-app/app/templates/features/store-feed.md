@@ -47,7 +47,7 @@ const stop = sync.subscribe('note:1')
 - At a join, the server answers `ack` with the cursor of the room. When the join has `since`, the
   server then sends the feed after that cursor. The server keeps the last 1000 ops of each room
   for this (`feedHistory`).
-- The feed sends changes, not the first state. Load the records with the API of your app, and
+- The feed sends only the changes. Load the records with the API of your app, and
   give the page to `sync.ledger.receive({ op: 'upsert', document })`, so it rebases on the
   writes that wait.
 - When the server cannot send each change after that cursor (its history is shorter, it forgot

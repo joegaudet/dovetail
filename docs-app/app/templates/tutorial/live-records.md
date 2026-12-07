@@ -8,7 +8,7 @@ a delete of one record. The sync client puts each op in the store.
 `dovetail.subscribe(owner, room)` puts the store feed of a room in the store until the owner is
 destroyed. A component is a good owner: the subscription stops when the component goes away.
 
-The feed sends the changes, not the first state. So the component also loads the notes from the
+The feed sends only the changes. So the component also loads the notes from the
 API of the app. It subscribes first, and then loads, so it does not lose a change between the two.
 
 ```gts

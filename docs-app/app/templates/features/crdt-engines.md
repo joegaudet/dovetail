@@ -40,13 +40,13 @@ engine.
 An engine reports a feature only when tests of its `DocEngine` API prove it. The engines do not
 have the same features.
 
-| Feature         | Yjs (`y-prosemirror`)      | Loro (`loro-prosemirror`)                              | Automerge (`@automerge/prosemirror`)                                         |
-| --------------- | -------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| Tiptap binding  | Yes                        | Yes (`loroBinding`, `@dovetail-ts/tiptap/loro`)        | No: `@automerge/prosemirror` 0.2 makes its own schema, not the Tiptap schema |
-| Remote cursors  | Yes                        | Yes (the caret plugin of `loro-prosemirror`)           | No: no Tiptap binding                                                        |
-| Per-user undo   | Yes (`UndoManager` origin) | Yes (Loro `UndoManager`: local changes, not by origin) | No: Automerge has no undo manager                                            |
-| Version history | Yes (snapshots)            | Yes (native: frontiers, `forkAt`, diff)                | Yes (native: heads, `view`), engine API only                                 |
-| Comment anchors | Yes (relative positions)   | Yes (Loro cursors)                                     | Yes (Automerge cursors), engine API only                                     |
+| Feature         | Yjs (`y-prosemirror`)      | Loro (`loro-prosemirror`)                       | Automerge (`@automerge/prosemirror`)                                             |
+| --------------- | -------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------- |
+| Tiptap binding  | Yes                        | Yes (`loroBinding`, `@dovetail-ts/tiptap/loro`) | No: `@automerge/prosemirror` 0.2 makes its own schema in place of the Tiptap one |
+| Remote cursors  | Yes                        | Yes (the caret plugin of `loro-prosemirror`)    | No: no Tiptap binding                                                            |
+| Per-user undo   | Yes (`UndoManager` origin) | Yes (Loro `UndoManager`: local changes only)    | No: Automerge has no undo manager                                                |
+| Version history | Yes (snapshots)            | Yes (native: frontiers, `forkAt`, diff)         | Yes (native: heads, `view`), engine API only                                     |
+| Comment anchors | Yes (relative positions)   | Yes (Loro cursors)                              | Yes (Automerge cursors), engine API only                                         |
 
 The Yjs binding uses the Tiptap extensions on `@tiptap/y-tiptap`, a fork of `y-prosemirror`
 (ADR 0013).
