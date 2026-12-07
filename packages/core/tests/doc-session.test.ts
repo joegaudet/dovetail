@@ -355,6 +355,17 @@ describe.each([
     expect(engine.load(snapshot!).map('fields').get('title')).toBe('Cached')
   })
 
+  it('joins and syncs when the cache cannot load its snapshot', async () => {
+    const w = world(engine)
+    const cache: DocCache = {
+      load: () => Promise.reject(new Error('The cache is not available.')),
+      save: () => Promise.resolve(),
+    }
+    const a = await w.client(new MemoryDocStorage(), false, undefined, undefined, cache)
+    await settle(w.clock)
+    expect(a.session.synced).toBe(true)
+  })
+
   it('skips a cached snapshot that the engine cannot load', async () => {
     const w = world(engine)
     const cache = new MemoryDocCache()

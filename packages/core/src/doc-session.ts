@@ -94,7 +94,10 @@ export class DocSession {
    */
   async start(): Promise<void> {
     const cache = this.#options.cache
-    const snapshot = cache ? await this.#store(() => cache.load(this.room, this.doc)) : undefined
+    // A cache that cannot load is only a lost cache: the sync gives the content.
+    const snapshot = cache
+      ? await this.#store(() => cache.load(this.room, this.doc)).catch(() => undefined)
+      : undefined
     if (snapshot) {
       try {
         this.handle.applyUpdate(snapshot, REMOTE)
