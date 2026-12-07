@@ -43,18 +43,28 @@ describe('the code blocks of docs/site/index.html', () => {
     for (const { body, start } of blocks) {
       assert.match(body, /<span class="line">/, `the block "${start}" is not highlighted`)
       const rest = body
-        .replace(/<span style="color:#[0-9a-fA-F]{6}[^"]*">[^<]*<\/span>/g, '')
+        .replace(
+          /<span style="color:light-dark\(#[0-9a-fA-F]{6}, #[0-9a-fA-F]{6}\)[^"]*">[^<]*<\/span>/g,
+          '',
+        )
         .replace(/<span class="line">|<\/span>/g, '')
       assert.match(rest, /^\s*$/, `the block "${start}" has text with no colour: ${rest.trim()}`)
     }
   })
 
-  it('gives each token a colour with WCAG AA contrast (4.5:1) on the code background', () => {
-    const backgrounds = [...css.matchAll(/--site-code:\s*(#[0-9a-fA-F]{6})\s*;/g)].map(m => m[1])
-    assert.ok(backgrounds.length > 0, 'site.css sets --site-code')
+  it('gives each token a colour with WCAG AA contrast (4.5:1) on the light and dark code background', () => {
+    // A code block follows the page (BRAND.md section 11): `--code-bg: light-dark(<light>, <dark>)`.
+    const [, light, dark] = css.match(
+      /--code-bg:\s*light-dark\((#[0-9a-fA-F]{6}),\s*(#[0-9a-fA-F]{6})\)/,
+    )
     for (const { body, start } of blocks)
-      for (const [, colour] of body.matchAll(/color:(#[0-9a-fA-F]{6})/g))
-        for (const background of backgrounds)
+      for (const [, onLight, onDark] of body.matchAll(
+        /color:light-dark\((#[0-9a-fA-F]{6}), (#[0-9a-fA-F]{6})\)/g,
+      ))
+        for (const [colour, background] of [
+          [onLight, light],
+          [onDark, dark],
+        ])
           assert.ok(
             contrast(colour, background) >= 4.5,
             `${colour} on ${background} in "${start}": ${contrast(colour, background).toFixed(2)}`,
@@ -83,7 +93,11 @@ describe('highlightBlocks', () => {
     const block =
       '<pre data-lang="typescript"><code>if (a &lt; b &amp;&amp; c) f(\'x\')</code></pre>'
     const once = await highlightBlocks(block)
-    assert.match(once, /^<pre data-lang="typescript"><code><span class="line"><span style="color:#/)
+    // The two themes of BRAND.md section 11: the block follows the light or dark page.
+    assert.match(
+      once,
+      /^<pre data-lang="typescript"><code><span class="line"><span style="color:light-dark\(#[0-9A-F]{6}, #[0-9A-F]{6}\)/,
+    )
     assert.equal(
       once
         .replace(/<[^>]+>/g, '')

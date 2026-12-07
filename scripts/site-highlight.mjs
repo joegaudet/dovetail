@@ -17,11 +17,11 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const page = join(repoRoot, 'docs', 'site', 'index.html')
 
 /**
- * The code blocks are dark in the two schemes (`--site-code` in site.css), so the page uses one
- * theme: the dark theme of the guide (docs-app/app/highlight.ts). Each token colour of it has a
- * contrast of 8:1 or more on `--site-code`, more than WCAG AA.
+ * The themes of the guide (docs-app/app/highlight.ts, BRAND.md section 11). A code block follows
+ * the light or dark page: each token gets `color: light-dark(<light>, <dark>)`, and the
+ * `color-scheme` of the page selects one. The background is `--code-bg` in site.css.
  */
-export const THEME = 'github-dark-high-contrast'
+export const THEMES = { light: 'github-light-high-contrast', dark: 'github-dark-high-contrast' }
 
 /** A code block: the attributes of its `<pre>`, and the HTML in its `<code>`. */
 const BLOCK = /<pre([^>]*)>\s*<code[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/g
@@ -56,7 +56,11 @@ export async function highlightBlocks(html) {
       throw new Error(
         `site-highlight: the code block "${text(body).slice(0, 40)}" has no data-lang. Add its language.`,
       )
-    const highlighted = await codeToHtml(text(body), { lang, theme: THEME })
+    const highlighted = await codeToHtml(text(body), {
+      lang,
+      themes: THEMES,
+      defaultColor: 'light-dark()',
+    })
     const tokens = highlighted.match(/<code>([\s\S]*)<\/code>/)[1]
     out += `${html.slice(end, match.index)}<pre data-lang="${lang}"><code>${tokens}</code></pre>`
     end = match.index + whole.length

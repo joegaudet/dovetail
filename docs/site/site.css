@@ -16,19 +16,25 @@
 :root {
   --font-sans:
     Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  /* The two fonts of each Workbench site (BRAND.md section 10). */
+  --font-mono:
+    'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
   /* The gem of Dovetail: bright, mid and deep cyan. The mid tone is AA on white. */
   --gem-bright: #06b6d4;
   --gem-mid: #155e75;
   --gem-deep: #083344;
   --site-accent: var(--gem-mid);
-  /* The hero and the code blocks are dark in the two schemes, as an editor is. */
+  /* The hero is dark in the two schemes. */
   --site-ink: var(--gem-deep);
   --site-ink-text: #f0fdff;
   --site-ink-muted: #bfe3ea;
   --site-ink-accent: #67e8f9;
-  --site-code: #061f28;
   --site-code-text: #e6f7fa;
+  /* A code block follows the page: the GitHub high-contrast pair (BRAND.md section 11).
+     `color-scheme` on the root (light, or dark with `.dark`) selects the colour. */
+  --code-bg: light-dark(#ffffff, #0a0c10);
+  --code-fg: light-dark(#0e1116, #f0f3f6);
+  --code-line: light-dark(#d1d9e0, #3d444d);
   --space-gutter: clamp(1rem, 4vw, 2rem);
   --space-section: clamp(4rem, 9vw, 7rem);
   --space-block: 2.5rem;
@@ -78,8 +84,11 @@
 
   h1,
   h2,
-  h3 {
+  h3,
+  h4 {
     color: var(--foreground);
+    line-height: 1.2;
+    letter-spacing: -0.015em;
     text-wrap: balance;
   }
 
@@ -94,7 +103,7 @@
     color: var(--foreground);
     border-radius: calc(var(--radius) * 0.6);
     background: var(--muted);
-    font-size: 0.88em;
+    font-size: 0.86em;
     overflow-wrap: anywhere;
   }
 
@@ -266,10 +275,10 @@
 .hero h1 {
   margin: 0 0 1.25rem;
   color: var(--site-ink-text);
-  font-size: clamp(2.5rem, 6vw, 4.25rem);
+  font-size: clamp(2.4rem, 6vw, 4.25rem);
   font-weight: 800;
   line-height: 1.05;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.03em;
 }
 
 .accent-text {
@@ -332,10 +341,9 @@ main > section {
 
 main > section > h2 {
   margin: 0 0 1rem;
-  font-size: clamp(1.75rem, 3.5vw, 2.25rem);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
 }
 
 main > section > h2 + p {
@@ -466,17 +474,18 @@ h2:hover > .section-link,
   list-style: none;
 }
 
-/* ---- code blocks: one dark surface in the two schemes ------------------------------------ */
+/* ---- code blocks: light or dark, as the page is ------------------------------------------ */
 
 pre {
   margin: 0 0 var(--space-gap);
-  padding: 1.25rem 1.5rem;
+  padding: 1rem 1.1rem;
   overflow-x: auto;
-  border-radius: calc(var(--radius) * 1.4);
-  background: var(--site-code);
-  color: var(--site-code-text);
-  font-size: clamp(0.75rem, 0.65rem + 0.35vw, 0.875rem);
-  line-height: 1.65;
+  border: 1px solid var(--code-line);
+  border-radius: 0.7rem;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  font-size: 0.82rem;
+  line-height: 1.7;
   tab-size: 2;
 }
 
@@ -486,8 +495,12 @@ pre > code {
   overflow-wrap: anywhere;
 }
 
-.dark pre {
-  border: 1px solid rgb(255 255 255 / 0.08);
+/* After the font shorthand of body: JetBrains Mono joins `=>` into one glyph. Code shows each
+   character. */
+code,
+pre,
+kbd {
+  font-variant-ligatures: none;
 }
 
 /* ---- tables ------------------------------------------------------------------------------- */
@@ -592,4 +605,70 @@ pre > code {
   margin: 0.75rem 0 0;
   color: var(--site-ink-muted);
   font-size: 0.875rem;
+}
+
+/* The bar is dark in both themes, so it is one piece with the hero. It is the bar of the
+   skillsaw site: the same colour, line, height and type on each Workbench site (BRAND.md
+   section 2). */
+body .site-nav {
+  background: #0b0b14;
+  border-bottom: 1px solid rgb(255 255 255 / 0.12);
+  box-shadow: none;
+  color-scheme: dark;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+body .site-nav > .container {
+  min-height: 56px;
+  padding-block: 0;
+}
+
+body .site-nav ul,
+body .site-nav li {
+  margin-block: 0;
+  padding-block: 0;
+}
+
+body .site-nav a,
+body .site-nav a:visited {
+  color: #cbd5e1 !important;
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+body .site-nav a:hover,
+body .site-nav .brand a,
+body .site-nav a.brand,
+body .site-nav .brand-link,
+body .site-nav .brand-link strong {
+  color: #f8fafc !important;
+}
+
+body .site-nav a.brand,
+body .site-nav .brand a,
+body .site-nav .brand-link {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+body .site-nav button,
+body .site-nav [role='button'] {
+  color: #f8fafc;
+  background: rgb(255 255 255 / 0.08);
+  border-color: rgb(255 255 255 / 0.12);
+}
+
+body .site-nav :focus-visible {
+  outline-color: #f8fafc;
+}
+
+@media (max-width: 575px) {
+  body .site-nav a,
+  body .site-nav a:visited {
+    font-size: 14px;
+  }
 }
