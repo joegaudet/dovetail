@@ -1,5 +1,8 @@
 // The texts of the status components. They are plain functions, so the unit tests check each
-// case without a browser.
+// case without a browser. Each one takes a `Translate`; the default is the English of msgid.
+import { format } from 'msgid'
+import type { Translate } from './i18n.ts'
+import { messages } from './messages.ts'
 
 /** What the connection badge shows. */
 export type ConnectionStatus = 'online' | 'connecting' | 'reconnecting' | 'offline'
@@ -13,44 +16,47 @@ export function connectionStatus(state: string, online: boolean): ConnectionStat
   return 'connecting'
 }
 
-const CONNECTION_LABELS: Record<ConnectionStatus, string> = {
-  online: 'Online',
-  connecting: 'Connecting',
-  reconnecting: 'Reconnecting',
-  offline: 'Offline',
-}
+const CONNECTION_LABELS = {
+  online: messages.connectionOnline,
+  connecting: messages.connectionConnecting,
+  reconnecting: messages.connectionReconnecting,
+  offline: messages.connectionOffline,
+} satisfies Record<ConnectionStatus, unknown>
 
 /** The text of the connection badge: `Online`, or `Offline · 3 queued`. */
-export function connectionLabel(status: ConnectionStatus, queued: number): string {
-  const label = CONNECTION_LABELS[status]
-  return queued > 0 ? `${label} · ${queued} queued` : label
+export function connectionLabel(
+  status: ConnectionStatus,
+  queued: number,
+  t: Translate = format,
+): string {
+  const label = t(CONNECTION_LABELS[status])
+  return queued > 0 ? t(messages.connectionQueued, { label, count: queued }) : label
 }
 
 /** What the sync status shows. */
 export type SyncStatusState = 'saved' | 'syncing' | 'offline'
 
-const changes = (count: number) => (count === 1 ? '1 change' : `${count} changes`)
-
 /** The state and the text of the sync status, from the connection status and the queued count. */
 export function syncStatus(
   status: ConnectionStatus,
   queued: number,
+  t: Translate = format,
 ): { state: SyncStatusState; text: string } {
   if (status === 'offline') {
     const text =
       queued === 0
-        ? 'Offline: all changes saved'
-        : `Offline: ${changes(queued)} ${queued === 1 ? 'waits' : 'wait'}`
+        ? t(messages.syncOfflineSaved)
+        : t(messages.syncOfflineWaiting, { count: queued })
     return { state: 'offline', text }
   }
-  if (queued === 0) return { state: 'saved', text: 'Saved' }
-  return { state: 'syncing', text: `Syncing ${changes(queued)}` }
+  if (queued === 0) return { state: 'saved', text: t(messages.syncSaved) }
+  return { state: 'syncing', text: t(messages.syncSyncing, { count: queued }) }
 }
 
 /** The text of the typing indicator: `Ana is typing`, `Ana and Ben are typing`, `3 people are typing`. */
-export function typingText(names: readonly string[]): string {
+export function typingText(names: readonly string[], t: Translate = format): string {
   if (names.length === 0) return ''
-  if (names.length === 1) return `${names[0]} is typing`
-  if (names.length === 2) return `${names[0]} and ${names[1]} are typing`
-  return `${names.length} people are typing`
+  if (names.length === 1) return t(messages.typingOne, { name: names[0] })
+  if (names.length === 2) return t(messages.typingTwo, { first: names[0], second: names[1] })
+  return t(messages.typingMany, { count: names.length })
 }

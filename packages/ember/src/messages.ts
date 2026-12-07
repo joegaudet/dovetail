@@ -1,0 +1,65 @@
+import type { Message } from 'msgid'
+
+/**
+ * Every string that `@dovetail-ts/ember` shows, in English, in the msgid shape. A translator
+ * (`translator:main`) changes them. An argument (`@label`) still has priority.
+ */
+export const messages = {
+  connectionOnline: { id: 'dovetail.connection.online', message: 'Online' },
+  connectionConnecting: { id: 'dovetail.connection.connecting', message: 'Connecting' },
+  connectionReconnecting: { id: 'dovetail.connection.reconnecting', message: 'Reconnecting' },
+  connectionOffline: { id: 'dovetail.connection.offline', message: 'Offline' },
+  connectionQueued: {
+    id: 'dovetail.connection.queued',
+    message: '{label} · {count} queued',
+    description: 'The label is the state of the connection. The count is the queued writes.',
+  },
+  syncSaved: { id: 'dovetail.sync.saved', message: 'Saved' },
+  syncSyncing: {
+    id: 'dovetail.sync.syncing',
+    message: 'Syncing {count} change',
+    plural: 'Syncing {count} changes',
+  },
+  syncOfflineSaved: { id: 'dovetail.sync.offlineSaved', message: 'Offline: all changes saved' },
+  syncOfflineWaiting: {
+    id: 'dovetail.sync.offlineWaiting',
+    message: 'Offline: {count} change waits',
+    plural: 'Offline: {count} changes wait',
+  },
+  typingOne: { id: 'dovetail.typing.one', message: '{name} is typing' },
+  typingTwo: { id: 'dovetail.typing.two', message: '{first} and {second} are typing' },
+  typingMany: { id: 'dovetail.typing.many', message: '{count} people are typing' },
+  avatarStackLabel: { id: 'dovetail.avatar-stack.label', message: 'People in this room' },
+  avatarStackSelf: { id: 'dovetail.avatar-stack.self', message: '{name} (you)' },
+  avatarStackPerson: {
+    id: 'dovetail.avatar-stack.person',
+    message: '{name}, {status}',
+    description: 'The text of an avatar for a screen reader. The status is online or away.',
+  },
+  avatarStackOnline: { id: 'dovetail.avatar-stack.online', message: 'online' },
+  avatarStackAway: { id: 'dovetail.avatar-stack.away', message: 'away' },
+  avatarStackOverflow: { id: 'dovetail.avatar-stack.overflow', message: '{count} more: {names}' },
+  editorLabel: { id: 'dovetail.editor.label', message: 'Document' },
+  deadLettersLabel: { id: 'dovetail.dead-letters.label', message: 'Failed changes' },
+  deadLettersSummary: {
+    id: 'dovetail.dead-letters.summary',
+    message: '{count} change failed',
+    plural: '{count} changes failed',
+  },
+  deadLettersRetry: { id: 'dovetail.dead-letters.retry', message: 'Retry' },
+  deadLettersDiscard: { id: 'dovetail.dead-letters.discard', message: 'Discard' },
+  deadLettersEmptyTitle: { id: 'dovetail.dead-letters.emptyTitle', message: 'No failed changes' },
+  deadLettersEmptyDescription: {
+    id: 'dovetail.dead-letters.emptyDescription',
+    message: 'The server accepted each change.',
+  },
+  describeSave: { id: 'dovetail.write.save', message: 'Save {type} {id}' },
+  describeSaveMany: { id: 'dovetail.write.saveMany', message: 'Save {count} records' },
+  describeSaveEmpty: { id: 'dovetail.write.saveEmpty', message: 'Save' },
+  describeDelete: { id: 'dovetail.write.delete', message: 'Delete {type} {id}' },
+  describeRefused: {
+    id: 'dovetail.write.refused',
+    message: 'The server refused the change ({status})',
+    description: 'Shown when the server gave no error text. The status is the HTTP status.',
+  },
+} satisfies Record<string, Message>

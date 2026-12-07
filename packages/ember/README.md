@@ -170,6 +170,17 @@ trust them:
 The components use the Joinery tokens. Joinery has no green or amber token, so the status dots
 use `--dovetail-online` and `--dovetail-away`. Set them to change the colors.
 
+## Translate the strings
+
+Each string that the components show is in `messages` (also at `@dovetail-ts/ember/messages`), in the
+[msgid](https://github.com/joegaudet/msgid) shape. Register a msgid translator as
+`translator:main` to show the strings in the language of the app. Without a translator, the
+components show English. An argument such as `@label` has priority over the translator.
+
+```ts
+owner.register('translator:main', translator, { instantiate: false })
+```
+
 ## Tests
 
 Each component has a harness in `@dovetail-ts/test-support`: `ConnectionBadgeHarness`,

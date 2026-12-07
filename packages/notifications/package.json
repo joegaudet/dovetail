@@ -56,7 +56,8 @@
     "@dovetail-ts/warp-drive": "workspace:*",
     "@ember-joinery/ember": "^1.0.1",
     "@embroider/addon-shim": "^1.10.3",
-    "decorator-transforms": "^2.4.0"
+    "decorator-transforms": "^2.4.0",
+    "msgid": "^1.0.0"
   },
   "peerDependencies": {
     "@glimmer/component": ">= 2.0.0",
