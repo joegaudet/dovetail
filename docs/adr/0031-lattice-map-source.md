@@ -25,7 +25,7 @@ document, and it does not write an edit back.
   map at the time of the write. An add of an id that exists is an error.
 - `boardMove(source, { lane, rank })` is the `@onMove` of a `LatticeBoard`. It writes the new lane
   and a number rank between the two cards at the drop place. When the write fails, the promise
-  rejects, and the board puts the card back.
+  rejects, and the board returns the card to its old place.
 - `TrackedSharedMap` gets `onChange`, so it fits the map type of `mapSource`.
 - The entry types the map and the Lattice types with local interfaces, as for the other parts of
   the entry. The package gets no new dependency.
@@ -36,7 +36,7 @@ document, and it does not write an edit back.
   a row is no longer one value, a remove must delete each field, and a peer can see a half row.
   The tracker document schema (Kiln WI-11) can choose a nested map for each issue later.
 - **A string rank (a fractional index).** It does not run out, but it is more code. A number
-  rank halves the gap, so about 50 moves to one place use up the gap.
+  rank halves the gap, so after about 50 moves to one place, the gap is too small.
 - **A sort and a filter in the source.** The row model of Lattice already does them on the
   client, and a team document is small (NFR-4 of the Kiln tracker: 10 KB).
 

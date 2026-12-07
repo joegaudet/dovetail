@@ -472,7 +472,7 @@ describe('a data source on a shared map', () => {
     const aborted = new AbortController()
     aborted.abort()
     await expect(source.getRows({}, aborted.signal)).rejects.toThrow()
-    // A compare function orders the rows, and the id breaks a tie, so each peer has one order.
+    // A compare function orders the rows. The id orders two equal rows, so each peer has one order.
     remote('c', { title: 'Three', status: 'todo', rank: 0 })
     const ranked = mapSource(map, { rowOf: issueOf, valueOf: issueValue, compare: byRank })
     expect(ranked.rows().map(row => row.id)).toEqual(['b', 'c', 'a'])
@@ -521,14 +521,60 @@ describe('a data source on a shared map', () => {
       { status: 'error', id: 'zz', message: 'no row with the id zz' },
       { status: 'ok', id: 'b' },
     ])
+    // An add and a remove of `b` in one batch is no change of the rows.
     expect(result.transaction).toEqual({
       v: 1,
       update: [{ id: 'a', title: 'One B', status: 'todo', rank: 0 }],
-      add: [{ id: 'b', title: 'Two', status: 'todo', rank: 1 }],
-      remove: ['b'],
     })
     expect(map.entries()).toEqual([['a', { title: 'One B', status: 'todo', rank: 0 }]])
     expect(origins.slice(1)).toEqual(['me', 'me', 'me'])
+  })
+
+  it('gives a transaction that changes the old rows into the new rows, in the Lattice order', async () => {
+    const { map, remote } = sharedMap()
+    remote('a', { title: 'One', status: 'todo', rank: 0 })
+    remote('c', { title: 'Three', status: 'todo', rank: 2 })
+    const source = mapSource(map, { rowOf: issueOf, valueOf: issueValue })
+    const before = source.rows()
+    const { transaction } = await source.mutate([
+      { type: 'add', row: { id: 'b', title: 'Two', status: 'todo', rank: 1 } },
+      { type: 'update', id: 'b', changes: { title: 'Two B' } },
+      { type: 'update', id: 'a', changes: { title: 'One B' } },
+      { type: 'remove', id: 'a' },
+      { type: 'remove', id: 'c' },
+      { type: 'add', row: { id: 'c', title: 'Three B', status: 'done', rank: 2 } },
+    ])
+    // The order of `applyTransaction` of `@ember-lattice/data`: remove, then update, then add.
+    const removed = new Set(transaction.remove ?? [])
+    const updates = new Map((transaction.update ?? []).map(row => [row.id, row]))
+    const after = [
+      ...before.filter(row => !removed.has(row.id)).map(row => updates.get(row.id) ?? row),
+      ...(transaction.add ?? []),
+    ].sort((x, y) => (x.id < y.id ? -1 : 1))
+    expect(after).toEqual(source.rows())
+  })
+
+  it('refuses an edit that does not give a valid row, and does not change the map', async () => {
+    const { map, remote } = sharedMap()
+    remote('a', { title: 'One', status: 'todo', rank: 0 })
+    const source = mapSource(map, { rowOf: issueOf, valueOf: issueValue })
+    const txs: LatticeTransaction<Issue>[] = []
+    source.subscribe(tx => txs.push(tx))
+    // A cell edit of a grid can give a value of the wrong type.
+    const result = await source.mutate([
+      { type: 'update', id: 'a', changes: { rank: 'x' as unknown as number } },
+      { type: 'add', row: { id: 'b', title: 2 as unknown as string, status: 'todo', rank: 1 } },
+    ])
+    expect(result.results).toEqual([
+      { status: 'error', id: 'a', message: 'the row with the id a is not valid' },
+      { status: 'error', id: 'b', message: 'the row with the id b is not valid' },
+    ])
+    expect(result.transaction).toEqual({ v: 1 })
+    expect(map.entries()).toEqual([['a', { title: 'One', status: 'todo', rank: 0 }]])
+    expect(txs).toEqual([])
+    await expect(source.update('a', { rank: 'x' as unknown as number })).rejects.toThrow(
+      /not valid/,
+    )
   })
 
   it('merges an update into the value of the map at the time of the write', async () => {
@@ -600,10 +646,16 @@ describe('a board move on a shared map', () => {
     expect(lane('empty')).toEqual(['d'])
   })
 
-  it('rejects when the write fails, so the board puts the card back', async () => {
+  it('rejects when the write fails, so the board returns the card to its old place', async () => {
     const { map, move, row } = setup()
     const card = row('a')
     map.delete('a')
     await expect(move(card, 'done', 0, 'todo')).rejects.toThrow(/a/)
+  })
+
+  it('rejects a move to a lane that does not give a valid row', async () => {
+    const { map, move, row } = setup()
+    await expect(move(row('a'), 7, 0, 'todo')).rejects.toThrow(/not valid/)
+    expect(map.get('a')).toEqual({ title: 'A', status: 'todo', rank: 0 })
   })
 })

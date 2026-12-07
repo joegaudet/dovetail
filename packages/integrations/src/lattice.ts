@@ -139,7 +139,10 @@ export interface MapSourceOptions<Row> {
   rowOf(id: string, value: JsonValue): Row | undefined
   /** The value of a row in the map, with no `id`: the key of the entry is the id. */
   valueOf(row: Row): JsonValue
-  /** The order of `rows()` and `getRows`. The id breaks a tie. Default: the id order. */
+  /**
+   * The order of `rows()` and `getRows`. When two rows are equal, the id gives the order.
+   * Default: the id order.
+   */
   compare?(a: Row, b: Row): number
   /** The origin of each write back, for example the undo scope of the person. */
   origin?: unknown
@@ -199,43 +202,66 @@ export function mapSource<Row extends { id: string }>(
     const byId = (a: Row, b: Row) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
     return all.sort(compare ? (a, b) => compare(a, b) || byId(a, b) : byId)
   }
-  const write = (row: Row) => map.set(row.id, valueOf(row), origin)
+  /**
+   * Writes a row that `rowOf` reads back, and gives that row. Gives undefined, with no write, for a
+   * row that is not valid: a cell edit can give a value of the wrong type, and the map must not
+   * get a value that hides the row from each peer.
+   */
+  const write = (row: Row): Row | undefined => {
+    const value = valueOf(row)
+    const valid = rowOf(row.id, value)
+    if (valid) map.set(row.id, value, origin)
+    return valid
+  }
   const mutate = (ops: RowOpLike<Row>[]): MutateResultLike<Row> => {
     const results: MutateResultLike<Row>['results'] = []
-    const transaction: LatticeTransaction<Row> = { v: 1 }
-    const missing = (id: string) => ({
-      status: 'error' as const,
-      id,
-      message: `no row with the id ${id}`,
-    })
+    const error = (id: string, message: string) => ({ status: 'error' as const, id, message })
+    // For each id that an op wrote: was there a row before the batch?
+    const before = new Map<string, boolean>()
+    const touch = (id: string, existed: boolean) => {
+      if (!before.has(id)) before.set(id, existed)
+    }
     for (const op of ops) {
       if (op.type === 'add') {
         const { id } = op.row
         if (read(id)) {
-          results.push({ status: 'error', id, message: `a row with the id ${id} exists` })
+          results.push(error(id, `a row with the id ${id} exists`))
           continue
         }
-        write(op.row)
-        ;(transaction.add ??= []).push(op.row)
-        results.push({ status: 'ok', id, row: op.row })
+        const row = write(op.row)
+        if (row) touch(id, false)
+        results.push(
+          row ? { status: 'ok', id, row } : error(id, `the row with the id ${id} is not valid`),
+        )
         continue
       }
       // The value of the map now, so an update merges only its changes into the edits of peers.
       const row = read(op.id)
       if (!row) {
-        results.push(missing(op.id))
+        results.push(error(op.id, `no row with the id ${op.id}`))
         continue
       }
       if (op.type === 'remove') {
+        touch(op.id, true)
         map.delete(op.id, origin)
-        ;(transaction.remove ??= []).push(op.id)
         results.push({ status: 'ok', id: op.id })
         continue
       }
-      const next = { ...row, ...op.changes, id: op.id }
-      write(next)
-      ;(transaction.update ??= []).push(next)
-      results.push({ status: 'ok', id: op.id, row: next })
+      const next = write({ ...row, ...op.changes, id: op.id })
+      if (next) touch(op.id, true)
+      results.push(
+        next
+          ? { status: 'ok', id: op.id, row: next }
+          : error(op.id, `the row with the id ${op.id} is not valid`),
+      )
+    }
+    // One entry for each id, from the map after the batch: Lattice applies a remove first, then an
+    // update, then an add, so two ops on one id in the same list give a wrong grid.
+    const transaction: LatticeTransaction<Row> = { v: 1 }
+    for (const [id, existed] of before) {
+      const row = read(id)
+      if (row) (transaction[existed ? 'update' : 'add'] ??= []).push(row)
+      else if (existed) (transaction.remove ??= []).push(id)
     }
     return { results, transaction }
   }
@@ -299,7 +325,8 @@ export interface BoardMoveOptions<Row> {
 
 /**
  * The `@onMove` of a `LatticeBoard` on a map source: it writes the new lane and a new rank of the
- * card into the map. The promise rejects when the write fails, so the board puts the card back.
+ * card into the map. The promise rejects when the write fails, so the board returns the card to
+ * its old place.
  */
 export function boardMove<Row extends { id: string }>(
   source: Pick<MapDataSource<Row>, 'rows' | 'update'>,
@@ -314,8 +341,8 @@ export function boardMove<Row extends { id: string }>(
       .sort((a, b) => (a[rank] as number) - (b[rank] as number))
     const before = cards[toIndex - 1]?.[rank] as number | undefined
     const after = cards[toIndex]?.[rank] as number | undefined
-    // shortcut: a number rank halves the gap, so about 50 moves to one place use up the gap;
-    // change to a string rank (fractional index) when a lane gets that many.
+    // shortcut: a number rank halves the gap, so after about 50 moves to one place the gap is too
+    // small; change to a string rank (fractional index) when a lane gets that many.
     const next =
       before !== undefined && after !== undefined
         ? (before + after) / 2

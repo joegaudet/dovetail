@@ -80,7 +80,7 @@ const move = boardMove(source, { lane: 'status', rank: 'rank' })
   error.
 - `boardMove(source, { lane, rank })` is the `@onMove` of the board. It writes the new lane and a
   number rank between the two cards at the drop place. When the write fails, the promise rejects,
-  and the board puts the card back.
+  and the board returns the card to its old place.
 - An edit of a timeline bar is a call to `update` with the new `start` and `end`.
 - Each entry is one value, and the last write wins. If two people change two fields of one row at
   the same time, only one of the two changes stays.
