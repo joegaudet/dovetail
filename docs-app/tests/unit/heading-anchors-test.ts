@@ -1,5 +1,5 @@
 import { module, test } from 'qunit'
-import { linkHeadings } from 'docs-app/heading-anchors'
+import { addCopyButtons, linkHeadings } from 'docs-app/heading-anchors'
 
 function prose(): HTMLElement {
   const element = document.createElement('article')
@@ -43,5 +43,48 @@ module('Unit | linkHeadings', function () {
     assert.false(linkHeadings(element, '#nothing'), 'not there (yet)')
     linkHeadings(element, '')
     assert.strictEqual(element.querySelectorAll('a.heading-anchor').length, 2)
+  })
+})
+
+module('Unit | addCopyButtons', function () {
+  function page(): HTMLElement {
+    const element = document.createElement('article')
+    element.innerHTML =
+      '<pre><code>pnpm add x</code></pre><figure class="example"><pre><code>a</code></pre></figure>'
+    return element
+  }
+
+  test('gives each code sample of the prose a copy button, and none to an example', function (assert) {
+    const element = page()
+    addCopyButtons(element)
+    assert.strictEqual(element.querySelectorAll('.code-copy').length, 1)
+    assert.dom('pre > .code-copy', element).hasText('Copy')
+    assert.dom('pre > .code-copy', element).hasAttribute('type', 'button')
+    assert.dom('.example .code-copy', element).doesNotExist()
+  })
+
+  test('running twice adds one button', function (assert) {
+    const element = page()
+    addCopyButtons(element)
+    addCopyButtons(element)
+    assert.strictEqual(element.querySelectorAll('.code-copy').length, 1)
+  })
+
+  test('the button copies the code, without its own label', async function (assert) {
+    const element = page()
+    addCopyButtons(element)
+    const copied: string[] = []
+    const clipboard = navigator.clipboard
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text: string) => void copied.push(text) },
+    })
+    try {
+      element.querySelector<HTMLButtonElement>('.code-copy')!.click()
+      await Promise.resolve()
+      assert.deepEqual(copied, ['pnpm add x'])
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard })
+    }
   })
 })
