@@ -126,14 +126,17 @@ Import a component from `@dovetail-ts/ember`, or use its classic name
 ### The editor
 
 ```gts
+import { Button } from '@ember-joinery/ember'
 import { Editor } from '@dovetail-ts/ember/editor'
 
 <template>
   <Editor @room='note:1' @label='Note' as |editor|>
     <Dovetail::AvatarStack @presence={{editor.presence}} />
-    <button type='button' {{on 'click' (fn editor.features.versions.create 'Draft')}}>
-      Keep a version
-    </button>
+    <Button
+      @variant='outline'
+      type='button'
+      {{on 'click' (fn editor.features.versions.create 'Draft')}}
+    >Keep a version</Button>
   </Editor>
 </template>
 ```
