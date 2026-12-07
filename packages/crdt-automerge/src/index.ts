@@ -8,10 +8,11 @@ import type {
   DocVersions,
   EngineCapabilities,
   JsonValue,
+  SharedList,
   SharedMap,
   Version,
 } from '@dovetail-ts/crdt'
-import { JsonAwareness } from '@dovetail-ts/crdt'
+import { CapabilityError, JsonAwareness } from '@dovetail-ts/crdt'
 
 /** The root of an Automerge document of Dovetail. */
 export type AutomergeRoot = Record<string, unknown>
@@ -34,6 +35,7 @@ export class AutomergeEngine implements DocEngine {
     undo: false,
     history: true,
     commentAnchors: true,
+    sheet: false,
   }
 
   constructor(readonly now: () => number) {}
@@ -133,6 +135,11 @@ export class AutomergeDocHandle implements DocHandle {
    * A map in the root keys `${name}/${key}`. Two peers that make the same map object at the
    * same time conflict, and Automerge keeps one of the objects only. Root keys do not conflict.
    */
+  /** Automerge has no sheets in 2.0. */
+  list(_name: string): SharedList {
+    throw new CapabilityError(this.engine.name, 'sheet')
+  }
+
   map(name: string): SharedMap {
     const prefix = `${name}/`
     return {

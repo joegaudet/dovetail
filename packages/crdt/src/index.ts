@@ -10,6 +10,8 @@ export type {
   EngineCapabilities,
   JsonObject,
   JsonValue,
+  ListDelta,
+  SharedList,
   SharedMap,
   UndoScope,
   Version,
