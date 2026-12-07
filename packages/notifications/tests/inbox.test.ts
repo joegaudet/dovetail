@@ -259,24 +259,23 @@ describe('NotificationInbox', () => {
 
   it('stays loading while a page loads, when a mark all read ends first', async () => {
     await w.notify()
-    let hold: (() => void) | undefined
+    const holds: (() => void)[] = []
+    let held = false
     const { inbox } = await w.tab({
       fetch: async (path, init) => {
-        if (hold === undefined && path.startsWith('/notifications?')) {
-          await new Promise<void>(resolve => (hold = resolve))
+        if (held && path.startsWith('/notifications?')) {
+          await new Promise<void>(resolve => holds.push(resolve))
         }
         return w.fetch(path, init)
       },
     })
-    hold?.()
-    await settle(w.clock)
-    hold = undefined
+    held = true
     const page = inbox.load()
     await settle(w.clock)
     expect(inbox.state).toBe('loading')
     await inbox.markAllRead()
     expect(inbox.state).toBe('loading')
-    hold?.()
+    holds.shift()?.()
     await page
     expect(inbox.state).toBe('idle')
   })
