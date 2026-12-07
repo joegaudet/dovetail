@@ -1,9 +1,10 @@
-export { DovetailServer, createDovetailServer } from './server'
+export { DovetailServer, SERVER_ORIGIN, createDovetailServer } from './server'
 export type {
   DovetailServerOptions,
   NotifyPayload,
   RoomAction,
   ServerClock,
+  ServerDocHandle,
   ServerLimits,
   SessionInfo,
   UpdateContext,

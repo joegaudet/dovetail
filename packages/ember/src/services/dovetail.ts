@@ -8,6 +8,7 @@ import { waitForPromise } from '@ember/test-waiters'
 import {
   Connection,
   DocSession,
+  IndexedDBDocCache,
   IndexedDBDocStorage,
   PresenceRoom,
   SyncClient,
@@ -24,7 +25,7 @@ import type {
   StoreSink,
   SyncClientOptions,
 } from '@dovetail-ts/core'
-import type { DocEngine, DocStorage } from '@dovetail-ts/crdt'
+import type { DocCache, DocEngine, DocStorage } from '@dovetail-ts/crdt'
 import type { StoreOp } from '@dovetail-ts/protocol'
 import { connectionStatus } from '../status.ts'
 import type { ConnectionStatus } from '../status.ts'
@@ -53,6 +54,12 @@ export interface DovetailConfig {
   queue?: WriteQueue
   /** Where the local doc updates wait. The default is IndexedDB, in the database `dbName`. */
   docStorage?: DocStorage
+  /**
+   * The last snapshot of each document, which shows before the sync. `true` keeps it in
+   * IndexedDB, in the database `dbName`. The default is no cache: the content of a document
+   * stays on the device only when the host asks for it.
+   */
+  docCache?: DocCache | true
   /** The name of the IndexedDB database. The default is `dovetail`. */
   dbName?: string
   /** The other options of the connection: `network`, `clock`, `heartbeatInterval` and more. */
@@ -226,7 +233,16 @@ export default class DovetailService extends Service {
         // The session listens to the document at once, so an edit before the database opens
         // waits in the storage and is not lost.
         const storage = config.docStorage ?? new IndexedDBDocStorage(this.#database())
-        const session = new DocSession({ connection, room, doc: name, handle, storage })
+        const cache =
+          config.docCache === true ? new IndexedDBDocCache(this.#database()) : config.docCache
+        const session = new DocSession({
+          connection,
+          room,
+          doc: name,
+          handle,
+          storage,
+          ...(cache ? { cache } : {}),
+        })
         return new LiveDoc(room, handle, () => Promise.resolve(session))
       },
       live => {

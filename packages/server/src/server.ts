@@ -51,6 +51,21 @@ export interface WriteContext<U extends User = User> {
   op: StoreOp
 }
 
+/** The origin of the doc updates that the server makes (`writeDoc`, `changeDoc`). */
+export const SERVER_ORIGIN = 'server'
+
+/**
+ * The part of a `DocHandle` of `@dovetail-ts/crdt` that `changeDoc` uses. The server has no
+ * dependency on the CRDT packages, so it names only these methods.
+ */
+export interface ServerDocHandle {
+  applyUpdate(update: Uint8Array, origin?: unknown): void
+  encodeStateVector(): Uint8Array
+  encodeUpdate(stateVector?: Uint8Array): Uint8Array
+  onUpdate(listener: (update: Uint8Array, origin: unknown) => void): () => void
+  destroy(): void
+}
+
 /** Where a doc update goes, for `validateUpdate`. */
 export interface UpdateContext<U extends User = User> {
   user: U | null
@@ -393,6 +408,56 @@ export class DovetailServer<U extends User = User> {
     if (!isUserRoom(room) && hasNotification(document))
       throw new Error('dovetail: a notification goes only to a per-user room')
     return this.#feed(room, [{ op: 'upsert', document }])
+  }
+
+  /**
+   * Stores a doc update that the server made, and relays it to each member of the room and to
+   * the other servers. Its origin is `server`. It does not call `validateUpdate`: the update
+   * comes from trusted server code. A `TooLargeError` of the persistence goes to the caller.
+   */
+  async writeDoc(room: string, doc: string, update: Uint8Array): Promise<void> {
+    const encoded = toBase64(update)
+    await this.#docs.append(room, doc, encoded)
+    this.#relay(room, { type: 'doc-update', room, doc, update: encoded, origin: SERVER_ORIGIN })
+    this.#toBus({
+      type: 'doc-update',
+      server: this.id,
+      room,
+      doc,
+      update: encoded,
+      origin: SERVER_ORIGIN,
+    })
+  }
+
+  /**
+   * Changes a document on the server: loads its stored updates into a new document of `engine`,
+   * runs `change` on it, and gives the update to `writeDoc`. False when `change` changed
+   * nothing. A client update that comes during the change merges, because the update is a CRDT
+   * change.
+   */
+  async changeDoc<H extends ServerDocHandle>(
+    room: string,
+    doc: string,
+    engine: { create(): H },
+    change: (handle: H) => void | Promise<void>,
+  ): Promise<boolean> {
+    const handle = engine.create()
+    try {
+      for (const update of await this.#docs.load(room, doc)) handle.applyUpdate(fromBase64(update))
+      const before = handle.encodeStateVector()
+      let changed = false
+      const stop = handle.onUpdate(() => (changed = true))
+      try {
+        await change(handle)
+      } finally {
+        stop()
+      }
+      if (!changed) return false
+      await this.writeDoc(room, doc, handle.encodeUpdate(before))
+      return true
+    } finally {
+      handle.destroy()
+    }
   }
 
   /** Sends the delete of one record to the store feed of a room. Gives the cursor after it. */

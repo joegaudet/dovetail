@@ -1,5 +1,5 @@
-// The IndexedDB database of Dovetail: the write queue, its dead letters, and the doc updates
-// that wait for the server (ADR 0005).
+// The IndexedDB database of Dovetail: the write queue, its dead letters, the doc updates that
+// wait for the server (ADR 0005), and the last snapshot of each document.
 import { openDB } from 'idb'
 import type { DBSchema, IDBPDatabase } from 'idb'
 import type { JsonApiError, Resource, StoreOp } from '@dovetail-ts/protocol'
@@ -36,21 +36,34 @@ export interface StoredDocUpdate {
   update: Uint8Array
 }
 
+/** The last snapshot of a CRDT document. Its key is `[room, doc]`. */
+export interface StoredDocSnapshot {
+  room: string
+  doc: string
+  snapshot: Uint8Array
+}
+
 export interface DovetailSchema extends DBSchema {
   writes: { key: string; value: QueuedWrite; indexes: { seq: number } }
   dead: { key: string; value: DeadLetter; indexes: { seq: number } }
   docs: { key: number; value: StoredDocUpdate; indexes: { doc: [string, string] } }
+  snapshots: { key: [string, string]; value: StoredDocSnapshot }
 }
 
 export type DovetailDB = IDBPDatabase<DovetailSchema>
 
 /** Opens (and makes, the first time) the Dovetail database `name`. */
 export function openDovetailDB(name = 'dovetail'): Promise<DovetailDB> {
-  return openDB<DovetailSchema>(name, 1, {
-    upgrade(db) {
-      db.createObjectStore('writes', { keyPath: 'id' }).createIndex('seq', 'seq')
-      db.createObjectStore('dead', { keyPath: 'id' }).createIndex('seq', 'seq')
-      db.createObjectStore('docs', { autoIncrement: true }).createIndex('doc', ['room', 'doc'])
+  return openDB<DovetailSchema>(name, 2, {
+    upgrade(db, oldVersion) {
+      if (oldVersion < 1) {
+        db.createObjectStore('writes', { keyPath: 'id' }).createIndex('seq', 'seq')
+        db.createObjectStore('dead', { keyPath: 'id' }).createIndex('seq', 'seq')
+        db.createObjectStore('docs', { autoIncrement: true }).createIndex('doc', ['room', 'doc'])
+      }
+      if (oldVersion < 2) db.createObjectStore('snapshots', { keyPath: ['room', 'doc'] })
     },
+    // No `blocking` handler: a close here would make the next queued write of this tab fail.
+    // A tab of a newer version waits until the tabs of the old version reload or close.
   })
 }

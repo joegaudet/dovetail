@@ -15,5 +15,5 @@ export type {
   Version,
 } from './engine'
 export { JsonAwareness } from './awareness'
-export { MemoryDocStorage } from './storage'
-export type { DocKey, DocStorage } from './storage'
+export { MemoryDocCache, MemoryDocStorage } from './storage'
+export type { DocCache, DocKey, DocStorage } from './storage'

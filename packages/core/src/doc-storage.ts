@@ -1,4 +1,4 @@
-import type { DocKey, DocStorage } from '@dovetail-ts/crdt'
+import type { DocCache, DocKey, DocStorage } from '@dovetail-ts/crdt'
 import type { DovetailDB } from './db'
 
 /**
@@ -55,5 +55,25 @@ export class IndexedDBDocStorage implements DocStorage {
       keys.set(JSON.stringify([room, doc]), { room, doc })
     }
     return [...keys.values()]
+  }
+}
+
+/**
+ * A DocCache on IndexedDB, in the same database as the write queue. Each tab can save a
+ * snapshot. The last save wins, and each snapshot is a full state, so no content is lost.
+ */
+export class IndexedDBDocCache implements DocCache {
+  readonly #db: DovetailDB | Promise<DovetailDB>
+
+  constructor(db: DovetailDB | Promise<DovetailDB>) {
+    this.#db = db
+  }
+
+  async load(room: string, doc: string): Promise<Uint8Array | undefined> {
+    return (await (await this.#db).get('snapshots', [room, doc]))?.snapshot
+  }
+
+  async save(room: string, doc: string, snapshot: Uint8Array): Promise<void> {
+    await (await this.#db).put('snapshots', { room, doc, snapshot: snapshot.slice() })
   }
 }

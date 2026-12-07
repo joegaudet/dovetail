@@ -1,7 +1,7 @@
 // DocSession against the real server core on the in-page FakeHub, with the Yjs and Loro engines.
 import { describe, expect, it } from 'vitest'
-import { MemoryDocStorage } from '@dovetail-ts/crdt'
-import type { DocEngine, DocStorage } from '@dovetail-ts/crdt'
+import { MemoryDocCache, MemoryDocStorage } from '@dovetail-ts/crdt'
+import type { DocCache, DocEngine, DocStorage } from '@dovetail-ts/crdt'
 import type { ClientMessage, ServerTransport } from '@dovetail-ts/protocol'
 import { Connection, DocSession } from '../src/index.ts'
 import { FakeClock, FakeHub, NetworkSwitch } from '../../test-support/src/index.ts'
@@ -28,6 +28,7 @@ function world(engine: DocEngine) {
     held = false,
     before?: (session: DocSession) => void,
     onError?: (error: unknown) => void,
+    cache?: DocCache,
   ) => {
     const connection = new Connection({
       transport: () => hub.connect(),
@@ -50,6 +51,7 @@ function world(engine: DocEngine) {
       handle: engine.create(),
       storage,
       clock,
+      ...(cache ? { cache } : {}),
     })
     before?.(session)
     await session.start()
@@ -57,13 +59,13 @@ function world(engine: DocEngine) {
     const map = session.handle.map('fields')
     return { connection, session, storage, map }
   }
-  return { clock, network, peers, sent, client }
+  return { clock, network, hub, peers, sent, client, server }
 }
 
 describe.each([
   ['yjs', yjsEngine()],
   ['loro', loroEngine()],
-])('DocSession with %s', (_name, engine) => {
+])('DocSession with %s', (_name, engine: DocEngine) => {
   it('joins, syncs and relays the edits of two clients', async () => {
     const w = world(engine)
     const a = await w.client()
@@ -272,5 +274,93 @@ describe.each([
     expect(b.session.handle.awareness.getStates().get(a.connection.session ?? '')).toEqual({
       user: { id: 'u1' },
     })
+  })
+
+  it('applies a server change in each client, and keeps it for a late client', async () => {
+    const w = world(engine)
+    const a = await w.client()
+    await settle(w.clock)
+    a.map.set('title', 'Plan')
+    await settle(w.clock)
+    let seen: unknown
+    const changed = await w.server.changeDoc('note:1', 'body', engine, handle => {
+      seen = handle.map('fields').get('title')
+      handle.map('fields').set('status', 'done')
+    })
+    await settle(w.clock)
+    expect(changed).toBe(true)
+    expect(seen).toBe('Plan')
+    expect(a.map.get('status')).toBe('done')
+    const b = await w.client()
+    await settle(w.clock)
+    expect(b.map.entries().sort()).toEqual([
+      ['status', 'done'],
+      ['title', 'Plan'],
+    ])
+  })
+
+  it('sends a server change with the server origin, and stores nothing for no change', async () => {
+    const w = world(engine)
+    const a = await w.client()
+    await settle(w.clock)
+    const origins: unknown[] = []
+    a.connection.onMessage('doc-update', message => origins.push(message.origin))
+    expect(await w.server.changeDoc('note:1', 'body', engine, () => {})).toBe(false)
+    await w.server.changeDoc('note:1', 'body', engine, h => h.map('fields').set('a', 1))
+    await settle(w.clock)
+    expect(origins).toEqual(['server'])
+  })
+
+  it('shows the cached snapshot before the sync, offline', async () => {
+    const w = world(engine)
+    const earlier = engine.create()
+    earlier.map('fields').set('title', 'Cached')
+    const cache = new MemoryDocCache()
+    await cache.save('note:1', 'body', earlier.snapshot())
+    w.network.set('offline')
+    const a = await w.client(new MemoryDocStorage(), false, undefined, undefined, cache)
+    expect(a.map.get('title')).toBe('Cached')
+    expect(a.session.synced).toBe(false)
+  })
+
+  it('saves a snapshot of the document when it is synced', async () => {
+    const w = world(engine)
+    const cache = new MemoryDocCache()
+    const a = await w.client(new MemoryDocStorage(), false, undefined, undefined, cache)
+    await settle(w.clock)
+    a.map.set('title', 'Plan')
+    await settle(w.clock)
+    expect(a.session.synced).toBe(true)
+    const snapshot = await cache.load('note:1', 'body')
+    expect(engine.load(snapshot!).map('fields').get('title')).toBe('Plan')
+  })
+
+  it('does not replace the cache with an empty document when it stops before start()', async () => {
+    const earlier = engine.create()
+    earlier.map('fields').set('title', 'Cached')
+    const cache = new MemoryDocCache()
+    await cache.save('note:1', 'body', earlier.snapshot())
+    const w = world(engine)
+    const connection = new Connection({ transport: () => w.hub.connect(), clock: w.clock })
+    const session = new DocSession({
+      connection,
+      room: 'note:1',
+      doc: 'body',
+      handle: engine.create(),
+      storage: new MemoryDocStorage(),
+      cache,
+    })
+    await session.destroy()
+    const snapshot = await cache.load('note:1', 'body')
+    expect(engine.load(snapshot!).map('fields').get('title')).toBe('Cached')
+  })
+
+  it('skips a cached snapshot that the engine cannot load', async () => {
+    const w = world(engine)
+    const cache = new MemoryDocCache()
+    await cache.save('note:1', 'body', new Uint8Array([255, 1, 2]))
+    const a = await w.client(new MemoryDocStorage(), false, undefined, undefined, cache)
+    await settle(w.clock)
+    expect(a.session.synced).toBe(true)
   })
 })

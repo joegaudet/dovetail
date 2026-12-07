@@ -33,7 +33,37 @@ const copy = engine.load(handle.snapshot())
   `IndexedDBDocStorage` of `@dovetail-ts/core` keeps them in IndexedDB.
 
 A server relays the bytes of an engine and does not read them, so each server works with each
-engine.
+engine. The server reads a document only when your code gives `changeDoc` an engine (ADR 0030).
+
+## The local cache
+
+A `DocCache` keeps the last snapshot of each document. A `DocSession` with a `cache` applies the
+snapshot before the sync, so the content shows at once, also offline. The session saves a new
+snapshot when it is synced and when it stops.
+
+| Part                | Where the snapshots are                           |
+| ------------------- | ------------------------------------------------- |
+| `IndexedDBDocCache` | IndexedDB, in the database of `openDovetailDB()`. |
+| `MemoryDocCache`    | Memory, for tests.                                |
+
+In Ember, set `docCache: true` in `configure()`. The default is no cache, so the content of a
+document stays on the device only when your app asks for it. A snapshot that the engine cannot
+load is skipped, and the sync gives the content.
+
+## A tracked map in Ember
+
+`TrackedSharedMap` of `@dovetail-ts/ember` wraps a shared map for templates. Each read
+(`get`, `has`, `entries`, `keys`, `size`) is tracked, and each change, here or from a peer,
+renders the reads again.
+
+```ts
+import { TrackedSharedMap } from '@dovetail-ts/ember'
+
+const live = this.dovetail.doc(this, 'team:web', yjsEngine())
+const issues = new TrackedSharedMap(live.handle.map('issues'))
+issues.set('KLN-12', { title: 'Fix the sync' })
+// Call issues.destroy() when the owner is destroyed.
+```
 
 ## The capability matrix
 

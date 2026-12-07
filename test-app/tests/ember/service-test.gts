@@ -8,6 +8,7 @@ import type { StoreOp } from '@dovetail-ts/protocol'
 import { AvatarStack, LivePresence, Presence } from '@dovetail-ts/ember'
 import { AvatarStackHarness, RecordedHarness } from '@dovetail-ts/test-support'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
+import { IndexedDBDocCache, openDovetailDB } from '@dovetail-ts/core'
 import { ana, ben, setupRetries, world } from './world.ts'
 
 const note = (title: string) => ({ data: { type: 'note', id: '1', attributes: { title } } })
@@ -74,6 +75,26 @@ module('Ember | the dovetail service', function (hooks) {
     await RecordedHarness.of(ember(), () => bens.handle.map('fields').get('title'))
       .value()
       .should.equal('Early')
+    w.destroy()
+  })
+
+  test('shows the cached snapshot of a document before the sync, with docCache', async function () {
+    const w = world()
+    const earlier = yjsEngine().create()
+    earlier.map('fields').set('title', 'Cached')
+    const db = await openDovetailDB(w.dbName)
+    await new IndexedDBDocCache(db).save('note:1', 'body', earlier.snapshot())
+    db.close()
+    w.network.set('offline')
+    const dovetail = await w.configure(this.owner, ana, {}, undefined, { docCache: true })
+    const doc = dovetail.doc({}, 'note:1', yjsEngine())
+    await doc.ready
+    await RecordedHarness.of(ember(), () => doc.handle.map('fields').get('title'))
+      .value()
+      .should.equal('Cached')
+    await RecordedHarness.of(ember(), () => doc.synced)
+      .value()
+      .should.equal(false)
     w.destroy()
   })
 

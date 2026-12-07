@@ -13,8 +13,15 @@ export type { NetworkSignal } from './network'
 export { OptimisticLedger, remapOp, tempId, tempIdMapping } from './ledger'
 export type { LedgerError, StoreSink } from './ledger'
 export { openDovetailDB } from './db'
-export type { DeadLetter, DovetailDB, DovetailSchema, QueuedWrite, StoredDocUpdate } from './db'
-export { IndexedDBDocStorage } from './doc-storage'
+export type {
+  DeadLetter,
+  DovetailDB,
+  DovetailSchema,
+  QueuedWrite,
+  StoredDocSnapshot,
+  StoredDocUpdate,
+} from './db'
+export { IndexedDBDocCache, IndexedDBDocStorage } from './doc-storage'
 export { WriteQueue } from './queue'
 export { SyncClient } from './sync'
 export type { RoomReload, SyncClientOptions, SyncState } from './sync'

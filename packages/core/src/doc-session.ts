@@ -2,7 +2,7 @@
 // runs the doc sync, sends the local updates, applies the remote ones, and keeps each local
 // update in a DocStorage until the server has it.
 import { applySyncStep, syncStep1 } from '@dovetail-ts/crdt'
-import type { DocHandle, DocStorage } from '@dovetail-ts/crdt'
+import type { DocCache, DocHandle, DocStorage } from '@dovetail-ts/crdt'
 import { fromBase64, toBase64 } from '@dovetail-ts/protocol'
 import type { DocSyncMessage } from '@dovetail-ts/protocol'
 import { linkAwareness } from './awareness-link'
@@ -18,6 +18,11 @@ export interface DocSessionOptions {
   handle: DocHandle
   /** Where the local updates wait until the server has them: `IndexedDBDocStorage` or `MemoryDocStorage`. */
   storage: DocStorage
+  /**
+   * The last snapshot of the document: `IndexedDBDocCache` or `MemoryDocCache`. The session
+   * applies it before the sync, and saves a new one when it is synced and at `destroy()`.
+   */
+  cache?: DocCache
   /** The timers of the awareness renewal. The default is the global scope. */
   clock?: Timers
   /** The time in ms between two sends of the local awareness state. Default 15 000. */
@@ -46,6 +51,8 @@ export class DocSession {
   #stops: (() => void)[] = []
   #synced = false
   #live = false
+  /** True after `start()` applied the cache, so a save does not replace it with less. */
+  #loaded = false
   /** The count of local updates. A clear waits until no update came during the ping. */
   #appended = 0
   #confirming = false
@@ -86,6 +93,16 @@ export class DocSession {
    * it is not lost: it waits in the storage, and the join sends it.
    */
   async start(): Promise<void> {
+    const cache = this.#options.cache
+    const snapshot = cache ? await this.#store(() => cache.load(this.room, this.doc)) : undefined
+    if (snapshot) {
+      try {
+        this.handle.applyUpdate(snapshot, REMOTE)
+      } catch {
+        // A bad snapshot is only a lost cache: the sync gives the content.
+      }
+    }
+    this.#loaded = true
     const stored = await this.#store(() => this.#storage.load(this.room, this.doc))
     for (const update of stored) this.handle.applyUpdate(update, REMOTE)
     const { connection, room } = this
@@ -116,6 +133,7 @@ export class DocSession {
 
   /** Stops the sync and leaves the room. The updates that the server does not have stay stored. */
   async destroy(): Promise<void> {
+    this.#saveSnapshot()
     this.#live = false
     for (const stop of this.#stops.splice(0).reverse()) stop()
     this.#listeners.clear()
@@ -193,7 +211,10 @@ export class DocSession {
         if (!this.#live) return
         if (count === this.#appended) {
           await this.#store(() => this.#storage.clear(this.room, this.doc))
-          if (count === this.#appended) this.#setSynced(true)
+          if (count === this.#appended) {
+            this.#setSynced(true)
+            this.#saveSnapshot()
+          }
         }
       } while (this.#again)
     } catch {
@@ -219,6 +240,13 @@ export class DocSession {
     } catch {
       // The connection closed. The update stays stored, and the next join sends it.
     }
+  }
+
+  #saveSnapshot(): void {
+    const cache = this.#options.cache
+    if (!cache || !this.#loaded) return
+    // The cache is not the source of truth, so a failed save is not an error.
+    this.#store(() => cache.save(this.room, this.doc, this.handle.snapshot())).catch(() => {})
   }
 
   #store<T>(run: () => Promise<T>): Promise<T> {
