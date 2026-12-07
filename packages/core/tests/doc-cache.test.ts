@@ -1,9 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openDB } from 'idb'
-import { IndexedDBDocCache, openDovetailDB } from '../src/index.ts'
+import { IndexedDBDocCache, openDocCacheDB, openDovetailDB } from '../src/index.ts'
 import { installFakeIndexedDB } from '../../test-support/src/index.ts'
 
 const bytes = (...values: number[]) => new Uint8Array(values)
+
+function deleteDatabase(name: string): Promise<string> {
+  return new Promise(resolve => {
+    const request = indexedDB.deleteDatabase(name)
+    request.onblocked = () => resolve('blocked')
+    request.onsuccess = () => resolve('deleted')
+  })
+}
 
 describe('IndexedDBDocCache', () => {
   let uninstall = () => {}
@@ -11,7 +18,7 @@ describe('IndexedDBDocCache', () => {
   afterEach(() => uninstall())
 
   it('keeps the last snapshot of each document', async () => {
-    const cache = new IndexedDBDocCache(openDovetailDB())
+    const cache = new IndexedDBDocCache(openDocCacheDB())
     expect(await cache.load('note:1', 'body')).toBeUndefined()
     await cache.save('note:1', 'body', bytes(1))
     await cache.save('note:1', 'body', bytes(2))
@@ -22,27 +29,23 @@ describe('IndexedDBDocCache', () => {
   })
 
   it('keeps the snapshots after a reload', async () => {
-    const db = await openDovetailDB()
+    const db = await openDocCacheDB()
     await new IndexedDBDocCache(db).save('note:1', 'body', bytes(4))
     db.close()
-    expect(await new IndexedDBDocCache(await openDovetailDB()).load('note:1', 'body')).toEqual(
+    expect(await new IndexedDBDocCache(await openDocCacheDB()).load('note:1', 'body')).toEqual(
       bytes(4),
     )
   })
 
-  it('adds the snapshots to a database of version 1, and keeps its rows', async () => {
-    const old = await openDB('dovetail', 1, {
-      upgrade(db) {
-        db.createObjectStore('writes', { keyPath: 'id' }).createIndex('seq', 'seq')
-        db.createObjectStore('dead', { keyPath: 'id' }).createIndex('seq', 'seq')
-        db.createObjectStore('docs', { autoIncrement: true }).createIndex('doc', ['room', 'doc'])
-      },
-    })
-    await old.add('docs', { room: 'note:1', doc: 'body', update: bytes(9) })
-    old.close()
-    const db = await openDovetailDB()
-    expect(await db.getAll('docs')).toHaveLength(1)
-    await new IndexedDBDocCache(db).save('note:1', 'body', bytes(5))
-    expect(await new IndexedDBDocCache(db).load('note:1', 'body')).toEqual(bytes(5))
+  it('is a database of its own: a delete of the cache keeps the updates that wait', async () => {
+    const main = await openDovetailDB()
+    await main.add('docs', { room: 'note:1', doc: 'body', update: bytes(9) })
+    const cacheDb = await openDocCacheDB()
+    await new IndexedDBDocCache(cacheDb).save('note:1', 'body', bytes(5))
+    cacheDb.close()
+    expect(main.version).toBe(1)
+    expect(await deleteDatabase('dovetail-cache')).toBe('deleted')
+    expect(await main.getAll('docs')).toHaveLength(1)
+    main.close()
   })
 })

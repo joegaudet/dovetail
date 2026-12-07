@@ -26,11 +26,12 @@ PRD). Kiln has three needs that Dovetail does not meet:
   `ServerDocHandle` names the methods that it uses.
 - These updates do not go to `validateUpdate`, because trusted host code made them.
 - `@dovetail-ts/crdt` gets the `DocCache` interface (`load`, `save`) and `MemoryDocCache`.
-  `@dovetail-ts/core` gets `IndexedDBDocCache`. The database `dovetail` goes to version 2 with a
-  `snapshots` store, with the key `[room, doc]`. The upgrade keeps the rows of version 1.
+  `@dovetail-ts/core` gets `IndexedDBDocCache` and `openDocCacheDB`. The cache is a database of
+  its own (`dovetail-cache`, or `<dbName>-cache` in Ember), with one `snapshots` store and the
+  key `[room, doc]`. The database `dovetail` stays at version 1.
 - A `DocSession` with a `cache` applies the snapshot before the stored updates and the sync. It
   saves a new snapshot when it is synced, and at `destroy()` after a `start()`. A snapshot that
-  the engine cannot load is skipped.
+  the engine cannot load is skipped. A cache that cannot load does not stop the session.
 - The Ember service has the option `docCache`. The default is no cache, so document content
   stays on the device only when the host asks for it.
 - `TrackedSharedMap` of `@dovetail-ts/ember` wraps a `SharedMap`. One tracked revision changes at
@@ -46,10 +47,16 @@ PRD). Kiln has three needs that Dovetail does not meet:
   with no choice for the host.
 - **A tracked revision for each key.** It renders less in a large grid, but it is more code.
   The one revision is enough until a grid shows a problem.
+- **A `snapshots` store in the database `dovetail` (version 2).** The tabs of 1.1 have no
+  `versionchange` handler, so the open of version 2 waits until each old tab closes. The write
+  queue of each host then waits, also with no cache. And a delete of the cache at a logout
+  would also delete the queued writes.
 
 ## Consequences
 
 - The Ruby server does not have `changeDoc` or `writeDoc` yet.
-- `DocCache` has no `clear`. A host that turns on the cache must delete the database at a
-  logout.
-- A tab of version 1 holds its connection, so a tab of version 2 waits until it reloads.
+- `DocCache` has no `clear`. A host that turns on the cache deletes the cache database at a
+  logout. The queued writes stay in the database `dovetail`.
+- The cache has no eviction. Each document that a device opens keeps one snapshot.
+- The session saves a full snapshot at each sync confirm. On a large document, this costs one
+  encode and one IndexedDB write for each burst of edits.

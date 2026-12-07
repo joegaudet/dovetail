@@ -10,6 +10,7 @@ import {
   DocSession,
   IndexedDBDocCache,
   IndexedDBDocStorage,
+  openDocCacheDB,
   PresenceRoom,
   SyncClient,
   WriteQueue,
@@ -18,6 +19,7 @@ import {
 import type {
   ConnectionOptions,
   DeadLetter,
+  DocCacheDB,
   DovetailDB,
   LedgerError,
   PresenceRoomOptions,
@@ -56,7 +58,7 @@ export interface DovetailConfig {
   docStorage?: DocStorage
   /**
    * The last snapshot of each document, which shows before the sync. `true` keeps it in
-   * IndexedDB, in the database `dbName`. The default is no cache: the content of a document
+   * IndexedDB, in the database `<dbName>-cache`. The default is no cache: the content of a document
    * stays on the device only when the host asks for it.
    */
   docCache?: DocCache | true
@@ -120,6 +122,7 @@ export default class DovetailService extends Service {
   sync: SyncClient | undefined
   #config: DovetailConfig | undefined
   #db: Promise<DovetailDB> | undefined
+  #cacheDb: Promise<DocCacheDB> | undefined
   #stops: (() => void)[] = []
   #presences = new Map<string, Shared<LivePresence>>()
   #docs = new Map<string, Shared<LiveDoc>>()
@@ -234,7 +237,7 @@ export default class DovetailService extends Service {
         // waits in the storage and is not lost.
         const storage = config.docStorage ?? new IndexedDBDocStorage(this.#database())
         const cache =
-          config.docCache === true ? new IndexedDBDocCache(this.#database()) : config.docCache
+          config.docCache === true ? new IndexedDBDocCache(this.#cacheDatabase()) : config.docCache
         const session = new DocSession({
           connection,
           room,
@@ -259,6 +262,7 @@ export default class DovetailService extends Service {
     const sync = this.sync
     const connection = this.connection
     const db = this.#db
+    const cacheDb = this.#cacheDb
     // `stop()` waits for the queue reads, and the documents for their storage writes, so the
     // database can close after them.
     void waitForPromise(
@@ -268,6 +272,7 @@ export default class DovetailService extends Service {
         await Promise.allSettled([...this.#closing])
         connection?.close()
         ;(await db)?.close()
+        ;(await cacheDb)?.close()
       })(),
     )
   }
@@ -290,6 +295,12 @@ export default class DovetailService extends Service {
   #database(): Promise<DovetailDB> {
     this.#db ??= openDovetailDB(this.#config?.dbName)
     return this.#db
+  }
+
+  /** The cache database is apart from the queue, so a delete at a logout keeps the queued writes. */
+  #cacheDatabase(): Promise<DocCacheDB> {
+    this.#cacheDb ??= openDocCacheDB(`${this.#config?.dbName ?? 'dovetail'}-cache`)
+    return this.#cacheDb
   }
 }
 

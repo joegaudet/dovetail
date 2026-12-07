@@ -11,6 +11,7 @@ Server writes, a local cache and a tracked map (Kiln Tracker WI-27).
   change a document with the `server` origin. The server stores the update and relays it to the
   room and to the other servers.
 - `@dovetail-ts/crdt`: the `DocCache` interface and `MemoryDocCache`.
-- `@dovetail-ts/core`: `IndexedDBDocCache`. The database `dovetail` is now version 2, with a
-  `snapshots` store. A `DocSession` with a `cache` applies the last snapshot before the sync.
+- `@dovetail-ts/core`: `IndexedDBDocCache` and `openDocCacheDB`, in a database of its own
+  (`dovetail-cache`). The database `dovetail` does not change. A `DocSession` with a `cache`
+  applies the last snapshot before the sync.
 - `@dovetail-ts/ember`: `TrackedSharedMap`, and the `docCache` option of the service.

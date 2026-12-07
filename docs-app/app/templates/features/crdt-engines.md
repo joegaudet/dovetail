@@ -43,11 +43,13 @@ snapshot when it is synced and when it stops.
 
 | Part                | Where the snapshots are                           |
 | ------------------- | ------------------------------------------------- |
-| `IndexedDBDocCache` | IndexedDB, in the database of `openDovetailDB()`. |
+| `IndexedDBDocCache` | IndexedDB, in the database of `openDocCacheDB()`. |
 | `MemoryDocCache`    | Memory, for tests.                                |
 
-In Ember, set `docCache: true` in `configure()`. The default is no cache, so the content of a
-document stays on the device only when your app asks for it. A snapshot that the engine cannot
+In Ember, set `docCache: true` in `configure()`. The snapshots go in the database
+`<dbName>-cache`, apart from the write queue. At a logout, delete that database: the writes that
+wait stay. The default is no cache, so the content of a document stays on the device only when
+your app asks for it. A snapshot that the engine cannot
 load is skipped, and the sync gives the content.
 
 ## A tracked map in Ember
