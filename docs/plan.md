@@ -301,6 +301,7 @@ they do not change a decision above. Each addition has an ADR:
 | 0029 | `DocPersistence.compact`: merge the updates of a document into one, on memory and Postgres.       |
 | 0030 | `changeDoc` and `writeDoc` on the server, `DocCache` and `IndexedDBDocCache`, `TrackedSharedMap`. |
 | 0031 | `mapSource` and `boardMove` of the Lattice entry: Lattice rows on a shared map, with write back.  |
+| 0032 | Document kinds on records: `records`, a string rank, the tree read rule, `dovetail:meta` kind.  |
 
 ## Open risks
 
