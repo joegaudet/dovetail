@@ -4,6 +4,8 @@
 // only the feed of the per-user room and the HTTP pages can add a notification. Mark read and archive are writes through the
 // SyncClient, so they are optimistic and queue offline.
 import { tracked } from '@glimmer/tracking'
+import { createInterpreter } from '@switchyard-ts/core'
+import type { Interpreter, MachineConfig } from '@switchyard-ts/core'
 import { NOTIFICATION_TYPE, userRoom } from '@dovetail-ts/protocol'
 import type {
   NotificationResource,
@@ -55,6 +57,24 @@ export interface InboxOptions {
 
 /** `idle`, `loading` (a page or a request is in progress) or `error` (the last request failed). */
 export type InboxState = 'idle' | 'loading' | 'error'
+
+/**
+ * The statechart of the inbox state. `request` starts a page, `done` ends a request, and `fail`
+ * records an error. A `done` leaves `loading` only when no page is in progress.
+ */
+function stateChart(pagesInProgress: () => number): MachineConfig {
+  const idle = { target: 'idle', guard: () => pagesInProgress() === 0 }
+  return {
+    initial: 'idle',
+    states: {
+      idle: { on: { request: { target: 'loading' }, fail: { target: 'error' } } },
+      loading: { on: { request: { target: 'loading' }, done: idle, fail: { target: 'error' } } },
+      error: {
+        on: { request: { target: 'loading' }, done: { target: 'idle' }, fail: { target: 'error' } },
+      },
+    },
+  }
+}
 
 interface Page {
   data: NotificationResource[]
@@ -112,6 +132,9 @@ export class NotificationInbox {
   #trusted = false
   #oldest: string | undefined
   #listeners = new Set<(item: NotificationItem) => void>()
+  /** The number of pages in progress. */
+  #pages = 0
+  readonly #machine: Interpreter
   /** The request that failed last, for `retry()`. */
   #failedRequest: (() => Promise<void>) | undefined
   /** Stops the wait of an offline "mark all as read" for the connection. */
@@ -119,6 +142,11 @@ export class NotificationInbox {
 
   constructor(options: InboxOptions) {
     this.#options = options
+    this.#machine = createInterpreter(stateChart(() => this.#pages)).start()
+    this.#machine.subscribe(machine => {
+      const [state] = machine.configuration
+      if (state !== this.state) this.state = state as InboxState
+    })
   }
 
   /** The notifications that are not archived, the newest first. */
@@ -256,8 +284,7 @@ export class NotificationInbox {
     this.hiddenUnread = 0
     try {
       await this.#request('POST', '/notifications/read-all')
-      this.error = undefined
-      this.state = 'idle'
+      this.#done()
     } catch (error) {
       this.#receive(before)
       this.hiddenUnread = hidden
@@ -281,7 +308,8 @@ export class NotificationInbox {
   }
 
   async #page(before: string | undefined): Promise<void> {
-    this.state = 'loading'
+    this.#pages += 1
+    this.#machine.send({ type: 'request' })
     try {
       const query = new URLSearchParams({
         filter: 'all',
@@ -296,9 +324,10 @@ export class NotificationInbox {
       this.hiddenUnread = page.meta.next
         ? Math.max(0, page.meta.unread - this.unreadItems.length)
         : 0
-      this.error = undefined
-      this.state = 'idle'
+      this.#pages -= 1
+      this.#done()
     } catch (error) {
+      this.#pages -= 1
       this.#failed(error, () => this.#page(before))
     }
   }
@@ -359,7 +388,13 @@ export class NotificationInbox {
   #failed(error: unknown, request: () => Promise<void>): void {
     this.#failedRequest = request
     this.error = error instanceof Error ? error.message : String(error)
-    this.state = 'error'
+    this.#machine.send({ type: 'fail' })
+  }
+
+  /** A request ended with no error. */
+  #done(): void {
+    this.#machine.send({ type: 'done' })
+    if (this.state === 'idle') this.error = undefined
   }
 
   #apply(op: StoreOp): void {
