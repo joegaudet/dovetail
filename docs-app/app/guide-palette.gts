@@ -40,6 +40,7 @@ export function entriesOf(path: string, markdown: string): GuideEntry[] {
   const entries: GuideEntry[] = []
   let fenced = false
   let body: string[] = []
+  const seen = new Map<string, number>()
   const flush = () => {
     const last = entries.at(-1)
     if (last) last.text = plain(body.join(' ')).slice(0, 300)
@@ -56,7 +57,12 @@ export function entriesOf(path: string, markdown: string): GuideEntry[] {
     const title = plain(heading[2]!)
     const page = entries[0]?.page ?? title
     const h1 = heading[1] === '#'
-    entries.push({ id: h1 ? url : `${url}#${slug(title)}`, title, page, text: '' })
+    // A page can repeat a heading: MiniSearch needs unique ids, and GitHub adds -1, -2.
+    const base = slug(title)
+    const count = seen.get(base) ?? 0
+    seen.set(base, count + 1)
+    const anchor = count ? `${base}-${count}` : base
+    entries.push({ id: h1 ? url : `${url}#${anchor}`, title, page, text: '' })
   }
   flush()
   return entries

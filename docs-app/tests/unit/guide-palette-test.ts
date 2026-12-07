@@ -40,4 +40,16 @@ module('Unit | guide palette', function () {
       },
     ])
   })
+
+  test('a heading that a page repeats gets a new anchor, as GitHub gives it', function (assert) {
+    const ids = entriesOf('concepts/flags.md', '# Flags\n## Setup\n## Setup\n## Setup').map(
+      entry => entry.id,
+    )
+    assert.deepEqual(ids, [
+      '/concepts/flags.md',
+      '/concepts/flags.md#setup',
+      '/concepts/flags.md#setup-1',
+      '/concepts/flags.md#setup-2',
+    ])
+  })
 })

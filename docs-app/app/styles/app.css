@@ -127,6 +127,11 @@ html {
   --ring: var(--g-accent);
 }
 
+/* The header's backdrop-filter holds fixed children in its box: let the backdrop cover the page. */
+.guide-header:has(.scribe-palette-backdrop) {
+  backdrop-filter: none;
+}
+
 .guide-search {
   gap: 0.75rem;
   color: var(--g-muted);
