@@ -2,7 +2,7 @@
 
 The `DocEngine` and `DocStorage` interfaces that every CRDT engine and doc store implements.
 
-Part of [Dovetail](https://joegaudet.com/dovetail/). Not released yet.
+Part of [Dovetail](https://ember-workbench.dev/dovetail/). Not released yet.
 
 - `DocEngine`: `name`, `capabilities`, `create()` and `load(bytes)`.
 - `DocHandle`: updates, state vectors, `map(name)`, `awareness`, and the optional `versions`,

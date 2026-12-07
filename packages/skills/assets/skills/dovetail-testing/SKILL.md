@@ -16,8 +16,8 @@ await badge.state.should.equal('offline')
 - `harness.<method>.should` calls the method when the check runs.
 - Plain logic with no UI (a reducer, a codec) can use the assertions of your test runner.
 
-Full guide: https://joegaudet.com/dovetail/guide/testing/test-support.md and
-https://joegaudet.com/dovetail/guide/testing/harnesses.md
+Full guide: https://ember-workbench.dev/dovetail/guide/testing/test-support.md and
+https://ember-workbench.dev/dovetail/guide/testing/harnesses.md
 
 ```bash
 pnpm add -D @dovetail-ts/test-support @harnessed-ts/core @harnessed-ts/ember @harnessed-ts/should

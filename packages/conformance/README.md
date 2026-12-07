@@ -3,7 +3,7 @@
 The protocol conformance suite. It runs against any Dovetail server. The Node server
 (`@dovetail-ts/server`) and the Rails gem (`dovetail-rails`) pass it (ADR 0001, ADR 0012).
 
-Part of [Dovetail](https://joegaudet.com/dovetail/). Not released yet.
+Part of [Dovetail](https://ember-workbench.dev/dovetail/). Not released yet.
 
 ## Run the cases against your server
 
