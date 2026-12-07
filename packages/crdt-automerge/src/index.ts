@@ -92,6 +92,12 @@ export class AutomergeDocHandle implements DocHandle {
   applyUpdate(update: Uint8Array, origin?: unknown): void {
     let patches: A.Patch[] = []
     this.#doc = A.loadIncremental(this.#doc, update, { patchCallback: p => (patches = p) })
+    // shortcut: with Automerge 3.5.0, after some merges of concurrent writes to one key, the
+    // document in memory keeps an old value while its heads and its saved changes have the new
+    // one. A load of the saved bytes gives the correct value. The records convergence test of the
+    // engine suite finds it. The load costs O(size of the document) for each merged update;
+    // remove it when an Automerge release fixes the merge.
+    this.#doc = A.load(A.save(this.#doc), { actor: A.getActorId(this.#doc) })
     this.#changed(patches, update, origin)
   }
 
