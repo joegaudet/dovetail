@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { configure, testId } from '@harnessed-ts/core'
+import { dom } from '@harnessed-ts/dom'
+import '@harnessed-ts/should/register'
+import { TiptapEditorHarness } from '@dovetail-ts/test-support'
 import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { CapabilityError } from '@dovetail-ts/crdt'
@@ -9,6 +14,9 @@ import type { YjsDocHandle } from '@dovetail-ts/crdt-yjs'
 import { createDovetail } from '../src/index.ts'
 import { yjsBinding } from '../src/yjs.ts'
 import type { ActivityEvent, Dovetail } from '../src/index.ts'
+
+// The Dovetail extension marks its carets, selections and comments with `data-test-*`.
+configure({ testIdAttribute: 'data-test-*' })
 
 const REMOTE = 'remote'
 const ANN = { id: 'u1', name: 'Ann', color: '#ff0000' }
@@ -39,6 +47,8 @@ interface Pane {
   dovetail: Dovetail
   handle: YjsDocHandle
   events: ActivityEvent[]
+  /** The harness of the editor. */
+  screen: TiptapEditorHarness
 }
 
 let now = 0
@@ -56,6 +66,7 @@ function pane(handle: YjsDocHandle, user: typeof ANN): Pane {
     onActivity: event => events.push(event),
   })
   const element = document.createElement('div')
+  element.setAttribute(`data-test-editor-${user.id}`, '')
   document.body.append(element)
   const editor = new Editor({
     element,
@@ -66,7 +77,11 @@ function pane(handle: YjsDocHandle, user: typeof ANN): Pane {
     element.remove()
     handle.destroy()
   })
-  return { editor, dovetail, handle, events }
+  const screen = TiptapEditorHarness.at(
+    dom({ user: userEvent.setup() }),
+    testId(`editor-${user.id}`),
+  )
+  return { editor, dovetail, handle, events, screen }
 }
 
 function twoPanes(): [Pane, Pane] {
@@ -108,10 +123,9 @@ describe('remote carets', () => {
     // The caret plugin draws remote carets after a timeout.
     await new Promise(resolve => setTimeout(resolve, 0))
 
-    const caret = b.editor.view.dom.querySelector<HTMLElement>('.collaboration-carets__caret')
-    expect(caret?.textContent).toBe('Ann')
-    expect(caret?.style.borderColor).toBe('rgb(255, 0, 0)')
-    expect(b.editor.view.dom.querySelector('.ProseMirror-yjs-selection')?.textContent).toBe('Hello')
+    await b.screen.carets.should.eql(['Ann'])
+    await b.screen.caretStyle.should.contain('border-color: rgb(255, 0, 0)')
+    await b.screen.selections.should.eql(['Hello'])
     expect(b.handle.awareness.getStates().get('s-a')?.user).toEqual(ANN)
   })
 })
@@ -201,7 +215,7 @@ describe('comment threads', () => {
     ])
     // The editor draws the threads of a peer after the Yjs transaction.
     await Promise.resolve()
-    expect(b.editor.view.dom.querySelector('.dovetail-comment')?.textContent).toBe('word')
+    await b.screen.comments.should.eql(['word'])
 
     // The anchor follows an edit before it.
     b.editor.commands.insertContentAt(1, 'Please ')
@@ -223,7 +237,7 @@ describe('comment threads', () => {
     b.dovetail.threads.resolve(thread.id)
     expect(a.dovetail.threads.list()[0]?.resolved).toBe(true)
     await Promise.resolve()
-    expect(a.editor.view.dom.querySelector('.dovetail-comment')).toBeNull()
+    await a.screen.comments.should.eql([])
     a.dovetail.threads.reopen(thread.id)
     expect(b.dovetail.threads.list()[0]?.resolved).toBe(false)
   })
@@ -328,7 +342,7 @@ describe('comment edit and remove', () => {
     const [a, b] = twoPanes()
     const { thread } = discussion(a, b)
     await Promise.resolve()
-    expect(a.editor.view.dom.querySelector('.dovetail-comment')?.textContent).toBe('word')
+    await a.screen.comments.should.eql(['word'])
 
     b.dovetail.threads.removeThread(thread.id)
     expect(a.dovetail.threads.list()).toEqual([])
@@ -338,7 +352,7 @@ describe('comment edit and remove', () => {
       expect.objectContaining({ body: '', deleted: true }),
     ])
     await Promise.resolve()
-    expect(a.editor.view.dom.querySelector('.dovetail-comment')).toBeNull()
+    await a.screen.comments.should.eql([])
     expect(() => a.dovetail.threads.resolve(thread.id)).toThrow(
       `No thread "${thread.id}" in this document.`,
     )
