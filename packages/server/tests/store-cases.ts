@@ -1,6 +1,7 @@
 // The cases of the store contracts. Each store of the server runs them: the memory stores, and the
 // Postgres stores (ADR 0028).
 import { describe, expect, it } from 'vitest'
+import { toBase64 } from '@dovetail-ts/protocol'
 import type { NotificationResource } from '@dovetail-ts/protocol'
 import { TooLargeError } from '../src/index.ts'
 import type { DocPersistence, NotificationStore } from '../src/index.ts'
@@ -30,6 +31,19 @@ export function notificationStoreCases(name: string, make: () => Promise<Notific
       const last = await store.list('u1', { limit: 2, before: second.next ?? '' })
       expect(last).toEqual({ data: [expect.objectContaining({ id: 'n1' })], next: null })
       expect(await store.list('u1', { before: 'nope' })).toEqual({ data: [], next: null })
+    })
+
+    it('gives the next page also when the cursor notification left the filter', async () => {
+      const store = await make()
+      for (let i = 1; i <= 4; i++) await store.add('u1', notification(`n${i}`, at(i)))
+      const first = await store.list('u1', { filter: 'unread', limit: 2 })
+      expect(first.next).toBe('n3')
+      await store.update('u1', 'n3', { readAt: '2026-12-03T11:00:00.000Z' })
+      const second = await store.list('u1', { filter: 'unread', limit: 2, before: 'n3' })
+      expect(second).toEqual({
+        data: [expect.objectContaining({ id: 'n2' }), expect.objectContaining({ id: 'n1' })],
+        next: null,
+      })
     })
 
     it('filters unread, all and archived, and counts the unread', async () => {
@@ -104,10 +118,22 @@ export function notificationStoreCases(name: string, make: () => Promise<Notific
   })
 }
 
+/** A DocPersistence that can compact its documents. */
+export type CompactingDocPersistence = DocPersistence & {
+  compact: NonNullable<DocPersistence['compact']>
+}
+
+/** A merge for the tests: the bytes of each update, one after the other. */
+export const joinBytes = (updates: Uint8Array[]): Uint8Array =>
+  new Uint8Array(updates.flatMap(update => [...update]))
+
+/** The base64 of a text, as a stored update. */
+export const b64 = (text: string): string => toBase64(new TextEncoder().encode(text))
+
 /** The cases of a DocPersistence. `make` gives an empty store with the `maxDocBytes` limit. */
 export function docPersistenceCases(
   name: string,
-  make: (options?: { maxDocBytes?: number }) => Promise<DocPersistence>,
+  make: (options?: { maxDocBytes?: number }) => Promise<CompactingDocPersistence>,
 ) {
   describe(name, () => {
     it('keeps the updates of each document in order', async () => {
@@ -133,6 +159,38 @@ export function docPersistenceCases(
       ).rejects.toThrow(TooLargeError)
       expect(await docs.load('r', 'd')).toEqual(['AAEC', 'AAED'])
       expect(await docs.load('r', 'new')).toEqual([])
+    })
+
+    it('compacts the updates of a document into one, and frees their size', async () => {
+      const docs = await make({ maxDocBytes: 12 })
+      await docs.append('r', 'd', b64('ab'))
+      await docs.append('r', 'd', b64('cd'))
+      await docs.append('r', 'd', b64('ef'))
+      await docs.append('r', 'other', b64('xy'))
+      // 'abcdef' is 8 bytes of base64, not 12: the next 4 bytes fit after the compaction.
+      expect(await docs.compact('r', 'd', joinBytes)).toBe(true)
+      expect(await docs.load('r', 'd')).toEqual([b64('abcdef')])
+      expect(await docs.load('r', 'other')).toEqual([b64('xy')])
+      await docs.append('r', 'd', b64('gh'))
+      expect(await docs.load('r', 'd')).toEqual([b64('abcdef'), b64('gh')])
+      await expect(Promise.resolve().then(() => docs.append('r', 'd', 'A'))).rejects.toThrow(
+        TooLargeError,
+      )
+    })
+
+    it('does not compact a document with one update or less, and keeps all when merge throws', async () => {
+      const docs = await make()
+      expect(await docs.compact('r', 'none', joinBytes)).toBe(false)
+      await docs.append('r', 'd', b64('ab'))
+      expect(await docs.compact('r', 'd', joinBytes)).toBe(false)
+      await docs.append('r', 'd', b64('cd'))
+      const fail = () => {
+        throw new Error('bad update')
+      }
+      await expect(Promise.resolve().then(() => docs.compact('r', 'd', fail))).rejects.toThrow(
+        'bad update',
+      )
+      expect(await docs.load('r', 'd')).toEqual([b64('ab'), b64('cd')])
     })
   })
 }

@@ -17,7 +17,7 @@ import {
   pgListener,
 } from '../src/postgres.ts'
 import type { PgNotification, PgNotifyingClient, PgQueryable, PgRow } from '../src/postgres.ts'
-import { docPersistenceCases, notificationStoreCases } from './store-cases.ts'
+import { b64, docPersistenceCases, joinBytes, notificationStoreCases } from './store-cases.ts'
 
 let db: PGlite
 
@@ -71,6 +71,43 @@ describe('PostgresDocPersistence', () => {
     await Promise.all([one.append('r', 'd', 'AAEC'), two.append('r', 'd', 'AAED')])
     await expect(one.append('r', 'd', 'A')).rejects.toThrow('larger than 8 bytes')
     expect([...(await two.load('r', 'd'))].sort()).toEqual(['AAEC', 'AAED'])
+  })
+
+  it('keeps an append that comes between the load and the write of a compaction', async () => {
+    await empty()
+    const other = new PostgresDocPersistence(db)
+    // Another instance appends after the compaction loaded the updates.
+    const late: PgQueryable = {
+      query: async <R extends PgRow>(text: string, params?: unknown[]) => {
+        if (text.trimStart().startsWith('with old')) await other.append('r', 'd', b64('ef'))
+        return db.query<R>(text, params)
+      },
+    }
+    const docs = new PostgresDocPersistence(late, { maxDocBytes: 12 })
+    await docs.append('r', 'd', b64('ab'))
+    await docs.append('r', 'd', b64('cd'))
+    expect(await docs.compact('r', 'd', joinBytes)).toBe(true)
+    expect(await docs.load('r', 'd')).toEqual([b64('abcd'), b64('ef')])
+    // 8 + 4 bytes: the size counts the late append too.
+    await expect(docs.append('r', 'd', 'A')).rejects.toThrow('larger than 12 bytes')
+  })
+
+  it('runs one of two compactions at once, and loses no update', async () => {
+    await empty()
+    const one = new PostgresDocPersistence(db, { maxDocBytes: 16 })
+    const two = new PostgresDocPersistence(db, { maxDocBytes: 16 })
+    await one.append('r', 'd', b64('ab'))
+    await one.append('r', 'd', b64('cd'))
+    await one.append('r', 'd', b64('ef'))
+    const done = await Promise.all([
+      one.compact('r', 'd', joinBytes),
+      two.compact('r', 'd', joinBytes),
+    ])
+    expect(done.filter(Boolean)).toHaveLength(1)
+    expect(await one.load('r', 'd')).toEqual([b64('abcdef')])
+    // 'abcdef' is 8 bytes: 8 more fit, and not 9.
+    await two.append('r', 'd', b64('ghijk'))
+    await expect(two.append('r', 'd', 'A')).rejects.toThrow('larger than 16 bytes')
   })
 })
 

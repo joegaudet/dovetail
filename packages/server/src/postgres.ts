@@ -2,6 +2,7 @@
 // LISTEN/NOTIFY. With them, more than one server process (or a Vercel Function with more than one
 // instance) can serve one app. The entry has no runtime dependency: it takes a pool of `pg`, of
 // `@neondatabase/serverless` or of PGlite. `migrate` makes the tables.
+import { fromBase64, toBase64 } from '@dovetail-ts/protocol'
 import type { NotificationResource } from '@dovetail-ts/protocol'
 import type { BusMessage, ServerBus } from './bus'
 import { TooLargeError } from './stores'
@@ -219,6 +220,33 @@ insert into dovetail_doc_updates (room, doc, body)
 select room, doc, $5::text from grown
 returning id`
 
+// One statement, because a pool has no transaction (ADR 0029). It locks the loaded rows, and
+// changes them only when each one is still there: thus a second compaction changes nothing. A
+// later append has a row that is not in $3, so it stays. The size loses the old rows, and gets
+// the merged update.
+const COMPACT = `
+with old as (
+  select id, length(body)::bigint as n from dovetail_doc_updates
+  where room = $1 and doc = $2 and id = any($3::bigint[])
+  for update
+), ok as (
+  select (select count(*) from old) = cardinality($3::bigint[]) as ok
+), gone as (
+  delete from dovetail_doc_updates u using old, ok
+  where ok.ok and u.id = old.id and old.id <> $4::bigint
+  returning old.n
+), kept as (
+  update dovetail_doc_updates u set body = $5::text from old, ok
+  where ok.ok and u.id = old.id and old.id = $4::bigint
+  returning old.n
+)
+update dovetail_docs d
+set bytes = d.bytes - (select coalesce(sum(n), 0) from gone) - (select coalesce(sum(n), 0) from kept)
+  + length($5::text)
+from ok
+where ok.ok and d.room = $1 and d.doc = $2
+returning d.bytes`
+
 /**
  * A DocPersistence in Postgres. `maxDocBytes` (default 16 MiB of base64) limits each document, as
  * in the memory store.
@@ -250,6 +278,23 @@ export class PostgresDocPersistence implements DocPersistence {
       [room, doc],
     )
     return rows.map(row => row.body)
+  }
+
+  async compact(
+    room: string,
+    doc: string,
+    merge: (updates: Uint8Array[]) => Uint8Array,
+  ): Promise<boolean> {
+    const { rows } = await this.#db.query<{ id: string | number; body: string }>(
+      'select id, body from dovetail_doc_updates where room = $1 and doc = $2 order by id',
+      [room, doc],
+    )
+    const last = rows.at(-1)
+    if (!last || rows.length < 2) return false
+    const merged = toBase64(merge(rows.map(row => fromBase64(row.body))))
+    const ids = rows.map(row => String(row.id))
+    const done = await this.#db.query(COMPACT, [room, doc, ids, String(last.id), merged])
+    return done.rows.length > 0
   }
 }
 
