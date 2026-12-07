@@ -1,16 +1,23 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { PresencePeer } from '@dovetail-ts/core'
-import type { JsonObject } from '@dovetail-ts/protocol'
+import type { JsonObject, JsonValue } from '@dovetail-ts/protocol'
 import {
+  boardMove,
   cellPresence,
   latticeBridge,
   latticeRoom,
   latticeServerBridge,
   liveRows,
+  mapSource,
   parseLatticeRoom,
   setCell,
 } from '../src/lattice.ts'
-import type { CollabSessionLike, LatticeTransaction, RowsRequestLike } from '../src/lattice.ts'
+import type {
+  CollabSessionLike,
+  LatticeTransaction,
+  RowsRequestLike,
+  SharedMapLike,
+} from '../src/lattice.ts'
 import { until, world } from './world.ts'
 
 let current: ReturnType<typeof world> | undefined
@@ -384,5 +391,219 @@ describe('the Lattice transport bridge', () => {
       }),
     ).toEqual({ ok: true })
     expect(seen).toEqual(['notes'])
+  })
+})
+
+/** A SharedMap in memory, as the Yjs engine gives it. `remote` changes it as a peer does. */
+function sharedMap() {
+  const values = new Map<string, JsonValue>()
+  const listeners = new Set<(keys: string[], origin: unknown) => void>()
+  const emit = (key: string, origin: unknown) => {
+    for (const listener of [...listeners]) listener([key], origin)
+  }
+  const origins: unknown[] = []
+  const map: SharedMapLike = {
+    get: key => values.get(key),
+    set: (key, value, origin) => {
+      values.set(key, value)
+      origins.push(origin)
+      emit(key, origin)
+    },
+    delete: (key, origin) => {
+      values.delete(key)
+      origins.push(origin)
+      emit(key, origin)
+    },
+    entries: () => [...values.entries()],
+    onChange: listener => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+  return {
+    map,
+    origins,
+    remote: (key: string, value: JsonValue | undefined) =>
+      value === undefined ? map.delete(key, 'peer') : map.set(key, value, 'peer'),
+  }
+}
+
+type Issue = { id: string; title: string; status: string; rank: number }
+
+/** The issue of an entry. A value from a peer is not trusted, so it checks each field. */
+const issueOf = (id: string, value: JsonValue): Issue | undefined => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const { title, status, rank } = value
+  if (typeof title !== 'string' || typeof status !== 'string' || typeof rank !== 'number')
+    return undefined
+  return { id, title, status, rank }
+}
+const issueValue = ({ title, status, rank }: Issue): JsonValue => ({ title, status, rank })
+const byRank = (a: Issue, b: Issue) => a.rank - b.rank
+
+const pageOf = (start: number, end: number) => ({ range: { start, end } })
+
+describe('a data source on a shared map', () => {
+  it('gives the valid entries as rows, in id order, a page at a time', async () => {
+    const { map, remote } = sharedMap()
+    remote('b', { title: 'Two', status: 'todo', rank: 0 })
+    remote('a', { title: 'One', status: 'todo', rank: 1 })
+    remote('x', { title: 7 })
+    const source = mapSource(map, { rowOf: issueOf, valueOf: issueValue })
+    expect(source.capabilities).toEqual({
+      sort: false,
+      filter: false,
+      group: false,
+      aggregate: false,
+      pivot: false,
+      tree: false,
+      count: true,
+      transactions: true,
+      push: true,
+    })
+    expect(source.rows().map(row => row.id)).toEqual(['a', 'b'])
+    expect(source.getRowId({ id: 'a', title: '', status: '', rank: 0 })).toBe('a')
+    const signal = new AbortController().signal
+    expect(await source.getRows(pageOf(1, 5), signal)).toEqual({
+      rows: [{ id: 'b', title: 'Two', status: 'todo', rank: 0 }],
+      count: 2,
+    })
+    expect((await source.getRows({}, signal)).rows).toHaveLength(2)
+    const aborted = new AbortController()
+    aborted.abort()
+    await expect(source.getRows({}, aborted.signal)).rejects.toThrow()
+    // A compare function orders the rows, and the id breaks a tie, so each peer has one order.
+    remote('c', { title: 'Three', status: 'todo', rank: 0 })
+    const ranked = mapSource(map, { rowOf: issueOf, valueOf: issueValue, compare: byRank })
+    expect(ranked.rows().map(row => row.id)).toEqual(['b', 'c', 'a'])
+  })
+
+  it('gives each change of the map to a subscriber as a transaction', () => {
+    const { map, remote } = sharedMap()
+    remote('a', { title: 'One', status: 'todo', rank: 0 })
+    remote('bad', 'not an issue')
+    const source = mapSource(map, { rowOf: issueOf, valueOf: issueValue })
+    const txs: LatticeTransaction<Issue>[] = []
+    const stop = source.subscribe(tx => txs.push(tx))
+    remote('a', { title: 'One B', status: 'todo', rank: 0 })
+    remote('b', { title: 'Two', status: 'done', rank: 0 })
+    // A value that is not valid removes the row, and an entry that was never a row is no change.
+    remote('a', { title: null })
+    remote('bad', 'still not an issue')
+    remote('b', undefined)
+    stop()
+    remote('c', { title: 'Late', status: 'todo', rank: 0 })
+    expect(txs).toEqual([
+      { v: 1, update: [{ id: 'a', title: 'One B', status: 'todo', rank: 0 }] },
+      { v: 1, add: [{ id: 'b', title: 'Two', status: 'done', rank: 0 }] },
+      { v: 1, remove: ['a'] },
+      { v: 1, remove: ['b'] },
+    ])
+  })
+
+  it('writes each edit back into the map, with the origin of the source', async () => {
+    const { map, remote, origins } = sharedMap()
+    remote('a', { title: 'One', status: 'todo', rank: 0 })
+    const source = mapSource(map, { rowOf: issueOf, valueOf: issueValue, origin: 'me' })
+    const result = await source.mutate([
+      { type: 'update', id: 'a', changes: { title: 'One B' } },
+      { type: 'add', row: { id: 'b', title: 'Two', status: 'todo', rank: 1 } },
+      { type: 'add', row: { id: 'a', title: 'Copy', status: 'todo', rank: 2 } },
+      { type: 'update', id: 'zz', changes: { title: 'None' } },
+      { type: 'remove', id: 'zz' },
+      { type: 'remove', id: 'b' },
+    ])
+    expect(result.results).toEqual([
+      { status: 'ok', id: 'a', row: { id: 'a', title: 'One B', status: 'todo', rank: 0 } },
+      { status: 'ok', id: 'b', row: { id: 'b', title: 'Two', status: 'todo', rank: 1 } },
+      { status: 'error', id: 'a', message: 'a row with the id a exists' },
+      { status: 'error', id: 'zz', message: 'no row with the id zz' },
+      { status: 'error', id: 'zz', message: 'no row with the id zz' },
+      { status: 'ok', id: 'b' },
+    ])
+    expect(result.transaction).toEqual({
+      v: 1,
+      update: [{ id: 'a', title: 'One B', status: 'todo', rank: 0 }],
+      add: [{ id: 'b', title: 'Two', status: 'todo', rank: 1 }],
+      remove: ['b'],
+    })
+    expect(map.entries()).toEqual([['a', { title: 'One B', status: 'todo', rank: 0 }]])
+    expect(origins.slice(1)).toEqual(['me', 'me', 'me'])
+  })
+
+  it('merges an update into the value of the map at the time of the write', async () => {
+    const { map, remote } = sharedMap()
+    remote('a', { title: 'One', status: 'todo', rank: 0 })
+    const source = mapSource(map, { rowOf: issueOf, valueOf: issueValue })
+    const [row] = source.rows()
+    remote('a', { title: 'One', status: 'doing', rank: 0 })
+    await source.update(row!.id, { title: 'Renamed' })
+    expect(map.get('a')).toEqual({ title: 'Renamed', status: 'doing', rank: 0 })
+    await expect(source.update('zz', { title: 'x' })).rejects.toThrow(/zz/)
+  })
+
+  it('gives the items of a timeline, and writes a new span back', async () => {
+    type Bar = { id: string; start: number; end: number; label: string }
+    const { map, remote } = sharedMap()
+    remote('a', { start: 0, end: 3, label: 'Design' })
+    const source = mapSource<Bar>(map, {
+      rowOf: (id, value) => {
+        if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+        const { start, end, label } = value
+        if (typeof start !== 'number' || typeof end !== 'number' || typeof label !== 'string')
+          return undefined
+        return { id, start, end, label }
+      },
+      valueOf: ({ start, end, label }) => ({ start, end, label }),
+    })
+    expect(source.rows()).toEqual([{ id: 'a', start: 0, end: 3, label: 'Design' }])
+    await source.update('a', { start: 2, end: 5 })
+    expect(source.rows()).toEqual([{ id: 'a', start: 2, end: 5, label: 'Design' }])
+  })
+})
+
+describe('a board move on a shared map', () => {
+  const setup = () => {
+    const { map, remote } = sharedMap()
+    remote('a', { title: 'A', status: 'todo', rank: 0 })
+    remote('b', { title: 'B', status: 'todo', rank: 1 })
+    remote('c', { title: 'C', status: 'todo', rank: 2 })
+    remote('d', { title: 'D', status: 'done', rank: 0 })
+    const source = mapSource(map, { rowOf: issueOf, valueOf: issueValue, compare: byRank })
+    const move = boardMove(source, { lane: 'status', rank: 'rank' })
+    const lane = (status: string) =>
+      source
+        .rows()
+        .filter(row => row.status === status)
+        .map(row => row.id)
+    const row = (id: string) => source.rows().find(issue => issue.id === id)!
+    return { map, source, move, lane, row }
+  }
+
+  it('moves a card down in its lane: the card leaves its old place first', async () => {
+    const { move, lane, row } = setup()
+    await move(row('a'), 'todo', 1, 'todo')
+    expect(lane('todo')).toEqual(['b', 'a', 'c'])
+    await move(row('c'), 'todo', 0, 'todo')
+    expect(lane('todo')).toEqual(['c', 'b', 'a'])
+  })
+
+  it('moves a card to another lane, at the top, the end and between two cards', async () => {
+    const { move, lane, row } = setup()
+    await move(row('a'), 'done', 1, 'todo')
+    expect(lane('done')).toEqual(['d', 'a'])
+    await move(row('b'), 'done', 0, 'todo')
+    expect(lane('done')).toEqual(['b', 'd', 'a'])
+    await move(row('c'), 'done', 2, 'todo')
+    expect(lane('done')).toEqual(['b', 'd', 'c', 'a'])
+    await move(row('d'), 'empty', 0, 'done')
+    expect(lane('empty')).toEqual(['d'])
+  })
+
+  it('rejects when the write fails, so the board puts the card back', async () => {
+    const { map, move, row } = setup()
+    const card = row('a')
+    map.delete('a')
+    await expect(move(card, 'done', 0, 'todo')).rejects.toThrow(/a/)
   })
 })
