@@ -100,7 +100,7 @@ async function twoPanes(first: typeof ANN = ANN): Promise<[Pane, Pane]> {
 }
 
 /** The position of `text` in the editor. */
-function find(editor: Editor, text: string): number {
+function positionOf(editor: Editor, text: string): number {
   let found = -1
   editor.state.doc.descendants((node, pos) => {
     const index = node.isText ? (node.text ?? '').indexOf(text) : -1
@@ -237,7 +237,7 @@ describe('comment threads', () => {
   it('anchors a thread on a selection, follows edits, and syncs replies and state', async () => {
     const [a, b] = await twoPanes()
     a.editor.commands.insertContent('Fix this word please')
-    const from = find(a.editor, 'word')
+    const from = positionOf(a.editor, 'word')
     a.editor.commands.setTextSelection({ from, to: from + 4 })
     const thread = a.dovetail.threads.create('Which word?')
 
@@ -349,7 +349,7 @@ describe('comment edit and remove', () => {
   /** A thread of Ann on "word", with a reply of Bob one second later. */
   function discussion(a: Pane, b: Pane) {
     a.editor.commands.insertContent('Fix this word please')
-    const from = find(a.editor, 'word')
+    const from = positionOf(a.editor, 'word')
     a.editor.commands.setTextSelection({ from, to: from + 4 })
     const thread = a.dovetail.threads.create('Which word?')
     now += 1000
