@@ -33,6 +33,14 @@ export function notificationStoreCases(name: string, make: () => Promise<Notific
       expect(await store.list('u1', { before: 'nope' })).toEqual({ data: [], next: null })
     })
 
+    it('uses the default page size for a limit that is not a finite number', async () => {
+      const store = await make()
+      await store.add('u1', notification('n1', at(1)))
+      await store.add('u1', notification('n2', at(2)))
+      const page = await store.list('u1', { limit: Number.NaN })
+      expect(page.data.map(n => n.id)).toEqual(['n2', 'n1'])
+    })
+
     it('gives the next page also when the cursor notification left the filter', async () => {
       const store = await make()
       for (let i = 1; i <= 4; i++) await store.add('u1', notification(`n${i}`, at(i)))

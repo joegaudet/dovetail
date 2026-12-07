@@ -136,7 +136,8 @@ export class MemoryNotificationStore implements NotificationStore {
   }
 
   async list(userId: string, query: NotificationQuery): Promise<NotificationPage> {
-    const limit = Math.min(Math.max(query.limit ?? 20, 1), 100)
+    const asked = Math.trunc(query.limit ?? 20)
+    const limit = Number.isFinite(asked) ? Math.min(Math.max(asked, 1), 100) : 20
     let items = [...this.#of(userId)].reverse()
     if (query.before !== undefined) {
       // The cursor can be a notification that left the filter, as one that is now read.
