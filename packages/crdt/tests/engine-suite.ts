@@ -192,6 +192,114 @@ export function engineSuite<H extends DocHandle>(fixture: EngineFixture<H>): voi
     })
   })
 
+  describe('shared lists', () => {
+    if (!fixture.capabilities.sheet) {
+      it('throw a CapabilityError for sheet', () => {
+        expect(() => make().list('rows:s1')).toThrow(CapabilityError)
+      })
+      return
+    }
+
+    it('insert, read and delete values in order', () => {
+      const rows = make().list('rows:s1')
+      rows.insert(0, ['r1', 'r2', 'r3'])
+      rows.insert(2, ['r9'])
+      expect(rows.toArray()).toEqual(['r1', 'r2', 'r9', 'r3'])
+      expect(rows.get(2)).toBe('r9')
+      expect(rows.get(4)).toBeUndefined()
+      rows.delete(1, 2)
+      expect(rows.toArray()).toEqual(['r1', 'r3'])
+    })
+
+    it('keep JSON values', () => {
+      const cols = make().list('cols:s1')
+      cols.insert(0, [{ id: 'c1', width: 120 }, null, 3])
+      expect(cols.toArray()).toEqual([{ id: 'c1', width: 120 }, null, 3])
+    })
+
+    it('give the delta and the origin to onChange, for local and merged changes', () => {
+      const a = make()
+      const b = peer(a)
+      const seen: [unknown, unknown][] = []
+      b.list('rows:s1').onChange((delta, origin) => seen.push([delta, origin]))
+      b.list('rows:s1').insert(0, ['r1', 'r2'], 'me')
+      a.applyUpdate(b.encodeUpdate(a.encodeStateVector()))
+      a.list('rows:s1').delete(0, 1)
+      sync(a, b)
+      expect(seen).toEqual([
+        [[{ insert: ['r1', 'r2'] }], 'me'],
+        [[{ delete: 1 }], REMOTE],
+      ])
+    })
+
+    it('stop the listener with the returned function', () => {
+      const rows = make().list('rows:s1')
+      let calls = 0
+      const stop = rows.onChange(() => calls++)
+      rows.insert(0, ['r1'])
+      stop()
+      rows.insert(0, ['r0'])
+      expect(calls).toBe(1)
+    })
+
+    it('converge when two offline peers insert and delete at the same time', () => {
+      const a = make()
+      a.list('rows:s1').insert(0, ['r1', 'r2', 'r3'])
+      const b = peer(a)
+      a.list('rows:s1').delete(1, 1)
+      b.list('rows:s1').insert(2, ['r4'])
+      sync(a, b)
+      expect(a.list('rows:s1').toArray()).toEqual(b.list('rows:s1').toArray())
+      expect(a.list('rows:s1').toArray()).toEqual(['r1', 'r4', 'r3'])
+    })
+
+    it('converge through a pipe', () => {
+      const a = make()
+      const b = peer(a)
+      pipe(a, b)
+      a.list('rows:s1').insert(0, ['r1'])
+      b.list('rows:s1').insert(1, ['r2'])
+      expect(b.list('rows:s1').toArray()).toEqual(['r1', 'r2'])
+      expect(a.list('rows:s1').toArray()).toEqual(['r1', 'r2'])
+    })
+
+    it('keep the list in a snapshot', () => {
+      const a = make()
+      a.list('rows:s1').insert(0, ['r1', 'r2'])
+      expect(peer(a).list('rows:s1').toArray()).toEqual(['r1', 'r2'])
+    })
+
+    if (fixture.capabilities.undo) {
+      it('undo the list changes of the local origin only', () => {
+        const a = make()
+        const b = peer(a)
+        pipe(a, b)
+        const mine = a.undoScope?.('me')
+        if (!mine) throw new Error('No undo scope.')
+        a.list('rows:s1').insert(0, ['mine'], 'me')
+        b.list('rows:s1').insert(1, ['theirs'])
+        expect(mine.undo()).toBe(true)
+        expect(a.list('rows:s1').toArray()).toEqual(['theirs'])
+        expect(b.list('rows:s1').toArray()).toEqual(['theirs'])
+        expect(mine.redo()).toBe(true)
+        expect(b.list('rows:s1').toArray()).toEqual(['mine', 'theirs'])
+        mine.destroy()
+      })
+    }
+
+    if (fixture.capabilities.history) {
+      it('restore a list from a version', () => {
+        const a = make()
+        a.list('rows:s1').insert(0, ['r1', 'r2'])
+        const v1 = a.versions?.create()
+        if (!v1) throw new Error('No version.')
+        a.list('rows:s1').delete(0, 2)
+        a.versions?.restore(v1.id)
+        expect(a.list('rows:s1').toArray()).toEqual(['r1', 'r2'])
+      })
+    }
+  })
+
   describe('awareness', () => {
     it('sends the local state and applies remote states', () => {
       const a = make()

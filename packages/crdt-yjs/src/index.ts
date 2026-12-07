@@ -10,6 +10,8 @@ import type {
   EngineCapabilities,
   JsonObject,
   JsonValue,
+  ListDelta,
+  SharedList,
   SharedMap,
   UndoScope,
   Version,
@@ -33,6 +35,7 @@ export class YjsEngine implements DocEngine {
     undo: true,
     history: true,
     commentAnchors: true,
+    sheet: true,
   }
 
   constructor(readonly now: () => number) {}
@@ -98,6 +101,23 @@ export class YjsDocHandle implements DocHandle {
           listener([...event.keysChanged], event.transaction.origin)
         map.observe(observer)
         return () => map.unobserve(observer)
+      },
+    }
+  }
+
+  list(name: string): SharedList {
+    const array = this.doc.getArray<JsonValue>(name)
+    const doc = this.doc
+    return {
+      get: index => array.get(index),
+      toArray: () => array.toArray(),
+      insert: (index, values, origin) => doc.transact(() => array.insert(index, values), origin),
+      delete: (index, count, origin) => doc.transact(() => array.delete(index, count), origin),
+      onChange(listener) {
+        const observer = (event: Y.YArrayEvent<JsonValue>) =>
+          listener(event.changes.delta as ListDelta, event.transaction.origin)
+        array.observe(observer)
+        return () => array.unobserve(observer)
       },
     }
   }

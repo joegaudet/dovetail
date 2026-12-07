@@ -9,11 +9,12 @@ import type {
   DocVersions,
   EngineCapabilities,
   JsonValue,
+  SharedList,
   SharedMap,
   UndoScope,
   Version,
 } from '@dovetail-ts/crdt'
-import { JsonAwareness } from '@dovetail-ts/crdt'
+import { CapabilityError, JsonAwareness } from '@dovetail-ts/crdt'
 
 export interface LoroEngineOptions {
   /** The clock of the version dates. The default is `Date.now`. */
@@ -36,6 +37,7 @@ export class LoroEngine implements DocEngine {
     undo: true,
     history: true,
     commentAnchors: true,
+    sheet: false,
   }
 
   constructor(readonly now: () => number) {}
@@ -114,6 +116,11 @@ export class LoroDocHandle implements DocHandle {
   onUpdate(listener: (update: Uint8Array, origin: unknown) => void): () => void {
     this.#listeners.add(listener)
     return () => this.#listeners.delete(listener)
+  }
+
+  /** Sheets on Loro wait for a list on `LoroMovableList` (FW-3). */
+  list(_name: string): SharedList {
+    throw new CapabilityError(this.engine.name, 'sheet')
   }
 
   map(name: string): SharedMap {

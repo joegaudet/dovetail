@@ -12,6 +12,7 @@ describe('automergeEngine', () => {
       undo: false,
       history: true,
       commentAnchors: true,
+      sheet: false,
     },
     insert: (handle, index, text, origin) =>
       handle.change(doc => {
