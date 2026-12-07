@@ -117,11 +117,13 @@ module Dovetail
     def list(user_id, filter: "all", before: nil, limit: 20)
       limit = limit.to_i.clamp(1, 100)
       @lock.synchronize do
-        items = of(user_id).reverse.select(&FILTERS.fetch(filter))
+        items = of(user_id).reverse
         if before
+          # The cursor can be a notification that left the filter, as one that is now read.
           at = items.index { |n| n["id"] == before }
           items = at ? items.drop(at + 1) : []
         end
+        items = items.select(&FILTERS.fetch(filter))
         data = items.first(limit).map { |n| copy(n) }
         { data: data, next: items.size > limit ? data.last["id"] : nil }
       end

@@ -5,8 +5,9 @@ Status: proposed (2026-12-06)
 ## Context
 
 ADR 0028 keeps the updates of each document until the host deletes them. A busy document gets
-more rows each day, and a sync loads all of them. The Kiln tracker (its WI-10) merges the updates
-of each document into one snapshot each day, through `DocPersistence`.
+more rows each day, and a sync loads all of them. The storage section of the Kiln
+tracker PRD tells that the Kiln server merges the updates of each document into one snapshot
+each day, through `DocPersistence`.
 
 A host cannot do this safely on its own:
 
