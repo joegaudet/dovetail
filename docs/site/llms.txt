@@ -24,7 +24,7 @@ Source: https://github.com/joegaudet/dovetail
 1. Call `configure()` of the `dovetail` service one time, for example in the application
    route. Give it `transport`, `user`, `getToken` and `sink: storeSink(store)`. `getToken` is
    necessary when the server has `authenticate`, unless the server sets `allowAnonymous`.
-2. Write through `dovetail.write(room, op)`, not through the store. Then the write is
+2. Write through `dovetail.write(room, op)`. Do not write through the store. Then the write is
    optimistic, and it waits in the queue while the client is offline.
 3. For a room with a document, call `dovetail.doc()` before `dovetail.presence()`, or use
    `<Dovetail::Editor @room>`. Then the room has one awareness.

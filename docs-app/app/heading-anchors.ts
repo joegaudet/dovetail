@@ -1,4 +1,5 @@
 import { modifier } from 'ember-modifier'
+import { buttonAttributes, buttonClasses } from '@ember-joinery/ember'
 
 /**
  * Gives each section heading (h2, h3 with an id) a link to itself, so a section can be shared,
@@ -24,6 +25,30 @@ export function linkHeadings(element: HTMLElement, hash: string): boolean {
 }
 
 /**
+ * Gives each code sample of the prose a Joinery copy button. An example keeps its own code.
+ */
+export function addCopyButtons(element: HTMLElement): void {
+  for (const pre of element.querySelectorAll<HTMLElement>('pre')) {
+    if (pre.closest('.example') || pre.querySelector('.code-copy')) continue
+    const code = pre.textContent ?? ''
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = `${buttonClasses({ variant: 'outline', size: 'xs' })} code-copy`
+    for (const [name, value] of Object.entries(
+      buttonAttributes({ variant: 'outline', size: 'xs' }),
+    ))
+      if (value) button.setAttribute(name, value)
+    button.textContent = 'Copy'
+    button.addEventListener('click', () => {
+      void navigator.clipboard?.writeText(code)
+      button.textContent = 'Copied'
+      setTimeout(() => (button.textContent = 'Copy'), 1500)
+    })
+    pre.prepend(button)
+  }
+}
+
+/**
  * Runs once the page's prose is in the DOM, and again as parts of it render later (API docs,
  * examples): their headings get links too, and the hash scrolls once its target appears.
  */
@@ -31,8 +56,9 @@ export const headingAnchors = modifier((element: HTMLElement) => {
   let hash = window.location.hash
   const run = () => {
     if (linkHeadings(element, hash)) hash = ''
+    addCopyButtons(element)
   }
-  // Adding a link is itself a mutation, but the second pass finds nothing new and stops.
+  // Adding a link or a button is itself a mutation, but the second pass finds nothing new.
   const observer = new MutationObserver(run)
   observer.observe(element, { childList: true, subtree: true })
   run()

@@ -23,6 +23,6 @@ keeps the other files of `.claude/`. Add `--dry-run` to see the files that it wr
 | `dovetail-testing` | `inPageServer`, `FakeHub`, `NetworkSwitch`, `FakeClock`, the harnesses and the `should` matchers.        |
 
 The skills follow the rules of this guide. For example, a server that an agent writes has an
-`authorize` hook that returns `true` only, and a test that it writes uses a harness, not a raw DOM
+`authorize` hook that returns `true` only, and a test that it writes uses a harness in place of a raw DOM
 query. Read [Security](../servers/security.md) and [Test support](../testing/test-support.md) for
 the full rules.

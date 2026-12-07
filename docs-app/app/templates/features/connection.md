@@ -75,8 +75,8 @@ Read [Auth hooks](auth-hooks.md) for when `getToken` is necessary.
 - `onReset` runs after a join ack with `reset: true`, before the `onJoin` listeners. Read
   [The store feed](store-feed.md).
 - `retain(room)` joins a room and gives a release function. The connection leaves the room when
-  the last holder releases it. Use it, not `join` and `leave`, when more than one part of an app
-  uses a room.
+  the last holder releases it. When more than one part of an app uses a room, use `retain` in
+  place of `join` and `leave`.
 - `holders(room)` gives the number of `retain` calls that are not released.
   `onHoldersChange(listener)` runs with the room after each change. The
   [Inspector](../testing/inspector.md) shows the count of each room.

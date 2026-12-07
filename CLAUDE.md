@@ -4,6 +4,8 @@ The plan and every decision behind it: [docs/plan.md](docs/plan.md). The decisio
 [docs/adr/](docs/adr/). The wire protocol is in [docs/protocol.md](docs/protocol.md). Change a
 decision only with the maintainer's agreement, and record the change in the plan and in an ADR.
 
+Before a change to the site, the guide or a demo, read https://ember-workbench.dev/BRAND.md.
+
 ## The gate
 
 Use Node 24. The default Node 22 of this machine stops ESLint with `ERR_REQUIRE_CYCLE_MODULE`.

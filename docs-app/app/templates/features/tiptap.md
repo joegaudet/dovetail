@@ -141,7 +141,7 @@ with a `DocSession` of `@dovetail-ts/core`, or with a hosted adapter.
   Two replies at the same time both stay.
 - `threads.edit(commentId, body)` changes the body of a comment, and sets its `editedAt` date.
   It gives the changed comment. Each comment has its own key in the document, and an edit
-  writes only that key. Thus a reply or an edit of another comment at the same time stays. When
+  writes only that key. So a reply or an edit of another comment at the same time stays. When
   two users change the same comment at the same time, one change stays.
 - `threads.remove(commentId)` removes a comment. The record stays in the thread with an empty
   `body` and `deleted: true`, so the replies keep their place. Show a removed comment as
@@ -154,8 +154,8 @@ with a `DocSession` of `@dovetail-ts/core`, or with a hosted adapter.
 - `threads.subscribe(listener)` tells you about each change, also the changes of peers.
 - The editor shows each open thread with the `dovetail-comment` class and a `data-thread-id`
   attribute. Give the class a style.
-- The author of a comment (`by`), and the name and color of a caret, are client data, not a
-  verified identity. A changed client can write any author or name. If the author must be true,
+- The author of a comment (`by`), and the name and color of a caret, are client data. They are
+  not a verified identity. A changed client can write any author or name. If the author must be true,
   make the server check it: the `authorizeAwareness` hook checks the presence state, and your own
   server code must check the thread data.
 - `edit`, `remove` and `removeThread` do not check the author. Any user of the document can call
@@ -205,6 +205,6 @@ its own entry, so an app installs only the libraries of its engine:
   `@tiptap/pm`.
 - `loroBinding` uses the sync, undo and caret plugins of `loro-prosemirror`. The plugins start
   after a timeout, so wait one task before the first edit. `loro-prosemirror` imports the
-  `prosemirror-*` packages, not `@tiptap/pm`. Make sure that the app has one copy of each, or
+  `prosemirror-*` packages directly. Make sure that the app has one copy of each, or
   ProseMirror gives "Applying a mismatched transaction".
 - Automerge has no binding: read [the capability matrix](crdt-engines.md).

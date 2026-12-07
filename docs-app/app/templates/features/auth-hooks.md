@@ -78,7 +78,7 @@ end
 - Set `allowAnonymous: true` (Ruby: `allow_anonymous: true`) to give a missing or blank token to
   the hook as `undefined` (Ruby: `nil`). Never give a blank token to a database query:
   `User.find_by(dovetail_token: nil)` finds the first user with no token.
-- Keep a digest of each token, not the token, and compare it in constant time
+- Keep a digest of each token. Do not keep the token. Compare the digest in constant time
   (`timingSafeEqual` of `node:crypto`, Ruby `ActiveSupport::SecurityUtils.secure_compare`).
 - `authorize` gives true or false. Only `true` allows: `undefined` or another value refuses. A
   refusal is an `error` with the code `forbidden`. Without the hook, each join and each write is

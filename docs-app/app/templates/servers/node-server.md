@@ -238,7 +238,7 @@ The rules of the bus:
 - An error of `publish` goes to `onError`. The members on the same server get the change.
 - A server adds the feed ops of another server only to a room that it has.
 - A server removes the awareness state of a client of another server after `awarenessTimeout`
-  with no update. Thus a server that stops does not leave its states.
+  with no update. So a server that stops does not leave its states.
 - `close()` stops the listener of the bus.
 
 What changes with a bus:

@@ -85,8 +85,8 @@ The Ember service takes `awayAfter`, `typingTimeout`, `pointerThrottle` and `clo
 - `state` is `{ self, peers }`. Each change makes a new object.
 - Each `Presence` has `user`, `status` (`online` or `away`), `typing`, `pointer` (`{ x, y }` or
   null) and `extra` (the other JSON fields). Each peer also has its `clientId`.
-- The pointer field is `pointer`, not `cursor`, because the Yjs carets use the awareness field
-  `cursor` for the editor selection.
+- The pointer field is `pointer`. The Yjs carets use the awareness field `cursor` for the editor
+  selection.
 - Remote states are not trusted. `readPresence(state)` checks each one: a state with no valid
   user is not a peer, and a field that is not valid gets its default. Other peers show gray
   (`#6b7280`) for a color that `isHexColor` refuses, and drop an `avatarUrl` that is not an

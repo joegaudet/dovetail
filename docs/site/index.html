@@ -42,10 +42,11 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- The font loads after the first paint; the system font shows until then. -->
+    <!-- Inter and JetBrains Mono, the two fonts of each Workbench site (BRAND.md section 10).
+         They load after the first paint; the system fonts show until then. -->
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap"
       media="print"
       onload="this.media = 'all'"
     />
@@ -121,7 +122,7 @@
       <div class="container hero">
         <div class="hero-copy dark">
           <p class="eyebrow">
-            Real-time and offline sync for Ember
+            For WarpDrive and Tiptap, with Node and Rails servers
             <span
               class="jn-badge group/badge jn-badge-variant-outline"
               data-slot="badge"
@@ -129,10 +130,10 @@
               >Preview</span
             >
           </p>
-          <h1>Every tab, every user, <span class="accent-text">in one joint.</span></h1>
+          <h1>Real-time and offline sync <span class="accent-text">for Ember.</span></h1>
           <p class="hero-sub">
-            Dovetail pushes server changes into the WarpDrive store, applies optimistic writes,
-            queues writes when the client is offline, and gives live co-edit in Tiptap through
+            Dovetail pushes server changes into the WarpDrive store, applies optimistic writes, and
+            queues writes when the client is offline. It also gives live co-edit in Tiptap through
             CRDTs, with presence and notifications.
           </p>
           <div class="hero-actions">
@@ -181,7 +182,7 @@
             ></iframe>
           </div>
           <p class="demo-caption">
-            This is not a video. Two clients run in this page on an in-page server, with no network.
+            Two clients run in this page on an in-page server, with no network.
           </p>
         </div>
       </div>
@@ -249,7 +250,7 @@
         <p>
           <code>&lt;Dovetail::Editor&gt;</code> co-edits a document of a room through a CRDT, with
           remote carets, per-user undo, version history and anchored comments. The engine is
-          pluggable: one <code>DocEngine</code> interface, three engines.
+          pluggable: three engines implement the <code>DocEngine</code> interface.
         </p>
         <div class="jn-table-container" data-slot="table-container">
           <table class="jn-table" data-slot="table">
@@ -383,10 +384,10 @@
       <section id="notifications">
         <p class="eyebrow">Notifications</p>
         <h2>
-          One stream, three surfaces<a
+          Toasts, an inbox and activity feeds<a
             class="section-link"
             href="#notifications"
-            aria-label="Link to “One stream, three surfaces”"
+            aria-label="Link to “Toasts, an inbox and activity feeds”"
             >#</a
           >
         </h2>
@@ -530,37 +531,37 @@
         <p>The second command is only for notifications and co-edit.</p>
         <pre
           data-lang="bash"
-        ><code><span class="line"><span style="color:#FFB757">pnpm</span><span style="color:#ADDCFF"> add</span><span style="color:#ADDCFF"> @dovetail-ts/core</span><span style="color:#ADDCFF"> @dovetail-ts/ember</span><span style="color:#ADDCFF"> @dovetail-ts/warp-drive</span><span style="color:#ADDCFF"> @dovetail-ts/transport-ws</span></span>
-<span class="line"><span style="color:#FFB757">pnpm</span><span style="color:#ADDCFF"> add</span><span style="color:#ADDCFF"> @dovetail-ts/notifications</span><span style="color:#ADDCFF"> @dovetail-ts/tiptap</span><span style="color:#ADDCFF"> @dovetail-ts/crdt-yjs</span></span>
-<span class="line"><span style="color:#FFB757">pnpm</span><span style="color:#ADDCFF"> add</span><span style="color:#ADDCFF"> @ember-joinery/ember</span></span></code></pre>
+        ><code><span class="line"><span style="color:light-dark(#702C00, #FFB757);--shiki-light:#702C00;--shiki-dark:#FFB757">pnpm</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> add</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> @dovetail-ts/core</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> @dovetail-ts/ember</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> @dovetail-ts/warp-drive</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> @dovetail-ts/transport-ws</span></span>
+<span class="line"><span style="color:light-dark(#702C00, #FFB757);--shiki-light:#702C00;--shiki-dark:#FFB757">pnpm</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> add</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> @dovetail-ts/notifications</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> @dovetail-ts/tiptap</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> @dovetail-ts/crdt-yjs</span></span>
+<span class="line"><span style="color:light-dark(#702C00, #FFB757);--shiki-light:#702C00;--shiki-dark:#FFB757">pnpm</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> add</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> @ember-joinery/ember</span></span></code></pre>
         <div class="pair">
           <div>
             <p class="label-above">Configure the service</p>
             <pre
               data-lang="typescript"
-            ><code><span class="line"><span style="color:#FF9492">import</span><span style="color:#F0F3F6"> { WebSocketTransport } </span><span style="color:#FF9492">from</span><span style="color:#ADDCFF"> '@dovetail-ts/transport-ws'</span></span>
-<span class="line"><span style="color:#FF9492">import</span><span style="color:#F0F3F6"> { storeSink } </span><span style="color:#FF9492">from</span><span style="color:#ADDCFF"> '@dovetail-ts/warp-drive'</span></span>
+            ><code><span class="line"><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">import</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> { WebSocketTransport } </span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">from</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> '@dovetail-ts/transport-ws'</span></span>
+<span class="line"><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">import</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> { storeSink } </span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">from</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> '@dovetail-ts/warp-drive'</span></span>
 <span class="line"></span>
-<span class="line"><span style="color:#FF9492">await</span><span style="color:#91CBFF"> this</span><span style="color:#F0F3F6">.dovetail.</span><span style="color:#DBB7FF">configure</span><span style="color:#F0F3F6">({</span></span>
-<span class="line"><span style="color:#DBB7FF">  transport</span><span style="color:#F0F3F6">: () </span><span style="color:#FF9492">=></span><span style="color:#FF9492"> new</span><span style="color:#DBB7FF"> WebSocketTransport</span><span style="color:#F0F3F6">({ url: </span><span style="color:#ADDCFF">'wss://example.com/dovetail/ws'</span><span style="color:#F0F3F6"> }),</span></span>
-<span class="line"><span style="color:#DBB7FF">  getToken</span><span style="color:#F0F3F6">: () </span><span style="color:#FF9492">=></span><span style="color:#91CBFF"> this</span><span style="color:#F0F3F6">.session.token,</span></span>
-<span class="line"><span style="color:#F0F3F6">  user: { id: </span><span style="color:#ADDCFF">'u1'</span><span style="color:#F0F3F6">, name: </span><span style="color:#ADDCFF">'Ana Lima'</span><span style="color:#F0F3F6">, color: </span><span style="color:#ADDCFF">'#1d4ed8'</span><span style="color:#F0F3F6"> },</span></span>
-<span class="line"><span style="color:#F0F3F6">  sink: </span><span style="color:#DBB7FF">storeSink</span><span style="color:#F0F3F6">(</span><span style="color:#91CBFF">this</span><span style="color:#F0F3F6">.store),</span></span>
-<span class="line"><span style="color:#F0F3F6">})</span></span></code></pre>
+<span class="line"><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">await</span><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF"> this</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">.dovetail.</span><span style="color:light-dark(#622CBC, #DBB7FF);--shiki-light:#622CBC;--shiki-dark:#DBB7FF">configure</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">({</span></span>
+<span class="line"><span style="color:light-dark(#622CBC, #DBB7FF);--shiki-light:#622CBC;--shiki-dark:#DBB7FF">  transport</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">: () </span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">=></span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492"> new</span><span style="color:light-dark(#622CBC, #DBB7FF);--shiki-light:#622CBC;--shiki-dark:#DBB7FF"> WebSocketTransport</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">({ url: </span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF">'wss://example.com/dovetail/ws'</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> }),</span></span>
+<span class="line"><span style="color:light-dark(#622CBC, #DBB7FF);--shiki-light:#622CBC;--shiki-dark:#DBB7FF">  getToken</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">: () </span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">=></span><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF"> this</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">.session.token,</span></span>
+<span class="line"><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">  user: { id: </span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF">'u1'</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">, name: </span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF">'Ana Lima'</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">, color: </span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF">'#1d4ed8'</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> },</span></span>
+<span class="line"><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">  sink: </span><span style="color:light-dark(#622CBC, #DBB7FF);--shiki-light:#622CBC;--shiki-dark:#DBB7FF">storeSink</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">(</span><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF">this</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">.store),</span></span>
+<span class="line"><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">})</span></span></code></pre>
           </div>
           <div>
             <p class="label-above">Show a room</p>
             <pre
               data-lang="glimmer-ts"
-            ><code><span class="line"><span style="color:#FF9492">import</span><span style="color:#F0F3F6"> { Editor } </span><span style="color:#FF9492">from</span><span style="color:#ADDCFF"> '@dovetail-ts/ember/editor'</span></span>
+            ><code><span class="line"><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">import</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> { Editor } </span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">from</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> '@dovetail-ts/ember/editor'</span></span>
 <span class="line"></span>
-<span class="line"><span style="color:#F0F3F6">&#x3C;</span><span style="color:#72F088">template</span><span style="color:#F0F3F6">></span></span>
-<span class="line"><span style="color:#F0F3F6">  &#x3C;</span><span style="color:#FFB757">Editor</span><span style="color:#F0F3F6;font-style:italic"> @</span><span style="color:#91CBFF">room</span><span style="color:#F0F3F6">=</span><span style="color:#ADDCFF">'note:1'</span><span style="color:#F0F3F6;font-style:italic"> @</span><span style="color:#91CBFF">label</span><span style="color:#F0F3F6">=</span><span style="color:#ADDCFF">'Note'</span><span style="color:#FF9492"> as</span><span style="color:#91CBFF"> |editor|</span><span style="color:#F0F3F6">></span></span>
-<span class="line"><span style="color:#F0F3F6">    &#x3C;</span><span style="color:#FFB757">Dovetail::AvatarStack</span><span style="color:#F0F3F6;font-style:italic"> @</span><span style="color:#91CBFF">presence</span><span style="color:#F0F3F6">=</span><span style="color:#FF9492">{{</span><span style="color:#91CBFF">editor.presence</span><span style="color:#FF9492">}}</span><span style="color:#F0F3F6"> /></span></span>
-<span class="line"><span style="color:#F0F3F6">  &#x3C;/</span><span style="color:#FFB757">Editor</span><span style="color:#F0F3F6">></span></span>
-<span class="line"><span style="color:#F0F3F6">  &#x3C;</span><span style="color:#FFB757">Dovetail::ConnectionBadge</span><span style="color:#F0F3F6"> /></span></span>
-<span class="line"><span style="color:#F0F3F6">  &#x3C;</span><span style="color:#FFB757">Dovetail::SyncStatus</span><span style="color:#F0F3F6"> /></span></span>
-<span class="line"><span style="color:#F0F3F6">&#x3C;/</span><span style="color:#72F088">template</span><span style="color:#F0F3F6">></span></span></code></pre>
+<span class="line"><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">&#x3C;</span><span style="color:light-dark(#024C1A, #72F088);--shiki-light:#024C1A;--shiki-dark:#72F088">template</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">></span></span>
+<span class="line"><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">  &#x3C;</span><span style="color:light-dark(#702C00, #FFB757);--shiki-light:#702C00;--shiki-dark:#FFB757">Editor</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-light-font-style:italic;--shiki-dark:#F0F3F6;--shiki-dark-font-style:italic"> @</span><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF">room</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">=</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF">'note:1'</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-light-font-style:italic;--shiki-dark:#F0F3F6;--shiki-dark-font-style:italic"> @</span><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF">label</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">=</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF">'Note'</span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492"> as</span><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF"> |editor|</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">></span></span>
+<span class="line"><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">    &#x3C;</span><span style="color:light-dark(#702C00, #FFB757);--shiki-light:#702C00;--shiki-dark:#FFB757">Dovetail::AvatarStack</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-light-font-style:italic;--shiki-dark:#F0F3F6;--shiki-dark-font-style:italic"> @</span><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF">presence</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">=</span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">{{</span><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF">editor.presence</span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">}}</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> /></span></span>
+<span class="line"><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">  &#x3C;/</span><span style="color:light-dark(#702C00, #FFB757);--shiki-light:#702C00;--shiki-dark:#FFB757">Editor</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">></span></span>
+<span class="line"><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">  &#x3C;</span><span style="color:light-dark(#702C00, #FFB757);--shiki-light:#702C00;--shiki-dark:#FFB757">Dovetail::ConnectionBadge</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> /></span></span>
+<span class="line"><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">  &#x3C;</span><span style="color:light-dark(#702C00, #FFB757);--shiki-light:#702C00;--shiki-dark:#FFB757">Dovetail::SyncStatus</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> /></span></span>
+<span class="line"><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">&#x3C;/</span><span style="color:light-dark(#024C1A, #72F088);--shiki-light:#024C1A;--shiki-dark:#72F088">template</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">></span></span></code></pre>
           </div>
         </div>
         <div class="pair">
@@ -568,31 +569,31 @@
             <p class="label-above">A Node server</p>
             <pre
               data-lang="bash"
-            ><code><span class="line"><span style="color:#FFB757">pnpm</span><span style="color:#ADDCFF"> add</span><span style="color:#ADDCFF"> @dovetail-ts/server</span></span></code></pre>
+            ><code><span class="line"><span style="color:light-dark(#702C00, #FFB757);--shiki-light:#702C00;--shiki-dark:#FFB757">pnpm</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> add</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> @dovetail-ts/server</span></span></code></pre>
             <pre
               data-lang="typescript"
-            ><code><span class="line"><span style="color:#FF9492">import</span><span style="color:#F0F3F6"> { createDovetailServer, listen } </span><span style="color:#FF9492">from</span><span style="color:#ADDCFF"> '@dovetail-ts/server'</span></span>
-<span class="line"><span style="color:#FF9492">import</span><span style="color:#F0F3F6"> { authenticate } </span><span style="color:#FF9492">from</span><span style="color:#ADDCFF"> './auth'</span><span style="color:#BDC4CC"> // Null for a blank token. Read “Auth hooks”.</span></span>
+            ><code><span class="line"><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">import</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> { createDovetailServer, listen } </span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">from</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> '@dovetail-ts/server'</span></span>
+<span class="line"><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">import</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> { authenticate } </span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">from</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> './auth'</span><span style="color:light-dark(#66707B, #BDC4CC);--shiki-light:#66707B;--shiki-dark:#BDC4CC"> // Null for a blank token. Read “Auth hooks”.</span></span>
 <span class="line"></span>
-<span class="line"><span style="color:#FF9492">const</span><span style="color:#91CBFF"> server</span><span style="color:#FF9492"> =</span><span style="color:#DBB7FF"> createDovetailServer</span><span style="color:#F0F3F6">({</span></span>
-<span class="line"><span style="color:#F0F3F6">  authenticate,</span></span>
-<span class="line"><span style="color:#BDC4CC">  // Only true allows. A doc edit needs 'write'.</span></span>
-<span class="line"><span style="color:#DBB7FF">  authorize</span><span style="color:#F0F3F6">: </span><span style="color:#FF9492">async</span><span style="color:#F0F3F6"> (</span><span style="color:#FFB757">user</span><span style="color:#F0F3F6">, </span><span style="color:#FFB757">room</span><span style="color:#F0F3F6">, </span><span style="color:#FFB757">action</span><span style="color:#F0F3F6">) </span><span style="color:#FF9492">=></span><span style="color:#F0F3F6"> (</span><span style="color:#FF9492">await</span><span style="color:#DBB7FF"> canAccess</span><span style="color:#F0F3F6">(user, room, action)) </span><span style="color:#FF9492">===</span><span style="color:#91CBFF"> true</span><span style="color:#F0F3F6">,</span></span>
-<span class="line"><span style="color:#F0F3F6">})</span></span>
-<span class="line"><span style="color:#FF9492">await</span><span style="color:#DBB7FF"> listen</span><span style="color:#F0F3F6">(server, { port: </span><span style="color:#91CBFF">3000</span><span style="color:#F0F3F6">, path: </span><span style="color:#ADDCFF">'/dovetail'</span><span style="color:#F0F3F6"> })</span></span></code></pre>
+<span class="line"><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">const</span><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF"> server</span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492"> =</span><span style="color:light-dark(#622CBC, #DBB7FF);--shiki-light:#622CBC;--shiki-dark:#DBB7FF"> createDovetailServer</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">({</span></span>
+<span class="line"><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">  authenticate,</span></span>
+<span class="line"><span style="color:light-dark(#66707B, #BDC4CC);--shiki-light:#66707B;--shiki-dark:#BDC4CC">  // Only true allows. A doc edit needs 'write'.</span></span>
+<span class="line"><span style="color:light-dark(#622CBC, #DBB7FF);--shiki-light:#622CBC;--shiki-dark:#DBB7FF">  authorize</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">: </span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">async</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> (</span><span style="color:light-dark(#702C00, #FFB757);--shiki-light:#702C00;--shiki-dark:#FFB757">user</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">, </span><span style="color:light-dark(#702C00, #FFB757);--shiki-light:#702C00;--shiki-dark:#FFB757">room</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">, </span><span style="color:light-dark(#702C00, #FFB757);--shiki-light:#702C00;--shiki-dark:#FFB757">action</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">) </span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">=></span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> (</span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">await</span><span style="color:light-dark(#622CBC, #DBB7FF);--shiki-light:#622CBC;--shiki-dark:#DBB7FF"> canAccess</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">(user, room, action)) </span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">===</span><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF"> true</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">,</span></span>
+<span class="line"><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">})</span></span>
+<span class="line"><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">await</span><span style="color:light-dark(#622CBC, #DBB7FF);--shiki-light:#622CBC;--shiki-dark:#DBB7FF"> listen</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">(server, { port: </span><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF">3000</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">, path: </span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF">'/dovetail'</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> })</span></span></code></pre>
           </div>
           <div>
             <p class="label-above">A Rails app</p>
             <pre
               data-lang="bash"
-            ><code><span class="line"><span style="color:#FFB757">bundle</span><span style="color:#ADDCFF"> add</span><span style="color:#ADDCFF"> dovetail-rails</span></span>
-<span class="line"><span style="color:#FFB757">bin/rails</span><span style="color:#ADDCFF"> generate</span><span style="color:#ADDCFF"> dovetail:install</span></span></code></pre>
+            ><code><span class="line"><span style="color:light-dark(#702C00, #FFB757);--shiki-light:#702C00;--shiki-dark:#FFB757">bundle</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> add</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> dovetail-rails</span></span>
+<span class="line"><span style="color:light-dark(#702C00, #FFB757);--shiki-light:#702C00;--shiki-dark:#FFB757">bin/rails</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> generate</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF"> dovetail:install</span></span></code></pre>
             <pre
               data-lang="ruby"
-            ><code><span class="line"><span style="color:#FF9492">class</span><span style="color:#FFB757"> Note</span><span style="color:#F0F3F6"> &#x3C; </span><span style="color:#91CBFF">ApplicationRecord</span></span>
-<span class="line"><span style="color:#F0F3F6">  broadcasts_dovetail </span><span style="color:#91CBFF">to:</span><span style="color:#91CBFF"> -></span><span style="color:#F0F3F6">(note) { </span><span style="color:#ADDCFF">"note:</span><span style="color:#FF9492">#{</span><span style="color:#ADDCFF">note.</span><span style="color:#DBB7FF">id</span><span style="color:#FF9492">}</span><span style="color:#ADDCFF">"</span><span style="color:#F0F3F6"> },</span></span>
-<span class="line"><span style="color:#91CBFF">                      attributes:</span><span style="color:#91CBFF"> %i[title body updated_at]</span></span>
-<span class="line"><span style="color:#FF9492">end</span></span></code></pre>
+            ><code><span class="line"><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">class</span><span style="color:light-dark(#702C00, #FFB757);--shiki-light:#702C00;--shiki-dark:#FFB757"> Note</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> &#x3C; </span><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF">ApplicationRecord</span></span>
+<span class="line"><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">  broadcasts_dovetail </span><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF">to:</span><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF"> -></span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6">(note) { </span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF">"note:</span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">#{</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF">note.</span><span style="color:light-dark(#622CBC, #DBB7FF);--shiki-light:#622CBC;--shiki-dark:#DBB7FF">id</span><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">}</span><span style="color:light-dark(#032563, #ADDCFF);--shiki-light:#032563;--shiki-dark:#ADDCFF">"</span><span style="color:light-dark(#0E1116, #F0F3F6);--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> },</span></span>
+<span class="line"><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF">                      attributes:</span><span style="color:light-dark(#023B95, #91CBFF);--shiki-light:#023B95;--shiki-dark:#91CBFF"> %i[title body updated_at]</span></span>
+<span class="line"><span style="color:light-dark(#A0111F, #FF9492);--shiki-light:#A0111F;--shiki-dark:#FF9492">end</span></span></code></pre>
           </div>
         </div>
         <p>
@@ -604,10 +605,10 @@
       <section id="workbench">
         <p class="eyebrow">Ember Workbench</p>
         <h2>
-          Built on the bench<a
+          Part of Ember Workbench<a
             class="section-link"
             href="#workbench"
-            aria-label="Link to “Built on the bench”"
+            aria-label="Link to “Part of Ember Workbench”"
             >#</a
           >
         </h2>

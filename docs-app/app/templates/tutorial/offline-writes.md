@@ -7,7 +7,7 @@ the queue, also after a reload.
 ## Add a note
 
 `dovetail.write(room, op)` applies the op at once and puts it in the queue. It resolves with the
-id of the write when the write is in the queue, not when the server acks it.
+id of the write when the write is in the queue. It does not wait for the ack of the server.
 
 ```gts
 // app/components/new-note.gts
