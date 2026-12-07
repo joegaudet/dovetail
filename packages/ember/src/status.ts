@@ -1,6 +1,6 @@
 // The texts of the status components. They are plain functions, so the unit tests check each
 // case without a browser. Each one takes a `Translate`; the default is the English of msgid.
-import { format } from 'msgid'
+import { format } from './message.ts'
 import type { Translate } from './i18n.ts'
 import { messages } from './messages.ts'
 

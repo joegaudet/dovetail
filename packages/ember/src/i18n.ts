@@ -1,5 +1,5 @@
 import { getOwner } from '@ember/owner'
-import { format, type Message, type Translator } from 'msgid'
+import { format, type Message, type Translator } from './message.ts'
 
 /** A function that makes the text of a message: `format` of msgid, or a translator. */
 export type Translate = (message: Message, values?: Record<string, unknown>) => string

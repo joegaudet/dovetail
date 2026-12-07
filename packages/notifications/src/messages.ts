@@ -1,4 +1,4 @@
-import type { Message } from 'msgid'
+import type { Message } from './message.ts'
 
 /**
  * Every string that `@dovetail-ts/notifications` shows, in English, in the msgid shape. A

@@ -445,9 +445,6 @@ importers:
       ember-modifier:
         specifier: ^4.3.0
         version: 4.3.0(@babel/core@7.29.16(supports-color@7.2.0))
-      msgid:
-        specifier: ^1.0.0
-        version: 1.0.0
     devDependencies:
       '@babel/core':
         specifier: ^7.29.7
@@ -503,6 +500,9 @@ importers:
       ember-source:
         specifier: ~7.3.0
         version: 7.3.1(@glimmer/component@2.2.1)(supports-color@7.2.0)
+      msgid:
+        specifier: ^1.0.0
+        version: 1.0.0
       rollup:
         specifier: ^4.64.6
         version: 4.69.3
@@ -703,9 +703,6 @@ importers:
       decorator-transforms:
         specifier: ^2.4.0
         version: 2.4.0(@babel/core@7.29.16(supports-color@7.2.0))
-      msgid:
-        specifier: ^1.0.0
-        version: 1.0.0
     devDependencies:
       '@babel/core':
         specifier: ^7.29.7
@@ -749,6 +746,9 @@ importers:
       ember-source:
         specifier: ~7.3.0
         version: 7.3.1(@glimmer/component@2.2.1)(supports-color@7.2.0)
+      msgid:
+        specifier: ^1.0.0
+        version: 1.0.0
       rollup:
         specifier: ^4.64.6
         version: 4.69.3
@@ -1208,6 +1208,9 @@ importers:
       ember-source:
         specifier: ~7.3.0
         version: 7.3.1(@glimmer/component@2.2.1)(supports-color@7.2.0)
+      msgid:
+        specifier: ^1.0.0
+        version: 1.0.0
       qunit:
         specifier: ^2.26.0
         version: 2.26.0

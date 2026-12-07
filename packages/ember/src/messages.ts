@@ -1,4 +1,4 @@
-import type { Message } from 'msgid'
+import type { Message } from './message.ts'
 
 /**
  * Every string that `@dovetail-ts/ember` shows, in English, in the msgid shape. A translator

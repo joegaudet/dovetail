@@ -1,7 +1,7 @@
 // The toast bridge (ADR 0009). It shows new notifications and sync events in the Joinery
 // Toaster. Dovetail has no toast component: the bridge calls the toast functions of the host.
 import type { SyncClient, SyncState } from '@dovetail-ts/core'
-import { format } from 'msgid'
+import { format } from './message.ts'
 import type { NotificationInbox } from './inbox.ts'
 import type { Translate } from './i18n.ts'
 import { messages } from './messages.ts'

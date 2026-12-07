@@ -3,7 +3,7 @@
 import { isHexColor } from '@dovetail-ts/core'
 import type { PresencePointer, PresenceState, PresenceStatus } from '@dovetail-ts/core'
 import type { JsonApiError, StoreOp } from '@dovetail-ts/protocol'
-import { format } from 'msgid'
+import { format } from './message.ts'
 import type { Translate } from './i18n.ts'
 import { messages } from './messages.ts'
 
