@@ -22,7 +22,8 @@ const handle = engine.create()
 
 ## Capabilities
 
-All five capabilities are true. Tests prove each one.
+Five capabilities are true, and tests prove each one. `sheet` and `code` are false: `list`
+and `text` throw a `CapabilityError`.
 
 - `history`: a version keeps the frontiers of the document. `open` uses `forkAt`, and
   `restore` applies the diff back to the version. The comment threads and the versions stay.
@@ -41,3 +42,5 @@ All five capabilities are true. Tests prove each one.
 | Per-user undo   | Yes (`UndoManager` origin) | Yes (Loro `UndoManager`: local changes, not by origin) | No: Automerge has no undo manager                                            |
 | Version history | Yes (snapshots)            | Yes (native: frontiers, `forkAt`, diff)                | Yes (native: heads, `view`), engine API only                                 |
 | Comment anchors | Yes (relative positions)   | Yes (Loro cursors)                                     | Yes (Automerge cursors), engine API only                                     |
+| Shared list     | Yes (`Y.Array`)            | No: `list` throws a `CapabilityError`                  | No: `list` throws a `CapabilityError`                                        |
+| Shared text     | Yes (`Y.Text`)             | No: `text` throws a `CapabilityError`                  | No: `text` throws a `CapabilityError`                                        |

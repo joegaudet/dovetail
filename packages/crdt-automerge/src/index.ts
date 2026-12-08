@@ -8,10 +8,12 @@ import type {
   DocVersions,
   EngineCapabilities,
   JsonValue,
+  SharedList,
   SharedMap,
+  SharedText,
   Version,
 } from '@dovetail-ts/crdt'
-import { JsonAwareness } from '@dovetail-ts/crdt'
+import { CapabilityError, JsonAwareness } from '@dovetail-ts/crdt'
 
 /** The root of an Automerge document of Dovetail. */
 export type AutomergeRoot = Record<string, unknown>
@@ -34,6 +36,8 @@ export class AutomergeEngine implements DocEngine {
     undo: false,
     history: true,
     commentAnchors: true,
+    sheet: false,
+    code: false,
   }
 
   constructor(readonly now: () => number) {}
@@ -160,6 +164,16 @@ export class AutomergeDocHandle implements DocHandle {
           if (keys.size > 0) listener([...keys], origin)
         }),
     }
+  }
+
+  /** Automerge has no sheets in 2.0. */
+  list(_name: string): SharedList {
+    throw new CapabilityError(this.engine.name, 'sheet')
+  }
+
+  /** Code documents use Yjs in 2.0. */
+  text(_name: string): SharedText {
+    throw new CapabilityError(this.engine.name, 'code')
   }
 
   /** A position in the text of the root key `field`. */

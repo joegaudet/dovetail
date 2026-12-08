@@ -11,6 +11,8 @@ describe('loroEngine', () => {
       undo: true,
       history: true,
       commentAnchors: true,
+      sheet: false,
+      code: false,
     },
     insert: (handle, index, text, origin) =>
       handle.transact(doc => doc.getText('body').insert(index, text), origin),
