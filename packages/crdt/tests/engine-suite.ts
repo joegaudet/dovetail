@@ -3,6 +3,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { applySyncStep, CapabilityError, MemoryDocStorage, syncStep1 } from '../src/index.ts'
 import type { DocEngine, DocHandle, EngineCapabilities } from '../src/index.ts'
+import { REPLAY, REPLAY_MAP, REPLAY_PEERS, REPLAY_START } from './merge-replay.ts'
+import type { ReplayStep } from './merge-replay.ts'
 
 export const REMOTE = 'remote'
 
@@ -189,6 +191,28 @@ export function engineSuite<H extends DocHandle>(fixture: EngineFixture<H>): voi
             .sort(),
         ).toEqual(['t1/c1', 't1/c2'])
       }
+    })
+
+    it('converges on the replay of a records run with concurrent writes to map keys', () => {
+      const replay = (steps: readonly ReplayStep[], peers: H[]) => {
+        for (const step of steps) {
+          if (step[0] === 'set') peers[step[1]]!.map(REPLAY_MAP).set(step[2], step[3])
+          else if (step[0] === 'delete') peers[step[1]]!.map(REPLAY_MAP).delete(step[2])
+          else sync(peers[step[1]]!, peers[step[2]]!)
+        }
+      }
+      const first = make()
+      replay(REPLAY_START, [first])
+      const peers = [first, ...Array.from({ length: REPLAY_PEERS - 1 }, () => peer(first))]
+      replay(REPLAY, peers)
+      for (const a of peers) for (const b of peers) if (a !== b) sync(a, b)
+      const view = (handle: H) =>
+        handle
+          .map(REPLAY_MAP)
+          .entries()
+          .sort(([x], [y]) => (x < y ? -1 : 1))
+      const expected = view(first)
+      for (const handle of peers) expect(view(handle)).toEqual(expected)
     })
   })
 
