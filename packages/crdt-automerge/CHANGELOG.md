@@ -1,5 +1,17 @@
 # @dovetail-ts/crdt-automerge
 
+## 1.1.2
+
+### Patch Changes
+
+- ba10749: After a merged update, the Automerge document loads its saved bytes again. With Automerge 3.5.0,
+  some merges of concurrent writes to one map key kept an old value in memory, so two peers with
+  the same changes showed different values. The load costs time in proportion to the size of the
+  document for each merged update.
+- cd78b04: The homepage and the docs links are now on https://ember-workbench.dev/.
+- Updated dependencies [cd78b04]
+  - @dovetail-ts/crdt@1.1.2
+
 ## 1.1.1
 
 ### Patch Changes
