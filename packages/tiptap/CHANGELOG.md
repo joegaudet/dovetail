@@ -1,5 +1,15 @@
 # @dovetail-ts/tiptap
 
+## 1.1.2
+
+### Patch Changes
+
+- cd78b04: The homepage and the docs links are now on https://ember-workbench.dev/.
+- Updated dependencies [cd78b04]
+  - @dovetail-ts/crdt-loro@1.1.2
+  - @dovetail-ts/crdt-yjs@1.1.2
+  - @dovetail-ts/crdt@1.1.2
+
 ## 1.1.1
 
 ### Patch Changes
