@@ -24,6 +24,7 @@ describe('yjsEngine', () => {
       undo: true,
       history: true,
       commentAnchors: true,
+      sheet: true,
     },
     insert: (handle, index, text, origin) =>
       handle.doc.transact(() => handle.doc.getText('body').insert(index, text), origin),
