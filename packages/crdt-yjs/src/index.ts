@@ -13,6 +13,8 @@ import type {
   ListDelta,
   SharedList,
   SharedMap,
+  SharedText,
+  TextDelta,
   UndoScope,
   Version,
 } from '@dovetail-ts/crdt'
@@ -36,6 +38,7 @@ export class YjsEngine implements DocEngine {
     history: true,
     commentAnchors: true,
     sheet: true,
+    code: true,
   }
 
   constructor(readonly now: () => number) {}
@@ -51,7 +54,10 @@ export class YjsEngine implements DocEngine {
   }
 }
 
-/** A Yjs document. `doc` and `yAwareness` are for the Yjs bindings (Tiptap carets). */
+/**
+ * A Yjs document. `doc` and `yAwareness` are for the Yjs bindings: the Tiptap carets, and the
+ * CodeMirror binding, which uses `doc.getText(name)`, the `Y.Text` of `text(name)`.
+ */
 export class YjsDocHandle implements DocHandle {
   readonly awareness: DocAwareness
   readonly versions: DocVersions
@@ -118,6 +124,22 @@ export class YjsDocHandle implements DocHandle {
           listener(event.changes.delta as ListDelta, event.transaction.origin)
         array.observe(observer)
         return () => array.unobserve(observer)
+      },
+    }
+  }
+
+  text(name: string): SharedText {
+    const text = this.doc.getText(name)
+    const doc = this.doc
+    return {
+      toString: () => text.toString(),
+      insert: (index, value, origin) => doc.transact(() => text.insert(index, value), origin),
+      delete: (index, count, origin) => doc.transact(() => text.delete(index, count), origin),
+      onChange(listener) {
+        const observer = (event: Y.YTextEvent) =>
+          listener(event.delta as TextDelta, event.transaction.origin)
+        text.observe(observer)
+        return () => text.unobserve(observer)
       },
     }
   }

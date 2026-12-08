@@ -13,6 +13,8 @@ export type {
   ListDelta,
   SharedList,
   SharedMap,
+  SharedText,
+  TextDelta,
   UndoScope,
   Version,
 } from './engine'

@@ -11,6 +11,7 @@ import type {
   JsonValue,
   SharedList,
   SharedMap,
+  SharedText,
   UndoScope,
   Version,
 } from '@dovetail-ts/crdt'
@@ -38,6 +39,7 @@ export class LoroEngine implements DocEngine {
     history: true,
     commentAnchors: true,
     sheet: false,
+    code: false,
   }
 
   constructor(readonly now: () => number) {}
@@ -121,6 +123,11 @@ export class LoroDocHandle implements DocHandle {
   /** Sheets on Loro wait for a list on `LoroMovableList` (FW-3). */
   list(_name: string): SharedList {
     throw new CapabilityError(this.engine.name, 'sheet')
+  }
+
+  /** Code documents use Yjs in 2.0. */
+  text(_name: string): SharedText {
+    throw new CapabilityError(this.engine.name, 'code')
   }
 
   map(name: string): SharedMap {

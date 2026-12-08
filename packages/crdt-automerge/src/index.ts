@@ -10,6 +10,7 @@ import type {
   JsonValue,
   SharedList,
   SharedMap,
+  SharedText,
   Version,
 } from '@dovetail-ts/crdt'
 import { CapabilityError, JsonAwareness } from '@dovetail-ts/crdt'
@@ -36,6 +37,7 @@ export class AutomergeEngine implements DocEngine {
     history: true,
     commentAnchors: true,
     sheet: false,
+    code: false,
   }
 
   constructor(readonly now: () => number) {}
@@ -135,11 +137,6 @@ export class AutomergeDocHandle implements DocHandle {
    * A map in the root keys `${name}/${key}`. Two peers that make the same map object at the
    * same time conflict, and Automerge keeps one of the objects only. Root keys do not conflict.
    */
-  /** Automerge has no sheets in 2.0. */
-  list(_name: string): SharedList {
-    throw new CapabilityError(this.engine.name, 'sheet')
-  }
-
   map(name: string): SharedMap {
     const prefix = `${name}/`
     return {
@@ -167,6 +164,16 @@ export class AutomergeDocHandle implements DocHandle {
           if (keys.size > 0) listener([...keys], origin)
         }),
     }
+  }
+
+  /** Automerge has no sheets in 2.0. */
+  list(_name: string): SharedList {
+    throw new CapabilityError(this.engine.name, 'sheet')
+  }
+
+  /** Code documents use Yjs in 2.0. */
+  text(_name: string): SharedText {
+    throw new CapabilityError(this.engine.name, 'code')
   }
 
   /** A position in the text of the root key `field`. */

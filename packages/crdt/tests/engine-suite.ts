@@ -324,6 +324,94 @@ export function engineSuite<H extends DocHandle>(fixture: EngineFixture<H>): voi
     }
   })
 
+  describe('shared texts', () => {
+    if (!fixture.capabilities.code) {
+      it('throw a CapabilityError for code', () => {
+        expect(() => make().text('code')).toThrow(CapabilityError)
+      })
+      return
+    }
+
+    it('insert, read and delete characters', () => {
+      const code = make().text('code')
+      code.insert(0, 'let x = 1')
+      code.insert(4, 'y')
+      expect(code.toString()).toBe('let yx = 1')
+      code.delete(4, 1)
+      expect(code.toString()).toBe('let x = 1')
+    })
+
+    it('merge the inserts of two offline peers (FR-4)', () => {
+      const a = make()
+      a.text('code').insert(0, 'let x = 1')
+      const b = peer(a)
+      a.text('code').insert(0, 'const ')
+      b.text('code').insert(9, '0')
+      sync(a, b)
+      expect(a.text('code').toString()).toBe('const let x = 10')
+      expect(b.text('code').toString()).toBe('const let x = 10')
+    })
+
+    it('give the delta and the origin to onChange, for local and merged changes', () => {
+      const a = make()
+      const b = peer(a)
+      const seen: [unknown, unknown][] = []
+      b.text('code').onChange((delta, origin) => seen.push([delta, origin]))
+      b.text('code').insert(0, 'abc', 'me')
+      a.applyUpdate(b.encodeUpdate(a.encodeStateVector()))
+      a.text('code').delete(0, 1)
+      sync(a, b)
+      expect(seen).toEqual([
+        [[{ insert: 'abc' }], 'me'],
+        [[{ delete: 1 }], REMOTE],
+      ])
+    })
+
+    it('stop the listener with the returned function', () => {
+      const code = make().text('code')
+      let calls = 0
+      const stop = code.onChange(() => calls++)
+      code.insert(0, 'a')
+      stop()
+      code.insert(0, 'b')
+      expect(calls).toBe(1)
+    })
+
+    it('keep the text in a snapshot', () => {
+      const a = make()
+      a.text('code').insert(0, 'let x = 1')
+      expect(peer(a).text('code').toString()).toBe('let x = 1')
+    })
+
+    if (fixture.capabilities.undo) {
+      it('undo the text changes of the local origin only', () => {
+        const a = make()
+        const b = peer(a)
+        pipe(a, b)
+        const mine = a.undoScope?.('me')
+        if (!mine) throw new Error('No undo scope.')
+        a.text('code').insert(0, 'mine', 'me')
+        b.text('code').insert(4, ' theirs')
+        expect(mine.undo()).toBe(true)
+        expect(a.text('code').toString()).toBe(' theirs')
+        expect(b.text('code').toString()).toBe(' theirs')
+        mine.destroy()
+      })
+    }
+
+    if (fixture.capabilities.history) {
+      it('restore a text from a version', () => {
+        const a = make()
+        a.text('code').insert(0, 'let x = 1')
+        const v1 = a.versions?.create()
+        if (!v1) throw new Error('No version.')
+        a.text('code').delete(0, 4)
+        a.versions?.restore(v1.id)
+        expect(a.text('code').toString()).toBe('let x = 1')
+      })
+    }
+  })
+
   describe('awareness', () => {
     it('sends the local state and applies remote states', () => {
       const a = make()
