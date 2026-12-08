@@ -1,6 +1,6 @@
 {
   "name": "@dovetail-ts/transport-cable",
-  "version": "1.1.2",
+  "version": "2.0.0",
   "description": "The Rails ActionCable transport.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",

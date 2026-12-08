@@ -1,5 +1,14 @@
 # @dovetail-ts/hocuspocus
 
+## 2.0.0
+
+### Patch Changes
+
+- Updated dependencies [08954be]
+- Updated dependencies [08954be]
+  - @dovetail-ts/crdt@2.0.0
+  - @dovetail-ts/protocol@2.0.0
+
 ## 1.1.2
 
 ### Patch Changes

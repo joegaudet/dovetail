@@ -1,6 +1,6 @@
 {
   "name": "@dovetail-ts/conformance",
-  "version": "1.1.2",
+  "version": "2.0.0",
   "description": "The protocol conformance suite. It runs against any Dovetail server URL.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
