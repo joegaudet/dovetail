@@ -32,6 +32,8 @@ handle.change(doc => {
 | `undo`           | false | Automerge has no undo manager.                                            |
 | `history`        | true  | A version keeps the heads. `open` uses `view`.                            |
 | `commentAnchors` | true  | Automerge cursors in a text root key.                                     |
+| `sheet`          | false | `list` throws a `CapabilityError`. Only the Yjs engine has a shared list. |
+| `code`           | false | `text` throws a `CapabilityError`. Only the Yjs engine has a shared text. |
 
 `@dovetail-ts/tiptap` gives a `CapabilityError` for an Automerge document.
 
@@ -44,3 +46,5 @@ handle.change(doc => {
 | Per-user undo   | Yes (`UndoManager` origin) | Yes (Loro `UndoManager`: local changes, not by origin) | No: Automerge has no undo manager                                            |
 | Version history | Yes (snapshots)            | Yes (native: frontiers, `forkAt`, diff)                | Yes (native: heads, `view`), engine API only                                 |
 | Comment anchors | Yes (relative positions)   | Yes (Loro cursors)                                     | Yes (Automerge cursors), engine API only                                     |
+| Shared list     | Yes (`Y.Array`)            | No: `list` throws a `CapabilityError`                  | No: `list` throws a `CapabilityError`                                        |
+| Shared text     | Yes (`Y.Text`)             | No: `text` throws a `CapabilityError`                  | No: `text` throws a `CapabilityError`                                        |
