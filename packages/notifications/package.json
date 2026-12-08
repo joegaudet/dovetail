@@ -1,6 +1,6 @@
 {
   "name": "@dovetail-ts/notifications",
-  "version": "1.1.2",
+  "version": "2.0.0",
   "description": "The notification stream, the inbox model, activity feeds and the toast bridge to the Joinery Toaster.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",

@@ -1,5 +1,26 @@
 # @dovetail-ts/crdt-yjs
 
+## 2.0.0
+
+### Major Changes
+
+- 08954be: `DocHandle` gets `text(name)`, a plain text that merges character by character (`SharedText`),
+  and `EngineCapabilities` gets `code`. The Yjs engine has `code: true`, and `text(name)` is the
+  `Y.Text` of `handle.doc.getText(name)`, so a CodeMirror binding (y-codemirror.next) can use it
+  with `handle.yAwareness` for remote cursors. The Loro and Automerge engines have `code: false`,
+  and their `text` throws a `CapabilityError`. This is a breaking change for an engine that you
+  write: add `text` and `code` to it.
+- 08954be: `DocHandle` gets `list(name)`, an ordered list of JSON values (`SharedList`), and
+  `EngineCapabilities` gets `sheet`. The Yjs engine has `sheet: true`. The Loro and Automerge
+  engines have `sheet: false`, and their `list` throws a `CapabilityError`. This is a breaking
+  change for an engine that you write: add `list` and `sheet` to it.
+
+### Patch Changes
+
+- Updated dependencies [08954be]
+- Updated dependencies [08954be]
+  - @dovetail-ts/crdt@2.0.0
+
 ## 1.1.2
 
 ### Patch Changes
