@@ -16,7 +16,7 @@
     {
       "type": "gts",
       "file": "docs-app/app/components/workbench-footer.gts",
-      "base": "https://joegaudet.com/dovetail/",
+      "base": "https://ember-workbench.dev/dovetail/",
       "css": "docs-app/app/styles/workbench-footer.css"
     }
   ]

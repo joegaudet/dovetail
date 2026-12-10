@@ -14,9 +14,9 @@ inbox, and `@dovetail-ts/tiptap` with an engine (`@dovetail-ts/crdt-yjs`,
 adapters are `@dovetail-ts/hocuspocus`, `@dovetail-ts/liveblocks`, `@dovetail-ts/partykit`,
 and `@dovetail-ts/supabase`. A Neon adapter comes in 1.1; it is not on npm in 1.0.
 
-Guide: https://joegaudet.com/dovetail/guide/
-Stories: https://joegaudet.com/dovetail/stories/
-Live demo: https://joegaudet.com/dovetail/demo/#/demo
+Guide: https://ember-workbench.dev/dovetail/guide/
+Stories: https://ember-workbench.dev/dovetail/stories/
+Live demo: https://ember-workbench.dev/dovetail/demo/#/demo
 Source: https://github.com/joegaudet/dovetail
 
 ## Rules for writing code with Dovetail
@@ -49,6 +49,6 @@ Source: https://github.com/joegaudet/dovetail
 10. The memory stores of the servers are for development and tests only. On Rails, give
     `broadcasts_dovetail` an `attributes:` allowlist.
 11. Read the security page of the guide before production:
-    https://joegaudet.com/dovetail/guide/servers/security.md
+    https://ember-workbench.dev/dovetail/guide/servers/security.md
 12. Test components with the harnesses of `@dovetail-ts/test-support` and the
     `@harnessed-ts/should` matchers. Use `FakeHub` and `FakeClock` for the transport and time.

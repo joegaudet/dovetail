@@ -1,5 +1,15 @@
 # @dovetail-ts/skills
 
+## 2.0.0
+
+No changes in this release.
+
+## 1.1.2
+
+### Patch Changes
+
+- cd78b04: The homepage and the docs links are now on https://ember-workbench.dev/.
+
 ## 1.1.1
 
 No changes in this release.

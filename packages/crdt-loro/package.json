@@ -1,6 +1,6 @@
 {
   "name": "@dovetail-ts/crdt-loro",
-  "version": "1.1.1",
+  "version": "2.0.0",
   "description": "The Loro DocEngine.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
@@ -9,7 +9,7 @@
     "url": "git+https://github.com/joegaudet/dovetail.git",
     "directory": "packages/crdt-loro"
   },
-  "homepage": "https://joegaudet.com/dovetail/",
+  "homepage": "https://ember-workbench.dev/dovetail/",
   "bugs": "https://github.com/joegaudet/dovetail/issues",
   "keywords": [
     "realtime",
