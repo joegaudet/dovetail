@@ -3,7 +3,7 @@
 The notification stream, the inbox model, activity feeds and the toast bridge to the Joinery
 Toaster. An Ember v2 addon.
 
-Part of [Dovetail](https://joegaudet.com/dovetail/). Not released yet.
+Part of [Dovetail](https://ember-workbench.dev/dovetail/). Not released yet.
 
 One stream feeds three surfaces (ADR 0009, ADR 0016). The server sends each notification on the
 store feed of the per-user room (`user:<id>`). The inbox model keeps them, and the components
@@ -126,6 +126,17 @@ Without Ember, call `bridgeToasts({ toasts, inbox, client, types, mute })`.
 target. `@onLoadOlder` runs when "Load older" becomes visible, and when the user presses it.
 `groupActivity(events, { window, scope })` and `describeGroup(group, actorName)` do the same
 work without a component.
+
+## Translate the strings
+
+Each string that the components show is in `messages` (also at `@dovetail-ts/notifications/messages`), in the
+[msgid](https://github.com/joegaudet/msgid) shape. Register a msgid translator as
+`translator:main` to show the strings in the language of the app. Without a translator, the
+components show English. An argument such as `@label` has priority over the translator.
+
+```ts
+owner.register('translator:main', translator, { instantiate: false })
+```
 
 ## Tests
 

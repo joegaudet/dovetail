@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { configure, testId } from '@harnessed-ts/core'
+import { dom } from '@harnessed-ts/dom'
+import '@harnessed-ts/should/register'
+import { TiptapEditorHarness } from '@dovetail-ts/test-support'
 import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import type { DocHandle } from '@dovetail-ts/crdt'
@@ -8,6 +13,9 @@ import type { LoroDocHandle } from '@dovetail-ts/crdt-loro'
 import { createDovetail } from '../src/index.ts'
 import type { ActivityEvent, Dovetail } from '../src/index.ts'
 import { loroBinding } from '../src/loro.ts'
+
+// The Dovetail extension marks its carets, selections and comments with `data-test-*`.
+configure({ testIdAttribute: 'data-test-*' })
 
 const REMOTE = 'remote'
 const ANN = { id: 'u1', name: 'Ann', color: '#ff0000' }
@@ -41,6 +49,8 @@ interface Pane {
   dovetail: Dovetail
   handle: LoroDocHandle
   events: ActivityEvent[]
+  /** The harness of the editor. */
+  screen: TiptapEditorHarness
 }
 
 let now = 0
@@ -58,6 +68,7 @@ async function pane(handle: LoroDocHandle, user: typeof ANN): Promise<Pane> {
     onActivity: event => events.push(event),
   })
   const element = document.createElement('div')
+  element.setAttribute(`data-test-editor-${user.id}`, '')
   document.body.append(element)
   const editor = new Editor({
     element,
@@ -69,7 +80,11 @@ async function pane(handle: LoroDocHandle, user: typeof ANN): Promise<Pane> {
     handle.destroy()
   })
   await tick()
-  return { editor, dovetail, handle, events }
+  const screen = TiptapEditorHarness.at(
+    dom({ user: userEvent.setup() }),
+    testId(`editor-${user.id}`),
+  )
+  return { editor, dovetail, handle, events, screen }
 }
 
 /**
@@ -85,7 +100,7 @@ async function twoPanes(first: typeof ANN = ANN): Promise<[Pane, Pane]> {
 }
 
 /** The position of `text` in the editor. */
-function find(editor: Editor, text: string): number {
+function positionOf(editor: Editor, text: string): number {
   let found = -1
   editor.state.doc.descendants((node, pos) => {
     const index = node.isText ? (node.text ?? '').indexOf(text) : -1
@@ -117,10 +132,9 @@ describe('remote carets', () => {
     // The caret plugin draws remote carets after a timeout.
     await tick()
 
-    const caret = b.editor.view.dom.querySelector<HTMLElement>('.ProseMirror-loro-cursor')
-    expect(caret?.textContent).toContain('Ann')
-    expect(caret?.style.borderColor).toBe('rgb(255, 0, 0)')
-    expect(b.editor.view.dom.querySelector('.loro-selection')?.textContent).toBe('Hello')
+    await b.screen.carets.should.eql(['Ann'])
+    await b.screen.caretStyle.should.contain('border-color: rgb(255, 0, 0)')
+    await b.screen.selections.should.eql(['Hello'])
     expect(b.handle.awareness.getStates().get('s-a')?.user).toEqual(ANN)
   })
 
@@ -135,8 +149,7 @@ describe('remote carets', () => {
     a.editor.commands.setTextSelection({ from: 1, to: 6 })
     await tick()
 
-    const caret = b.editor.view.dom.querySelector<HTMLElement>('.ProseMirror-loro-cursor')
-    expect(caret?.style.borderColor).toBe(css)
+    await b.screen.caretStyle.should.contain(`border-color: ${css}`)
   })
 
   it('does not put a color of a peer that is not a hex color in a style', async () => {
@@ -147,12 +160,8 @@ describe('remote carets', () => {
     a.editor.commands.setTextSelection({ from: 1, to: 6 })
     await tick()
 
-    const caret = b.editor.view.dom.querySelector<HTMLElement>('.ProseMirror-loro-cursor')
-    expect(caret?.textContent).toContain('Ann')
-    const styled = [caret, ...(caret?.querySelectorAll<HTMLElement>('*') ?? [])]
-    expect(styled.map(element => element?.getAttribute('style') ?? '').join(' ')).not.toMatch(
-      /url\(|red/,
-    )
+    await b.screen.carets.should.eql(['Ann'])
+    await b.screen.caretStyle.should.not.match(/url\(|red/)
   })
 })
 
@@ -228,7 +237,7 @@ describe('comment threads', () => {
   it('anchors a thread on a selection, follows edits, and syncs replies and state', async () => {
     const [a, b] = await twoPanes()
     a.editor.commands.insertContent('Fix this word please')
-    const from = find(a.editor, 'word')
+    const from = positionOf(a.editor, 'word')
     a.editor.commands.setTextSelection({ from, to: from + 4 })
     const thread = a.dovetail.threads.create('Which word?')
 
@@ -252,7 +261,7 @@ describe('comment threads', () => {
       },
     ])
     await Promise.resolve()
-    expect(b.editor.view.dom.querySelector('.dovetail-comment')?.textContent).toBe('word')
+    await b.screen.comments.should.eql(['word'])
 
     // The anchor follows an edit before it.
     b.editor.commands.insertContentAt(1, 'Please ')
@@ -273,7 +282,7 @@ describe('comment threads', () => {
     b.dovetail.threads.resolve(thread.id)
     expect(a.dovetail.threads.list()[0]?.resolved).toBe(true)
     await Promise.resolve()
-    expect(a.editor.view.dom.querySelector('.dovetail-comment')).toBeNull()
+    await a.screen.comments.should.eql([])
     a.dovetail.threads.reopen(thread.id)
     expect(b.dovetail.threads.list()[0]?.resolved).toBe(false)
   })
@@ -340,7 +349,7 @@ describe('comment edit and remove', () => {
   /** A thread of Ann on "word", with a reply of Bob one second later. */
   function discussion(a: Pane, b: Pane) {
     a.editor.commands.insertContent('Fix this word please')
-    const from = find(a.editor, 'word')
+    const from = positionOf(a.editor, 'word')
     a.editor.commands.setTextSelection({ from, to: from + 4 })
     const thread = a.dovetail.threads.create('Which word?')
     now += 1000
@@ -380,7 +389,7 @@ describe('comment edit and remove', () => {
     const [a, b] = await twoPanes()
     const { thread } = discussion(a, b)
     await Promise.resolve()
-    expect(a.editor.view.dom.querySelector('.dovetail-comment')?.textContent).toBe('word')
+    await a.screen.comments.should.eql(['word'])
 
     b.dovetail.threads.removeThread(thread.id)
     expect(a.dovetail.threads.list()).toEqual([])
@@ -390,7 +399,7 @@ describe('comment edit and remove', () => {
       expect.objectContaining({ body: '', deleted: true }),
     ])
     await Promise.resolve()
-    expect(a.editor.view.dom.querySelector('.dovetail-comment')).toBeNull()
+    await a.screen.comments.should.eql([])
     expect(() => a.dovetail.threads.resolve(thread.id)).toThrow(
       `No thread "${thread.id}" in this document.`,
     )

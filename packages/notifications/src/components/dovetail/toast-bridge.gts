@@ -5,6 +5,7 @@ import { toastsFor } from '@ember-joinery/ember'
 import type { SyncClient } from '@dovetail-ts/core'
 import type { NotificationInbox } from '../../inbox.ts'
 import { bridgeToasts } from '../../toasts.ts'
+import { translate } from '../../i18n.ts'
 
 export interface ToastBridgeSignature {
   Args: {
@@ -26,7 +27,14 @@ export interface ToastBridgeSignature {
 export default class ToastBridge extends Component<ToastBridgeSignature> {
   constructor(owner: Owner, args: ToastBridgeSignature['Args']) {
     super(owner, args)
-    registerDestructor(this, bridgeToasts({ toasts: toastsFor(this), ...args }))
+    registerDestructor(
+      this,
+      bridgeToasts({
+        toasts: toastsFor(this),
+        t: (message, values) => translate(this, message, values),
+        ...args,
+      }),
+    )
   }
 
   <template></template>

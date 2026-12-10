@@ -1,6 +1,6 @@
 {
   "name": "@dovetail-ts/tiptap",
-  "version": "1.1.1",
+  "version": "2.0.0",
   "description": "Collaboration, cursors, per-user undo, history and comments for Tiptap 3.",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
@@ -9,7 +9,7 @@
     "url": "git+https://github.com/joegaudet/dovetail.git",
     "directory": "packages/tiptap"
   },
-  "homepage": "https://joegaudet.com/dovetail/",
+  "homepage": "https://ember-workbench.dev/dovetail/",
   "bugs": "https://github.com/joegaudet/dovetail/issues",
   "keywords": [
     "realtime",
@@ -90,6 +90,11 @@
     "@dovetail-ts/crdt-automerge": "workspace:*",
     "@dovetail-ts/crdt-loro": "workspace:*",
     "@dovetail-ts/crdt-yjs": "workspace:*",
+    "@dovetail-ts/test-support": "workspace:*",
+    "@harnessed-ts/core": "^0.10.0 || ^0.11.0",
+    "@harnessed-ts/dom": "^0.10.0 || ^0.11.0",
+    "@harnessed-ts/should": "^0.10.0 || ^0.11.0",
+    "@testing-library/user-event": "^14.6.1",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-collaboration": "^3.35.1",
     "@tiptap/extension-collaboration-caret": "^3.35.1",

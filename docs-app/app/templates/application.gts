@@ -4,7 +4,7 @@ import WorkbenchFooter from '../components/workbench-footer.gts'
 import GuidePalette from '../guide-palette.gts'
 
 const LOGO = `${import.meta.env.BASE_URL}logo.svg`
-const SITE = 'https://joegaudet.com/dovetail/'
+const SITE = 'https://ember-workbench.dev/dovetail/'
 
 /** On phones the contents start collapsed, so the page is not pushed below the fold. */
 const WIDE = typeof matchMedia === 'function' && matchMedia('(min-width: 861px)').matches

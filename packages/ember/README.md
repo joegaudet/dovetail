@@ -3,7 +3,7 @@
 Dovetail for Ember: the `dovetail` service, the live objects of a room, and the Joinery-based
 presence and status components.
 
-Part of [Dovetail](https://joegaudet.com/dovetail/). Not released yet.
+Part of [Dovetail](https://ember-workbench.dev/dovetail/). Not released yet.
 
 ## Configure the service
 
@@ -126,14 +126,17 @@ Import a component from `@dovetail-ts/ember`, or use its classic name
 ### The editor
 
 ```gts
+import { Button } from '@ember-joinery/ember'
 import { Editor } from '@dovetail-ts/ember/editor'
 
 <template>
   <Editor @room='note:1' @label='Note' as |editor|>
     <Dovetail::AvatarStack @presence={{editor.presence}} />
-    <button type='button' {{on 'click' (fn editor.features.versions.create 'Draft')}}>
-      Keep a version
-    </button>
+    <Button
+      @variant='outline'
+      type='button'
+      {{on 'click' (fn editor.features.versions.create 'Draft')}}
+    >Keep a version</Button>
   </Editor>
 </template>
 ```
@@ -169,6 +172,17 @@ trust them:
 
 The components use the Joinery tokens. Joinery has no green or amber token, so the status dots
 use `--dovetail-online` and `--dovetail-away`. Set them to change the colors.
+
+## Translate the strings
+
+Each string that the components show is in `messages` (also at `@dovetail-ts/ember/messages`), in the
+[msgid](https://github.com/joegaudet/msgid) shape. Register a msgid translator as
+`translator:main` to show the strings in the language of the app. Without a translator, the
+components show English. An argument such as `@label` has priority over the translator.
+
+```ts
+owner.register('translator:main', translator, { instantiate: false })
+```
 
 ## Tests
 

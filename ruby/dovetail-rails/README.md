@@ -1,6 +1,6 @@
 # dovetail-rails
 
-The Rails gem of [Dovetail](https://joegaudet.com/dovetail/): an ActionCable channel, model
+The Rails gem of [Dovetail](https://ember-workbench.dev/dovetail/): an ActionCable channel, model
 broadcast, notifications, the auth hooks and a generator. Not released yet. It passes
 `@dovetail-ts/conformance` over a real ActionCable server.
 

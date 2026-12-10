@@ -7,6 +7,8 @@ import { describeGroup, groupActivity } from '../../activity.ts'
 import type { ActivityEvent, ActivityGroup } from '../../activity.ts'
 import { formatTime } from '../../format.ts'
 import { whenVisible } from '../../when-visible.ts'
+import { translate, type Translate } from '../../i18n.ts'
+import { messages } from '../../messages.ts'
 
 export interface ActivityFeedSignature {
   Element: HTMLElement
@@ -34,6 +36,8 @@ export interface ActivityFeedSignature {
  */
 export default class ActivityFeed extends Component<ActivityFeedSignature> {
   @tracked loading = false
+
+  t: Translate = (message, values) => translate(this, message, values)
 
   get groups(): ActivityGroup[] {
     const { events, scope, window } = this.args
@@ -63,7 +67,7 @@ export default class ActivityFeed extends Component<ActivityFeedSignature> {
 
   <template>
     <section
-      aria-label='Activity'
+      aria-label={{this.t messages.activityLabel}}
       aria-busy={{if this.loading 'true'}}
       data-test-dovetail-activity-feed
       data-state={{this.state}}
@@ -86,7 +90,7 @@ export default class ActivityFeed extends Component<ActivityFeedSignature> {
       {{else}}
         <Empty as |e|>
           <e.Header>
-            <e.Title>No activity yet.</e.Title>
+            <e.Title>{{this.t messages.activityEmpty}}</e.Title>
           </e.Header>
         </Empty>
       {{/if}}
@@ -99,7 +103,7 @@ export default class ActivityFeed extends Component<ActivityFeedSignature> {
           data-test-dovetail-load-older
           {{whenVisible this.loadOlder}}
           {{on 'click' this.loadOlder}}
-        >Load older</Button>
+        >{{this.t messages.activityLoadOlder}}</Button>
       {{/if}}
     </section>
   </template>

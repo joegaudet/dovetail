@@ -19,6 +19,8 @@ import type DovetailService from '../../services/dovetail.ts'
 import { LivePresence } from '../../live.ts'
 import '../../styles/editor.css'
 import type { LiveDoc } from '../../live.ts'
+import { translate } from '../../i18n.ts'
+import { messages } from '../../messages.ts'
 
 export interface EditorSignature {
   Args: {
@@ -120,7 +122,7 @@ export default class Editor extends Component<EditorSignature> {
         attributes: {
           role: 'textbox',
           'aria-multiline': 'true',
-          'aria-label': this.args.label ?? 'Document',
+          'aria-label': this.args.label ?? translate(this, messages.editorLabel),
           'data-test-dovetail-editor-content': '',
           style: 'min-block-size: 6rem; padding: 0.5rem 0.75rem; outline-offset: 2px',
         },

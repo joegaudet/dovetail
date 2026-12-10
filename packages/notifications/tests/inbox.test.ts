@@ -257,6 +257,51 @@ describe('NotificationInbox', () => {
     expect(inbox.state).toBe('idle')
   })
 
+  it('stays loading while a page loads, when a mark all read ends first', async () => {
+    await w.notify()
+    const holds: (() => void)[] = []
+    let held = false
+    const { inbox } = await w.tab({
+      fetch: async (path, init) => {
+        if (held && path.startsWith('/notifications?')) {
+          await new Promise<void>(resolve => holds.push(resolve))
+        }
+        return w.fetch(path, init)
+      },
+    })
+    held = true
+    const page = inbox.load()
+    await settle(w.clock)
+    expect(inbox.state).toBe('loading')
+    await inbox.markAllRead()
+    expect(inbox.state).toBe('loading')
+    holds.shift()?.()
+    await page
+    expect(inbox.state).toBe('idle')
+  })
+
+  it('stays loading until the last of two pages loads', async () => {
+    await w.notify()
+    const holds: (() => void)[] = []
+    let held = false
+    const { inbox } = await w.tab({
+      fetch: async (path, init) => {
+        if (held) await new Promise<void>(resolve => holds.push(resolve))
+        return w.fetch(path, init)
+      },
+    })
+    held = true
+    const first = inbox.load()
+    const second = inbox.load()
+    await settle(w.clock)
+    holds.shift()?.()
+    await first
+    expect(inbox.state).toBe('loading')
+    holds.shift()?.()
+    await second
+    expect(inbox.state).toBe('idle')
+  })
+
   it('ignores the notification resources of a room that is not the per-user room', async () => {
     const real = await w.notify('commented', 'n1')
     const { inbox, client } = await w.tab()
