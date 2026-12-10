@@ -1,5 +1,14 @@
 # @dovetail-ts/tiptap
 
+## 2.0.1
+
+### Patch Changes
+
+- a939e94: The Tiptap extension gives test ids to the remote carets, the remote selections and the comment marks (`data-test-dovetail-caret`, `data-test-dovetail-caret-label`, `data-test-dovetail-selection` and `data-test-dovetail-comment`). The new `TiptapEditorHarness` of `@dovetail-ts/test-support` reads them.
+- @dovetail-ts/crdt@2.0.1
+  - @dovetail-ts/crdt-loro@2.0.1
+  - @dovetail-ts/crdt-yjs@2.0.1
+
 ## 2.0.0
 
 ### Patch Changes

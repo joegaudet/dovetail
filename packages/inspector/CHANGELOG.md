@@ -1,5 +1,12 @@
 # @dovetail-ts/inspector
 
+## 2.0.1
+
+### Patch Changes
+
+- @dovetail-ts/core@2.0.1
+  - @dovetail-ts/integrations@2.0.1
+
 ## 2.0.0
 
 ### Patch Changes
