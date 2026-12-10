@@ -1,5 +1,11 @@
 # @dovetail-ts/supabase
 
+## 2.0.1
+
+### Patch Changes
+
+- @dovetail-ts/protocol@2.0.1
+
 ## 2.0.0
 
 ### Patch Changes

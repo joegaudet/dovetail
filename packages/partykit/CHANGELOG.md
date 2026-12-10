@@ -1,5 +1,12 @@
 # @dovetail-ts/partykit
 
+## 2.0.1
+
+### Patch Changes
+
+- @dovetail-ts/crdt@2.0.1
+  - @dovetail-ts/protocol@2.0.1
+
 ## 2.0.0
 
 ### Patch Changes
