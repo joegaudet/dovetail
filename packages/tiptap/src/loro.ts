@@ -54,8 +54,10 @@ function caret(store: CursorEphemeralStore, peer: PeerID): HTMLElement {
     typeof user?.color === 'string' && HEX_COLOR.test(user.color) ? user.color : FALLBACK_COLOR
   const element = document.createElement('span')
   element.classList.add('ProseMirror-loro-cursor')
+  element.setAttribute('data-test-dovetail-caret', '')
   element.style.borderColor = color
   const label = document.createElement('div')
+  label.setAttribute('data-test-dovetail-caret-label', '')
   label.style.backgroundColor = color
   label.textContent = user?.name ?? peer.slice(0, 6)
   // The word joiners keep the caret on the line of the text.
@@ -91,6 +93,13 @@ export const loroBinding: EditorBinding = {
               LoroEphemeralCursorPlugin(store, {
                 user: { name: user.name, color: user.color },
                 createCursor: peer => caret(store, peer),
+                // The default of `loro-prosemirror`, with a test id.
+                createSelection: peer => ({
+                  class: 'loro-selection',
+                  'data-peer': peer,
+                  'data-test-dovetail-selection': '',
+                  style: 'background-color: rgba(228, 208, 102, 0.5)',
+                }),
               }),
             )
           }

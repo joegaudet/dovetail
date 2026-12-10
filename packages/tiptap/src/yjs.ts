@@ -3,6 +3,7 @@ import type { AnyExtension } from '@tiptap/core'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCaret from '@tiptap/extension-collaboration-caret'
 import type { EditorState } from '@tiptap/pm/state'
+import type { DecorationAttrs } from '@tiptap/pm/view'
 import {
   absolutePositionToRelativePosition,
   relativePositionToAbsolutePosition,
@@ -25,6 +26,22 @@ function syncState(state: EditorState) {
   return sync?.binding ? { doc: sync.doc, type: sync.type, mapping: sync.binding.mapping } : null
 }
 
+const defaults = CollaborationCaret.options
+
+/** The caret of a peer, as the default of `CollaborationCaret` draws it, with test ids. */
+function caret(user: Record<string, unknown>): HTMLElement {
+  const element = defaults.render(user)
+  element.setAttribute('data-test-dovetail-caret', '')
+  element.firstElementChild?.setAttribute('data-test-dovetail-caret-label', '')
+  return element
+}
+
+/** The selection of a peer, as the default of `CollaborationCaret` draws it, with a test id. */
+function selection(user: Record<string, unknown>): DecorationAttrs {
+  const attrs = defaults.selectionRender(user)
+  return Object.keys(attrs).length > 0 ? { ...attrs, 'data-test-dovetail-selection': '' } : attrs
+}
+
 /** The binding of `@dovetail-ts/crdt-yjs` documents. */
 export const yjsBinding: EditorBinding = {
   engine: 'yjs',
@@ -34,7 +51,12 @@ export const yjsBinding: EditorBinding = {
     const extensions: AnyExtension[] = [Collaboration.configure({ document: doc, field })]
     if (cursors) {
       extensions.push(
-        CollaborationCaret.configure({ provider: { awareness: yAwareness }, user: { ...user } }),
+        CollaborationCaret.configure({
+          provider: { awareness: yAwareness },
+          user: { ...user },
+          render: caret,
+          selectionRender: selection,
+        }),
       )
     }
     return extensions
