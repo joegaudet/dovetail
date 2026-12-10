@@ -9,7 +9,7 @@ Gem::Specification.new do |spec|
   spec.email = ["joe@joegaudet.com"]
 
   spec.summary = "Dovetail for Rails: an ActionCable channel, model broadcast, the auth hook and a generator."
-  spec.homepage = "https://joegaudet.com/dovetail/"
+  spec.homepage = "https://ember-workbench.dev/dovetail/"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.3"
 

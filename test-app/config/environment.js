@@ -4,7 +4,7 @@ module.exports = function (environment) {
   const ENV = {
     modulePrefix: 'test-app',
     environment,
-    // `pnpm demo:build` builds the demo for joegaudet.com/dovetail/demo/.
+    // `pnpm demo:build` builds the demo for ember-workbench.dev/dovetail/demo/.
     rootURL: process.env.DOVETAIL_DEMO ? '/dovetail/demo/' : '/',
     // Pages has no SPA fallback, so the demo uses hash URLs.
     locationType: process.env.DOVETAIL_DEMO ? 'hash' : 'history',

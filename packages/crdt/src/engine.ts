@@ -23,6 +23,10 @@ export interface EngineCapabilities {
   history: boolean
   /** Positions that follow edits (`DocHandle.relativePosition`), for comment anchors. */
   commentAnchors: boolean
+  /** Ordered lists (`DocHandle.list`), for the rows and columns of a sheet document. */
+  sheet: boolean
+  /** Plain texts (`DocHandle.text`) that merge characters, for code documents. */
+  code: boolean
 }
 
 /** The name of one feature of `EngineCapabilities`. */
@@ -77,6 +81,17 @@ export interface DocHandle {
    * with `dovetail:` are for Dovetail (comment threads and versions).
    */
   map(name: string): SharedMap
+  /**
+   * An ordered list of JSON values in the document, so it syncs with the content. Names that
+   * start with `dovetail:` are for Dovetail. An engine without `sheet` throws a
+   * `CapabilityError`.
+   */
+  list(name: string): SharedList
+  /**
+   * A plain text in the document, so it syncs with the content. Names that start with
+   * `dovetail:` are for Dovetail. An engine without `code` throws a `CapabilityError`.
+   */
+  text(name: string): SharedText
   /** The awareness of the document: the state of each client (user, cursor, typing). */
   readonly awareness: DocAwareness
   /** The versions of the document. Absent without `history`. */
@@ -102,6 +117,48 @@ export interface SharedMap {
   entries(): [string, JsonValue][]
   /** Calls `listener` with the changed keys, for local and merged changes. */
   onChange(listener: (keys: string[], origin: unknown) => void): () => void
+}
+
+/**
+ * One change of a list, in the order of the list: keep `retain` items, add the `insert`
+ * values, or remove `delete` items.
+ */
+export type ListDelta = ({ retain: number } | { insert: JsonValue[] } | { delete: number })[]
+
+/**
+ * An ordered list of JSON values in a document. Inserts and deletes of peers merge: each item
+ * keeps its place among the items that were next to it.
+ */
+export interface SharedList {
+  /** The value at `index`, or undefined after the end. */
+  get(index: number): JsonValue | undefined
+  toArray(): JsonValue[]
+  /** Adds `values` before the item at `index`. `index` equal to the length adds at the end. */
+  insert(index: number, values: JsonValue[], origin?: unknown): void
+  /** Removes `count` items from `index`. */
+  delete(index: number, count: number, origin?: unknown): void
+  /** Calls `listener` with the change, for local and merged changes. */
+  onChange(listener: (delta: ListDelta, origin: unknown) => void): () => void
+}
+
+/**
+ * One change of a text, in the order of the text: keep `retain` characters, add the `insert`
+ * characters, or remove `delete` characters.
+ */
+export type TextDelta = ({ retain: number } | { insert: string } | { delete: number })[]
+
+/**
+ * A plain text in a document. Inserts and deletes of peers merge character by character: each
+ * character keeps its place among the characters that were next to it.
+ */
+export interface SharedText {
+  toString(): string
+  /** Adds `text` before the character at `index`. `index` equal to the length adds at the end. */
+  insert(index: number, text: string, origin?: unknown): void
+  /** Removes `count` characters from `index`. */
+  delete(index: number, count: number, origin?: unknown): void
+  /** Calls `listener` with the change, for local and merged changes. */
+  onChange(listener: (delta: TextDelta, origin: unknown) => void): () => void
 }
 
 /** The change of an awareness: the client ids that came, changed and went. */

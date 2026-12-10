@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Dovetail: real-time and offline sync (https://joegaudet.com/dovetail/).
+# Dovetail: real-time and offline sync (https://ember-workbench.dev/dovetail/).
 Dovetail::Rails.configure do |config|
   # The user of the token of the client `getToken()` hook, or nil to refuse it.
   config.authenticate = ->(token) { nil }
