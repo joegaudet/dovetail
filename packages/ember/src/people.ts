@@ -3,6 +3,9 @@
 import { isHexColor } from '@dovetail-ts/core'
 import type { PresencePointer, PresenceState, PresenceStatus } from '@dovetail-ts/core'
 import type { JsonApiError, StoreOp } from '@dovetail-ts/protocol'
+import { format } from './message.ts'
+import type { Translate } from './i18n.ts'
+import { messages } from './messages.ts'
 
 /** One person in a room. A user with more than one client (tabs) is one person. */
 export interface Person {
@@ -106,15 +109,21 @@ export function relativePointer(
 }
 
 /** A short name of a write: `Save note 1`, `Delete note 2`. */
-export function describeWrite(op: StoreOp): string {
-  if (op.op === 'delete') return `Delete ${op.ref.type} ${op.ref.id}`
+export function describeWrite(op: StoreOp, t: Translate = format): string {
+  if (op.op === 'delete') return t(messages.describeDelete, { type: op.ref.type, id: op.ref.id })
   const data = op.document.data
-  if (Array.isArray(data)) return `Save ${data.length} records`
-  return data ? `Save ${data.type} ${data.id}` : 'Save'
+  if (Array.isArray(data)) return t(messages.describeSaveMany, { count: data.length })
+  return data
+    ? t(messages.describeSave, { type: data.type, id: data.id })
+    : t(messages.describeSaveEmpty)
 }
 
 /** Why the server refused a write: the detail or the title of the first error, or the status. */
-export function describeError(status: number, errors: readonly JsonApiError[]): string {
+export function describeError(
+  status: number,
+  errors: readonly JsonApiError[],
+  t: Translate = format,
+): string {
   const first = errors[0]
-  return first?.detail ?? first?.title ?? `The server refused the change (${status})`
+  return first?.detail ?? first?.title ?? t(messages.describeRefused, { status })
 }

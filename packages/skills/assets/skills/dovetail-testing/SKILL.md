@@ -202,6 +202,7 @@ Make a harness with the driver of the test: `new ConnectionBadgeHarness(ember())
 | `ToastBridgeHarness`     | The Joinery `<Toaster>`                  |                                                   | `toasts`, `types`                                                                                                                                     |
 | `InspectorHarness`       | `<DovetailInspector>`                    | the connection state, or `none`                   | `history`, `rooms`, `holders`, `queued`, `deadLetters`, `errors`, `peers`, `docs`                                                                     |
 | `DemoPaneHarness`        | A pane of the Dovetail demo              |                                                   | The tests of the marketing demo use it. An app does not need it.                                                                                      |
+| `StringsHarness`         | Any element, with `.at(env, selector)`   |                                                   | `untranslated(...data)`: the built-in strings outside `⟦…⟧` of the msgid `pseudo()` translator                                                        |
 | `RecordedHarness`        | A value that is not on the page          |                                                   | `value`. `RecordedHarness.of(env, read)` gives it.                                                                                                    |
 
 A value that is not on the page has no harness of its own: the warnings of a server, the ops in

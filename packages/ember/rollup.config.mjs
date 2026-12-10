@@ -9,6 +9,7 @@ export default {
     addon.publicEntrypoints([
       'index.js',
       'editor.js',
+      'messages.js',
       'components/**/*.js',
       'services/**/*.js',
       'helpers/**/*.js',

@@ -127,6 +127,17 @@ target. `@onLoadOlder` runs when "Load older" becomes visible, and when the user
 `groupActivity(events, { window, scope })` and `describeGroup(group, actorName)` do the same
 work without a component.
 
+## Translate the strings
+
+Each string that the components show is in `messages` (also at `@dovetail-ts/notifications/messages`), in the
+[msgid](https://github.com/joegaudet/msgid) shape. Register a msgid translator as
+`translator:main` to show the strings in the language of the app. Without a translator, the
+components show English. An argument such as `@label` has priority over the translator.
+
+```ts
+owner.register('translator:main', translator, { instantiate: false })
+```
+
 ## Tests
 
 The harnesses are in `@dovetail-ts/test-support`: `InboxButtonHarness`, `InboxHarness` (and

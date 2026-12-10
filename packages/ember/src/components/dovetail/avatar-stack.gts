@@ -6,6 +6,8 @@ import { initials, people } from '../../people.ts'
 import type { Person } from '../../people.ts'
 import { dotColor } from '../../-private/status-dot.gts'
 import { VISUALLY_HIDDEN } from '../../-private/visually-hidden.ts'
+import { translate, type Translate } from '../../i18n.ts'
+import { messages } from '../../messages.ts'
 
 export interface AvatarStackSignature {
   Args: {
@@ -24,8 +26,7 @@ export interface AvatarStackSignature {
   Element: HTMLDivElement
 }
 
-const displayName = (person: Person) => (person.self ? `${person.name} (you)` : person.name)
-const label = (person: Person) => `${displayName(person)}, ${person.status}`
+const STATUS = { online: messages.avatarStackOnline, away: messages.avatarStackAway }
 
 // The trigger is a button, so each avatar takes the keyboard focus. The button has no style of
 // its own; the outline of the focus stays.
@@ -36,6 +37,17 @@ const TRIGGER_STYLE = htmlSafe('padding: 0; border: 0; background: none; border-
  * and a count of the others after `@max`. The name shows on hover and on focus.
  */
 export default class AvatarStack extends Component<AvatarStackSignature> {
+  t: Translate = (message, values) => translate(this, message, values)
+
+  displayName = (person: Person) =>
+    person.self ? this.t(messages.avatarStackSelf, { name: person.name }) : person.name
+
+  label = (person: Person) =>
+    this.t(messages.avatarStackPerson, {
+      name: this.displayName(person),
+      status: this.t(STATUS[person.status]),
+    })
+
   get list() {
     return people(this.args.presence.state, {
       max: this.args.max ?? 5,
@@ -45,14 +57,14 @@ export default class AvatarStack extends Component<AvatarStackSignature> {
   }
 
   get overflowLabel(): string {
-    const names = this.list.hidden.map(displayName).join(', ')
-    return `${this.list.hidden.length} more: ${names}`
+    const names = this.list.hidden.map(this.displayName).join(', ')
+    return this.t(messages.avatarStackOverflow, { count: this.list.hidden.length, names })
   }
 
   <template>
     <div
       role='group'
-      aria-label='People in this room'
+      aria-label={{this.t messages.avatarStackLabel}}
       data-test-dovetail-avatar-stack
       data-state={{if this.list.visible.length 'present' 'empty'}}
       data-overflow={{this.list.hidden.length}}
@@ -71,7 +83,7 @@ export default class AvatarStack extends Component<AvatarStackSignature> {
             >
               {{! The name and the status are the text of the button, so the name that a
                   screen reader reads and the text are the same. }}
-              <span style={{VISUALLY_HIDDEN}} data-test-dovetail-avatar-label>{{label
+              <span style={{VISUALLY_HIDDEN}} data-test-dovetail-avatar-label>{{this.label
                   person
                 }}</span>
               <Avatar aria-hidden='true' as |a|>
@@ -82,7 +94,7 @@ export default class AvatarStack extends Component<AvatarStackSignature> {
                 <a.Badge style={{dotColor person.status}} />
               </Avatar>
             </t.Trigger>
-            <t.Content data-test-dovetail-avatar-tooltip>{{displayName person}}</t.Content>
+            <t.Content data-test-dovetail-avatar-tooltip>{{this.displayName person}}</t.Content>
           </Tooltip>
         {{/each}}
         {{#if this.list.hidden.length}}

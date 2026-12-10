@@ -5,6 +5,8 @@ import { fn } from '@ember/helper'
 import { Alert, Badge, Button, Empty, Item, ItemGroup, Tabs } from '@ember-joinery/ember'
 import type { NotificationInbox, NotificationItem } from '../../inbox.ts'
 import { formatTime } from '../../format.ts'
+import { translate, type Translate } from '../../i18n.ts'
+import { messages } from '../../messages.ts'
 
 /** The tabs of the inbox. */
 export type InboxTab = 'unread' | 'all'
@@ -29,6 +31,8 @@ export default class Inbox extends Component<InboxSignature> {
     return this.args.inbox
   }
 
+  t: Translate = (message, values) => translate(this, message, values)
+
   get items(): NotificationItem[] {
     return this.tab === 'unread' ? this.inbox.unreadItems : this.inbox.items
   }
@@ -44,14 +48,20 @@ export default class Inbox extends Component<InboxSignature> {
   }
 
   get emptyText(): string {
-    return this.tab === 'unread' ? 'You are all caught up.' : 'No notifications yet.'
+    return this.t(this.tab === 'unread' ? messages.inboxCaughtUp : messages.inboxEmpty)
   }
 
   get status(): string {
     return this.inbox.unread
-      ? `${this.inbox.unread} unread notifications`
-      : 'No unread notifications'
+      ? this.t(messages.inboxUnreadStatus, { count: this.inbox.unread })
+      : this.t(messages.inboxNoUnread)
   }
+
+  markReadLabel = (item: NotificationItem): string =>
+    this.t(messages.inboxMarkReadLabel, { text: this.inbox.describe(item) })
+
+  archiveLabel = (item: NotificationItem): string =>
+    this.t(messages.inboxArchiveLabel, { text: this.inbox.describe(item) })
 
   select = (value: string): void => {
     this.tab = value === 'all' ? 'all' : 'unread'
@@ -86,7 +96,7 @@ export default class Inbox extends Component<InboxSignature> {
 
   <template>
     <section
-      aria-label='Inbox'
+      aria-label={{this.t messages.inboxLabel}}
       aria-busy={{if this.busy 'true'}}
       data-test-dovetail-inbox
       data-state={{this.state}}
@@ -94,7 +104,7 @@ export default class Inbox extends Component<InboxSignature> {
       ...attributes
     >
       <header style='display:flex;align-items:center;justify-content:space-between;gap:0.5rem'>
-        <h2 style='margin:0;font-size:1rem;font-weight:600'>Inbox</h2>
+        <h2 style='margin:0;font-size:1rem;font-weight:600'>{{this.t messages.inboxTitle}}</h2>
         <Button
           @variant='ghost'
           @size='sm'
@@ -102,7 +112,7 @@ export default class Inbox extends Component<InboxSignature> {
           disabled={{if this.inbox.unread false true}}
           data-test-dovetail-mark-all-read
           {{on 'click' this.markAllRead}}
-        >Mark all as read</Button>
+        >{{this.t messages.inboxMarkAllRead}}</Button>
       </header>
       <span
         role='status'
@@ -111,7 +121,7 @@ export default class Inbox extends Component<InboxSignature> {
 
       {{#if this.inbox.error}}
         <Alert data-test-dovetail-inbox-error as |a|>
-          <a.Title>The inbox could not reach the server.</a.Title>
+          <a.Title>{{this.t messages.inboxError}}</a.Title>
           <a.Description>{{this.inbox.error}}</a.Description>
           <a.Action>
             <Button
@@ -120,26 +130,28 @@ export default class Inbox extends Component<InboxSignature> {
               type='button'
               data-test-dovetail-retry
               {{on 'click' this.retry}}
-            >Retry</Button>
+            >{{this.t messages.inboxRetry}}</Button>
           </a.Action>
         </Alert>
       {{/if}}
 
       <Tabs @value={{this.tab}} @onValueChange={{this.select}} as |t|>
         <t.List>
-          <t.Trigger @value='unread'>
-            Unread
+          <t.Trigger @value='unread' data-test-dovetail-inbox-tab-unread>
+            {{this.t messages.inboxUnreadTab}}
             {{#if this.inbox.unread}}
               <Badge @variant='secondary'>{{this.inbox.unread}}</Badge>
             {{/if}}
           </t.Trigger>
-          <t.Trigger @value='all'>All</t.Trigger>
+          <t.Trigger @value='all' data-test-dovetail-inbox-tab-all>{{this.t
+              messages.inboxAllTab
+            }}</t.Trigger>
         </t.List>
         <t.Content @value={{this.tab}}>
           {{#if this.items.length}}
             <ItemGroup
               @as='ul'
-              aria-label='Notifications'
+              aria-label={{this.t messages.inboxListLabel}}
               style='list-style:none;padding:0;margin:0'
             >
               {{#each this.items key='id' as |item|}}
@@ -158,7 +170,7 @@ export default class Inbox extends Component<InboxSignature> {
                     <i.Description>
                       {{#unless item.read}}<span
                           style='position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0'
-                        >Unread. </span>{{/unless}}
+                        >{{this.t messages.inboxUnreadItem}} </span>{{/unless}}
                       <time datetime={{item.createdAt}}>{{formatTime item.createdAt}}</time>
                     </i.Description>
                   </i.Content>
@@ -168,19 +180,19 @@ export default class Inbox extends Component<InboxSignature> {
                         @size='xs'
                         @variant='ghost'
                         type='button'
-                        aria-label='Mark as read: {{this.inbox.describe item}}'
+                        aria-label={{this.markReadLabel item}}
                         data-test-dovetail-mark-read
                         {{on 'click' (fn this.markRead item)}}
-                      >Mark as read</Button>
+                      >{{this.t messages.inboxMarkRead}}</Button>
                     {{/unless}}
                     <Button
                       @size='xs'
                       @variant='ghost'
                       type='button'
-                      aria-label='Archive: {{this.inbox.describe item}}'
+                      aria-label={{this.archiveLabel item}}
                       data-test-dovetail-archive
                       {{on 'click' (fn this.archive item)}}
-                    >Archive</Button>
+                    >{{this.t messages.inboxArchive}}</Button>
                   </i.Actions>
                 </Item>
               {{/each}}
@@ -200,7 +212,7 @@ export default class Inbox extends Component<InboxSignature> {
               disabled={{this.busy}}
               data-test-dovetail-load-more
               {{on 'click' this.loadMore}}
-            >Load more</Button>
+            >{{this.t messages.inboxLoadMore}}</Button>
           {{/if}}
         </t.Content>
       </Tabs>

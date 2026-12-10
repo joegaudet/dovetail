@@ -7,6 +7,8 @@ import type { DeadLetter } from '@dovetail-ts/core'
 import type DovetailService from '../../services/dovetail.ts'
 import { describeError, describeWrite } from '../../people.ts'
 import { VISUALLY_HIDDEN } from '../../-private/visually-hidden.ts'
+import { translate, type Translate } from '../../i18n.ts'
+import { messages } from '../../messages.ts'
 
 export interface DeadLettersSignature {
   Args: {
@@ -20,9 +22,6 @@ export interface DeadLettersSignature {
   Element: HTMLElement
 }
 
-const summary = (count: number) =>
-  count === 0 ? '' : count === 1 ? '1 change failed' : `${count} changes failed`
-
 /**
  * The writes that the server refused, each with the reason, a Retry button and a Discard
  * button. A discard rolls the change back. A hidden live region says the count.
@@ -34,28 +33,40 @@ export default class DeadLetters extends Component<DeadLettersSignature> {
     return this.args.deadLetters ?? this.dovetail.deadLetters
   }
 
+  t: Translate = (message, values) => translate(this, message, values)
+
+  get summary(): string {
+    const count = this.letters.length
+    return count === 0 ? '' : this.t(messages.deadLettersSummary, { count })
+  }
+
   retry = (id: string) => void (this.args.onRetry ?? (i => this.dovetail.retry(i)))(id)
 
   discard = (id: string) => void (this.args.onDiscard ?? (i => this.dovetail.discard(i)))(id)
 
   <template>
     <section
-      aria-label='Failed changes'
+      aria-label={{this.t messages.deadLettersLabel}}
       data-test-dovetail-dead-letters
       data-state={{if this.letters.length 'failed' 'empty'}}
       ...attributes
     >
-      <p role='status' style={{VISUALLY_HIDDEN}} data-test-dovetail-dead-letters-summary>{{summary
-          this.letters.length
-        }}</p>
+      <p
+        role='status'
+        style={{VISUALLY_HIDDEN}}
+        data-test-dovetail-dead-letters-summary
+      >{{this.summary}}</p>
       {{#if this.letters.length}}
         <ItemGroup>
           {{#each this.letters key='id' as |letter|}}
             <Item role='listitem' @variant='outline' @size='sm' as |i|>
               <i.Content>
-                <i.Title data-test-dovetail-dead-letter-title>{{describeWrite letter.op}}</i.Title>
+                <i.Title data-test-dovetail-dead-letter-title>{{describeWrite
+                    letter.op
+                    this.t
+                  }}</i.Title>
                 <i.Description data-test-dovetail-dead-letter-reason>
-                  {{describeError letter.status letter.errors}}
+                  {{describeError letter.status letter.errors this.t}}
                 </i.Description>
               </i.Content>
               <i.Actions>
@@ -65,14 +76,14 @@ export default class DeadLetters extends Component<DeadLettersSignature> {
                   type='button'
                   data-test-dovetail-retry
                   {{on 'click' (fn this.retry letter.id)}}
-                >Retry</Button>
+                >{{this.t messages.deadLettersRetry}}</Button>
                 <Button
                   @variant='ghost'
                   @size='sm'
                   type='button'
                   data-test-dovetail-discard
                   {{on 'click' (fn this.discard letter.id)}}
-                >Discard</Button>
+                >{{this.t messages.deadLettersDiscard}}</Button>
               </i.Actions>
             </Item>
           {{/each}}
@@ -80,8 +91,8 @@ export default class DeadLetters extends Component<DeadLettersSignature> {
       {{else}}
         <Empty as |e|>
           <e.Header>
-            <e.Title>No failed changes</e.Title>
-            <e.Description>The server accepted each change.</e.Description>
+            <e.Title>{{this.t messages.deadLettersEmptyTitle}}</e.Title>
+            <e.Description>{{this.t messages.deadLettersEmptyDescription}}</e.Description>
           </e.Header>
         </Empty>
       {{/if}}

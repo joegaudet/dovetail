@@ -92,6 +92,7 @@
     "ember-resolver": "^13.2.0",
     "ember-resources": "^7.1.0",
     "ember-source": "~7.3.0",
+    "msgid": "^1.0.0",
     "qunit": "^2.26.0",
     "qunit-dom": "^3.6.0",
     "testem": "^3.21.0",

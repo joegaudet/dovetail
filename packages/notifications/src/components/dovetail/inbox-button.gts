@@ -1,6 +1,8 @@
 import Component from '@glimmer/component'
 import { Badge, Button } from '@ember-joinery/ember'
 import type { NotificationInbox } from '../../inbox.ts'
+import { translate } from '../../i18n.ts'
+import { messages } from '../../messages.ts'
 
 export interface InboxButtonSignature {
   /** A Joinery `<Button>`. Give it `{{on "click"}}` to open the inbox. */
@@ -24,7 +26,9 @@ export default class InboxButton extends Component<InboxButtonSignature> {
   }
 
   get label(): string {
-    return this.unread ? `Inbox, ${this.unread} unread` : 'Inbox, no unread notifications'
+    return this.unread
+      ? translate(this, messages.inboxButtonUnread, { count: this.unread })
+      : translate(this, messages.inboxButtonEmpty)
   }
 
   <template>
@@ -36,7 +40,7 @@ export default class InboxButton extends Component<InboxButtonSignature> {
       data-state={{if this.unread 'unread' 'empty'}}
       ...attributes
     >
-      Inbox
+      {{translate this messages.inboxButtonText}}
       {{#if this.unread}}
         <Badge data-test-dovetail-unread-count aria-hidden='true'>{{this.badge}}</Badge>
       {{/if}}
