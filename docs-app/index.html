@@ -1,6 +1,15 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <script>
+      if (location.hostname === 'joegaudet.com')
+        location.replace(
+          'https://ember-workbench.dev/dovetail' +
+            location.pathname.slice(9) +
+            location.search +
+            location.hash,
+        )
+    </script>
     <meta charset="utf-8" />
     <title>Dovetail guide</title>
     <meta
@@ -8,7 +17,7 @@
       content="The Dovetail guide: real-time and offline sync for Ember, live co-edit in Tiptap, the Node server and the Rails gems."
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="canonical" href="https://joegaudet.com/dovetail/guide/" />
+    <link rel="canonical" href="https://ember-workbench.dev/dovetail/guide/" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

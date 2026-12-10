@@ -10,7 +10,11 @@ export type {
   EngineCapabilities,
   JsonObject,
   JsonValue,
+  ListDelta,
+  SharedList,
   SharedMap,
+  SharedText,
+  TextDelta,
   UndoScope,
   Version,
 } from './engine'

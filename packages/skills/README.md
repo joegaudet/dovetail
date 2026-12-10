@@ -18,5 +18,5 @@ It writes these files into `.claude/`:
 Run the command again after an upgrade to get the new text. The command replaces the Dovetail
 skills and keeps the other files of `.claude/`. `--dry-run` lists what it writes.
 
-Part of [Dovetail](https://joegaudet.com/dovetail/). Guide:
-**https://joegaudet.com/dovetail/guide/getting-started/agent-skills.md** · MIT
+Part of [Dovetail](https://ember-workbench.dev/dovetail/). Guide:
+**https://ember-workbench.dev/dovetail/guide/getting-started/agent-skills.md** · MIT

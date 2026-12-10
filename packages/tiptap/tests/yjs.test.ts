@@ -454,6 +454,8 @@ describe('capabilities', () => {
         undo: false,
         history: false,
         commentAnchors: false,
+        sheet: false,
+        code: false,
       },
       create: () => Object.assign(yjs.create(), { engine }),
       load: bytes => Object.assign(yjs.load(bytes), { engine }),

@@ -1,6 +1,6 @@
 # dovetail
 
-The Ruby gem of [Dovetail](https://joegaudet.com/dovetail/): the protocol, rooms, the store
+The Ruby gem of [Dovetail](https://ember-workbench.dev/dovetail/): the protocol, rooms, the store
 feed, the doc relay, awareness and notifications, for any Rack app. Not released yet. For
 Rails, use `dovetail-rails`.
 

@@ -9,7 +9,7 @@ description: Add live co-edit to a Tiptap 3 editor with Dovetail (@dovetail-ts/t
 comment threads and activity events to a Tiptap 3 editor. It does not use the paid Tiptap cloud
 extensions. It works on each `DocEngine` that has a binding.
 
-Full guide: https://joegaudet.com/dovetail/guide/features/tiptap.md
+Full guide: https://ember-workbench.dev/dovetail/guide/features/tiptap.md
 
 ## The editor component (Ember)
 
@@ -112,13 +112,15 @@ const engine = loroEngine()
 ## Capabilities
 
 `engine.capabilities` and `dovetail.capabilities` have the fields `tiptap`, `cursors`, `undo`,
-`history` and `commentAnchors`. Check a field before you show a feature:
+`history`, `commentAnchors`, `sheet` and `code`. Check a field before you show a feature:
 
 - No `tiptap`: `createDovetail` throws a `CapabilityError`.
 - No `cursors`: the editor shows no remote carets.
 - No `undo`: `undo()` and `redo()` do nothing and give `false`.
 - No `history`: the `versions` methods throw a `CapabilityError`.
 - No `commentAnchors`: the `threads` methods throw a `CapabilityError`.
+- No `sheet`: `handle.list(name)` throws a `CapabilityError`. Only Yjs has it.
+- No `code`: `handle.text(name)` throws a `CapabilityError`. Only Yjs has it.
 
 `requireCapability(engine, name)` of `@dovetail-ts/crdt` throws when the engine does not have
 the feature.

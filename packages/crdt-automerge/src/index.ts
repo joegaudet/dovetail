@@ -8,10 +8,12 @@ import type {
   DocVersions,
   EngineCapabilities,
   JsonValue,
+  SharedList,
   SharedMap,
+  SharedText,
   Version,
 } from '@dovetail-ts/crdt'
-import { JsonAwareness } from '@dovetail-ts/crdt'
+import { CapabilityError, JsonAwareness } from '@dovetail-ts/crdt'
 
 /** The root of an Automerge document of Dovetail. */
 export type AutomergeRoot = Record<string, unknown>
@@ -34,6 +36,8 @@ export class AutomergeEngine implements DocEngine {
     undo: false,
     history: true,
     commentAnchors: true,
+    sheet: false,
+    code: false,
   }
 
   constructor(readonly now: () => number) {}
@@ -90,6 +94,12 @@ export class AutomergeDocHandle implements DocHandle {
   applyUpdate(update: Uint8Array, origin?: unknown): void {
     let patches: A.Patch[] = []
     this.#doc = A.loadIncremental(this.#doc, update, { patchCallback: p => (patches = p) })
+    // shortcut: with Automerge 3.5.0, after some merges of concurrent writes to one key, the
+    // document in memory keeps an old value while its heads and its saved changes have the new
+    // one. A load of the saved bytes gives the correct value. The replay test of the engine suite
+    // (`tests/merge-replay.ts` of `@dovetail-ts/crdt`) finds it. The load costs O(size of the
+    // document) for each merged update; remove it when an Automerge release fixes the merge.
+    this.#doc = A.load(A.save(this.#doc), { actor: A.getActorId(this.#doc) })
     this.#changed(patches, update, origin)
   }
 
@@ -154,6 +164,16 @@ export class AutomergeDocHandle implements DocHandle {
           if (keys.size > 0) listener([...keys], origin)
         }),
     }
+  }
+
+  /** Automerge has no sheets in 2.0. */
+  list(_name: string): SharedList {
+    throw new CapabilityError(this.engine.name, 'sheet')
+  }
+
+  /** Code documents use Yjs in 2.0. */
+  text(_name: string): SharedText {
+    throw new CapabilityError(this.engine.name, 'code')
   }
 
   /** A position in the text of the root key `field`. */

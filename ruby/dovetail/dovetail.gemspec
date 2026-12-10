@@ -9,7 +9,7 @@ Gem::Specification.new do |spec|
   spec.email = ["joe@joegaudet.com"]
 
   spec.summary = "Real-time and offline sync for Ruby: the Dovetail protocol, rooms and the store feed for Rack."
-  spec.homepage = "https://joegaudet.com/dovetail/"
+  spec.homepage = "https://ember-workbench.dev/dovetail/"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.3"
 

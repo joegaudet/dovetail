@@ -1,6 +1,6 @@
 {
   "name": "@dovetail-ts/integrations",
-  "version": "1.1.1",
+  "version": "2.0.0",
   "description": "Switchyard, Millwork, Benchdog and Lattice bindings for Dovetail (subpath exports).",
   "license": "MIT",
   "author": "Joe Gaudet <joe@joegaudet.com>",
@@ -9,7 +9,7 @@
     "url": "git+https://github.com/joegaudet/dovetail.git",
     "directory": "packages/integrations"
   },
-  "homepage": "https://joegaudet.com/dovetail/",
+  "homepage": "https://ember-workbench.dev/dovetail/",
   "bugs": "https://github.com/joegaudet/dovetail/issues",
   "keywords": [
     "realtime",
