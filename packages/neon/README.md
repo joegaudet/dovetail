@@ -2,7 +2,7 @@
 
 The Neon Realtime adapter. It will be a store feed.
 
-Part of [Dovetail](https://joegaudet.com/dovetail/). Not released yet.
+Part of [Dovetail](https://ember-workbench.dev/dovetail/). Not released yet.
 
 ## Status: it waits for Dovetail 1.1
 

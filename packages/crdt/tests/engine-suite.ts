@@ -3,6 +3,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { applySyncStep, CapabilityError, MemoryDocStorage, syncStep1 } from '../src/index.ts'
 import type { DocEngine, DocHandle, EngineCapabilities } from '../src/index.ts'
+import { REPLAY, REPLAY_MAP, REPLAY_PEERS, REPLAY_START } from './merge-replay.ts'
+import type { ReplayStep } from './merge-replay.ts'
 
 export const REMOTE = 'remote'
 
@@ -190,6 +192,224 @@ export function engineSuite<H extends DocHandle>(fixture: EngineFixture<H>): voi
         ).toEqual(['t1/c1', 't1/c2'])
       }
     })
+
+    it('converges on the replay of a records run with concurrent writes to map keys', () => {
+      const replay = (steps: readonly ReplayStep[], peers: H[]) => {
+        for (const step of steps) {
+          if (step[0] === 'set') peers[step[1]]!.map(REPLAY_MAP).set(step[2], step[3])
+          else if (step[0] === 'delete') peers[step[1]]!.map(REPLAY_MAP).delete(step[2])
+          else sync(peers[step[1]]!, peers[step[2]]!)
+        }
+      }
+      const first = make()
+      replay(REPLAY_START, [first])
+      const peers = [first, ...Array.from({ length: REPLAY_PEERS - 1 }, () => peer(first))]
+      replay(REPLAY, peers)
+      for (const a of peers) for (const b of peers) if (a !== b) sync(a, b)
+      const view = (handle: H) =>
+        handle
+          .map(REPLAY_MAP)
+          .entries()
+          .sort(([x], [y]) => (x < y ? -1 : 1))
+      const expected = view(first)
+      for (const handle of peers) expect(view(handle)).toEqual(expected)
+    })
+  })
+
+  describe('shared lists', () => {
+    if (!fixture.capabilities.sheet) {
+      it('throw a CapabilityError for sheet', () => {
+        expect(() => make().list('rows:s1')).toThrow(CapabilityError)
+      })
+      return
+    }
+
+    it('insert, read and delete values in order', () => {
+      const rows = make().list('rows:s1')
+      rows.insert(0, ['r1', 'r2', 'r3'])
+      rows.insert(2, ['r9'])
+      expect(rows.toArray()).toEqual(['r1', 'r2', 'r9', 'r3'])
+      expect(rows.get(2)).toBe('r9')
+      expect(rows.get(4)).toBeUndefined()
+      rows.delete(1, 2)
+      expect(rows.toArray()).toEqual(['r1', 'r3'])
+    })
+
+    it('keep JSON values', () => {
+      const cols = make().list('cols:s1')
+      cols.insert(0, [{ id: 'c1', width: 120 }, null, 3])
+      expect(cols.toArray()).toEqual([{ id: 'c1', width: 120 }, null, 3])
+    })
+
+    it('give the delta and the origin to onChange, for local and merged changes', () => {
+      const a = make()
+      const b = peer(a)
+      const seen: [unknown, unknown][] = []
+      b.list('rows:s1').onChange((delta, origin) => seen.push([delta, origin]))
+      b.list('rows:s1').insert(0, ['r1', 'r2'], 'me')
+      a.applyUpdate(b.encodeUpdate(a.encodeStateVector()))
+      a.list('rows:s1').delete(0, 1)
+      sync(a, b)
+      expect(seen).toEqual([
+        [[{ insert: ['r1', 'r2'] }], 'me'],
+        [[{ delete: 1 }], REMOTE],
+      ])
+    })
+
+    it('stop the listener with the returned function', () => {
+      const rows = make().list('rows:s1')
+      let calls = 0
+      const stop = rows.onChange(() => calls++)
+      rows.insert(0, ['r1'])
+      stop()
+      rows.insert(0, ['r0'])
+      expect(calls).toBe(1)
+    })
+
+    it('converge when two offline peers insert and delete at the same time', () => {
+      const a = make()
+      a.list('rows:s1').insert(0, ['r1', 'r2', 'r3'])
+      const b = peer(a)
+      a.list('rows:s1').delete(1, 1)
+      b.list('rows:s1').insert(2, ['r4'])
+      sync(a, b)
+      expect(a.list('rows:s1').toArray()).toEqual(b.list('rows:s1').toArray())
+      expect(a.list('rows:s1').toArray()).toEqual(['r1', 'r4', 'r3'])
+    })
+
+    it('converge through a pipe', () => {
+      const a = make()
+      const b = peer(a)
+      pipe(a, b)
+      a.list('rows:s1').insert(0, ['r1'])
+      b.list('rows:s1').insert(1, ['r2'])
+      expect(b.list('rows:s1').toArray()).toEqual(['r1', 'r2'])
+      expect(a.list('rows:s1').toArray()).toEqual(['r1', 'r2'])
+    })
+
+    it('keep the list in a snapshot', () => {
+      const a = make()
+      a.list('rows:s1').insert(0, ['r1', 'r2'])
+      expect(peer(a).list('rows:s1').toArray()).toEqual(['r1', 'r2'])
+    })
+
+    if (fixture.capabilities.undo) {
+      it('undo the list changes of the local origin only', () => {
+        const a = make()
+        const b = peer(a)
+        pipe(a, b)
+        const mine = a.undoScope?.('me')
+        if (!mine) throw new Error('No undo scope.')
+        a.list('rows:s1').insert(0, ['mine'], 'me')
+        b.list('rows:s1').insert(1, ['theirs'])
+        expect(mine.undo()).toBe(true)
+        expect(a.list('rows:s1').toArray()).toEqual(['theirs'])
+        expect(b.list('rows:s1').toArray()).toEqual(['theirs'])
+        expect(mine.redo()).toBe(true)
+        expect(b.list('rows:s1').toArray()).toEqual(['mine', 'theirs'])
+        mine.destroy()
+      })
+    }
+
+    if (fixture.capabilities.history) {
+      it('restore a list from a version', () => {
+        const a = make()
+        a.list('rows:s1').insert(0, ['r1', 'r2'])
+        const v1 = a.versions?.create()
+        if (!v1) throw new Error('No version.')
+        a.list('rows:s1').delete(0, 2)
+        a.versions?.restore(v1.id)
+        expect(a.list('rows:s1').toArray()).toEqual(['r1', 'r2'])
+      })
+    }
+  })
+
+  describe('shared texts', () => {
+    if (!fixture.capabilities.code) {
+      it('throw a CapabilityError for code', () => {
+        expect(() => make().text('code')).toThrow(CapabilityError)
+      })
+      return
+    }
+
+    it('insert, read and delete characters', () => {
+      const code = make().text('code')
+      code.insert(0, 'let x = 1')
+      code.insert(4, 'y')
+      expect(code.toString()).toBe('let yx = 1')
+      code.delete(4, 1)
+      expect(code.toString()).toBe('let x = 1')
+    })
+
+    it('merge the inserts of two offline peers (FR-4)', () => {
+      const a = make()
+      a.text('code').insert(0, 'let x = 1')
+      const b = peer(a)
+      a.text('code').insert(0, 'const ')
+      b.text('code').insert(9, '0')
+      sync(a, b)
+      expect(a.text('code').toString()).toBe('const let x = 10')
+      expect(b.text('code').toString()).toBe('const let x = 10')
+    })
+
+    it('give the delta and the origin to onChange, for local and merged changes', () => {
+      const a = make()
+      const b = peer(a)
+      const seen: [unknown, unknown][] = []
+      b.text('code').onChange((delta, origin) => seen.push([delta, origin]))
+      b.text('code').insert(0, 'abc', 'me')
+      a.applyUpdate(b.encodeUpdate(a.encodeStateVector()))
+      a.text('code').delete(0, 1)
+      sync(a, b)
+      expect(seen).toEqual([
+        [[{ insert: 'abc' }], 'me'],
+        [[{ delete: 1 }], REMOTE],
+      ])
+    })
+
+    it('stop the listener with the returned function', () => {
+      const code = make().text('code')
+      let calls = 0
+      const stop = code.onChange(() => calls++)
+      code.insert(0, 'a')
+      stop()
+      code.insert(0, 'b')
+      expect(calls).toBe(1)
+    })
+
+    it('keep the text in a snapshot', () => {
+      const a = make()
+      a.text('code').insert(0, 'let x = 1')
+      expect(peer(a).text('code').toString()).toBe('let x = 1')
+    })
+
+    if (fixture.capabilities.undo) {
+      it('undo the text changes of the local origin only', () => {
+        const a = make()
+        const b = peer(a)
+        pipe(a, b)
+        const mine = a.undoScope?.('me')
+        if (!mine) throw new Error('No undo scope.')
+        a.text('code').insert(0, 'mine', 'me')
+        b.text('code').insert(4, ' theirs')
+        expect(mine.undo()).toBe(true)
+        expect(a.text('code').toString()).toBe(' theirs')
+        expect(b.text('code').toString()).toBe(' theirs')
+        mine.destroy()
+      })
+    }
+
+    if (fixture.capabilities.history) {
+      it('restore a text from a version', () => {
+        const a = make()
+        a.text('code').insert(0, 'let x = 1')
+        const v1 = a.versions?.create()
+        if (!v1) throw new Error('No version.')
+        a.text('code').delete(0, 4)
+        a.versions?.restore(v1.id)
+        expect(a.text('code').toString()).toBe('let x = 1')
+      })
+    }
   })
 
   describe('awareness', () => {
