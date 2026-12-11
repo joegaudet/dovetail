@@ -126,10 +126,10 @@ import { Editor } from '@dovetail-ts/ember/editor'
 
 ## The gems
 
-| Gem              | Contents                                                                       |
-| ---------------- | ------------------------------------------------------------------------------ |
-| `dovetail`       | The protocol, rooms, the store feed, the doc relay and notifications for Rack. |
-| `dovetail-rails` | An ActionCable channel, model broadcasts, notifications and a generator.       |
+| Gem              | Contents                                                                                              |
+| ---------------- | ----------------------------------------------------------------------------------------------------- |
+| `dovetail`       | The protocol, rooms, the store feed, the doc relay and notifications for Rack.                        |
+| `dovetail-rails` | An ActionCable channel, WebSocket and SSE endpoints, model broadcasts, notifications and a generator. |
 
 ## Security
 

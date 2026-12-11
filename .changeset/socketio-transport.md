@@ -9,3 +9,7 @@ Socket.IO is a transport (ADR 0029). `@dovetail-ts/transport-socketio` is a new 
 at `socket.io` under `path`; the `socketIo` option turns it off or gives Socket.IO server
 options. `attachSocketIo` adds the endpoint to your own Node HTTP server. The conformance suite
 runs each case against the Node server over Socket.IO, on WebSocket and on HTTP long-polling.
+
+The conformance suite also runs each case against the Rails gem over WebSocket and over SSE: the
+`dovetail-rails` gem has `Dovetail::Rails.app`, with the `/ws`, `/sse` and `/notifications` routes
+of the Node server.

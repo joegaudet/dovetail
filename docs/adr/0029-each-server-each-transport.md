@@ -61,6 +61,24 @@ Socket.IO server options, as `cors`. `socket.io` is a dependency of `@dovetail-t
 **The client.** `@dovetail-ts/transport-socketio` has `SocketIoTransport`. `socket.io-client` is
 its dependency, so an app that does not install the package does not load Socket.IO.
 
+**The Rails gem.** `Dovetail::Rails.app` is one Rack app with the routes of the Node server:
+`/ws`, `/sse` and `/notifications`. A host mounts it at a path, as `/dovetail`.
+
+- The app takes the socket of a request with `rack.hijack`. One reactor thread (on nio4r) reads
+  and writes each socket. `websocket-driver` speaks the WebSocket protocol. ActionCable needs
+  both gems, so the gem gets no new gem.
+- The reactor thread never runs a hook. The frames run on a fixed pool of worker threads, in the
+  executor of the Rails app. The frames of one connection run in order.
+- A session of these endpoints is a member of a room through the pubsub of ActionCable, as a
+  session of the channel. `CableFanout` subscribes it. The frame of the join waits for the
+  pubsub adapter to confirm the subscription, so the `ack` goes out when the stream is live, and
+  before the next frame of the session runs.
+- With a pubsub adapter that reaches each process, each `POST /sse` goes through the pubsub to
+  the process of its stream, as with the bus of the Node server (ADR 0028).
+- `websocket-driver` refuses the close code 1013. The gem writes that close frame itself.
+- The endpoints have four limits: `max_connections`, `max_buffered_bytes`, `ping_ms` and
+  `hello_timeout_ms`. The Ruby server core has no frame rate limit, so these endpoints have none.
+
 **The order of the work.**
 
 1. Socket.IO on the Node server, and the client transport.
