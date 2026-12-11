@@ -9,6 +9,7 @@
     "presence",
     "notifications",
     "jobs",
+    "audit",
     "transports",
     "hosted-adapters",
     "auth-hooks"
