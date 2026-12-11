@@ -1,6 +1,6 @@
 # 0029: A W3C trace context on the wire
 
-Status: accepted (2026-12-11)
+Status: proposed (2026-12-11). The change to the protocol needs the agreement of the maintainer.
 
 ## Context
 
