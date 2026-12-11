@@ -7,6 +7,7 @@ export type {
   ServerDocHandle,
   ServerLimits,
   SessionInfo,
+  RoomGuard,
   SnapshotProvider,
   UpdateContext,
   User,
@@ -111,3 +112,12 @@ export type {
   Tiles,
   TilesOptions,
 } from './tiles'
+export { MemorySupportStore, SupportError, supportChat } from './support'
+export type {
+  SupportChat,
+  SupportChatOptions,
+  SupportSend,
+  SupportServer,
+  SupportStart,
+  SupportStore,
+} from './support'
