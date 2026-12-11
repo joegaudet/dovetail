@@ -18,6 +18,7 @@ import { backoffDelay } from './backoff'
 import type { BackoffOptions, Timers } from './backoff'
 import { browserNetwork } from './network'
 import type { NetworkSignal } from './network'
+import { traceFields, tracedWrite } from './telemetry'
 
 /** The states of a connection. */
 export class ConnectionState extends State {
@@ -431,7 +432,7 @@ export class Connection implements ConnectionHost {
     this.#rooms.delete(room)
     entry.cancelRetry?.()
     for (const waiter of entry.waiters) waiter.reject(new NetworkError(`left ${room}`))
-    if (this.isOpen) await this.#request({ type: 'leave', id: this.#id(), room })
+    if (this.isOpen) await this.#request({ type: 'leave', id: this.#id(), room, ...traceFields() })
   }
 
   /** Sends a message. Throws a NetworkError when the connection is not open. */
@@ -445,11 +446,13 @@ export class Connection implements ConnectionHost {
    * NetworkError when the connection is not open, closes before the answer, or the server
    * sends an error that a retry can fix.
    */
-  async write(id: string, room: string, op: StoreOp): Promise<WriteResult> {
-    const answer = await this.#request({ type: 'write', id, room, op })
-    if (answer.type === 'ack') return { status: 'ack', ack: answer }
-    if (answer.type === 'reject') return { status: 'reject', reject: answer }
-    throw new NetworkError(`the server answered the write ${id} with a pong`)
+  write(id: string, room: string, op: StoreOp): Promise<WriteResult> {
+    return tracedWrite<WriteResult>(id, op, async fields => {
+      const answer = await this.#request({ type: 'write', id, room, op, ...fields })
+      if (answer.type === 'ack') return { status: 'ack', ack: answer }
+      if (answer.type === 'reject') return { status: 'reject', reject: answer }
+      throw new NetworkError(`the server answered the write ${id} with a pong`)
+    })
   }
 
   /**
@@ -491,6 +494,7 @@ export class Connection implements ConnectionHost {
         versions: [...SUPPORTED_VERSIONS],
         ...(token === undefined ? {} : { token }),
         ...(this.#options.client ? { client: this.#options.client } : {}),
+        ...traceFields(),
       })
       await welcome
       if (!signal.aborted) this.machine.opened()
@@ -661,6 +665,7 @@ export class Connection implements ConnectionHost {
       id: this.#id(),
       room,
       ...(since === undefined ? {} : { since }),
+      ...traceFields(),
     })
     entry.joining = joining
     // Only the answer to the newest join of the entry counts.

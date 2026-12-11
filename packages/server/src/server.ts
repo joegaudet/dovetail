@@ -24,11 +24,14 @@ import type {
   ServerMessage,
   ServerTransport,
   StoreOp,
+  TraceContext,
   WriteMessage,
 } from '@dovetail-ts/protocol'
 import type { BusMessage, ServerBus } from './bus'
 import { MemoryDocPersistence, MemoryNotificationStore, TooLargeError } from './stores'
 import type { DocPersistence, NotificationChanges, NotificationStore } from './stores'
+import { tracedWrite } from './telemetry'
+import type { WriteOutcome } from './telemetry'
 
 /** A user, as the host `authenticate` hook gives it. */
 export interface User {
@@ -543,9 +546,16 @@ export class DovetailServer<U extends User = User> {
 
   /**
    * Adds ops to the feed of a room and sends them to its members, but not to `except`. Ops of
-   * this server also go to the bus.
+   * this server also go to the bus. `trace` is the trace context of the write that made the ops
+   * (ADR 0029): only this message carries it, not the bus and not a later replay.
    */
-  #feed(name: string, ops: StoreOp[], except?: Session<U>, fromBus = false): string {
+  #feed(
+    name: string,
+    ops: StoreOp[],
+    except?: Session<U>,
+    fromBus = false,
+    trace: TraceContext = {},
+  ): string {
     this.#check(name, ops)
     const room = this.#room(name)
     if (room.seq === 0) {
@@ -573,7 +583,7 @@ export class DovetailServer<U extends User = User> {
       room.bytes -= dropped?.bytes ?? 0
     }
     this.#idle(name, room)
-    const message: ServerMessage = { type: 'feed', room: name, cursor: room.cursor, ops }
+    const message: ServerMessage = { type: 'feed', room: name, cursor: room.cursor, ops, ...trace }
     for (const member of room.members) if (member !== except) member.send(message)
     if (!fromBus) this.#toBus({ type: 'feed', server: this.id, room: name, ops })
     return room.cursor
@@ -636,7 +646,11 @@ export class DovetailServer<U extends User = User> {
         this.#leave(session, message.room)
         return session.send({ type: 'ack', ref: message.id })
       case 'write':
-        return this.#write(session, message)
+        return tracedWrite(
+          message,
+          feedTrace => this.#write(session, message, feedTrace),
+          error => (error instanceof Refusal ? error.code : 'internal'),
+        )
       case 'doc-update':
         return this.#storeUpdate(session, message.room, message.doc, message.update)
       case 'doc-sync':
@@ -722,17 +736,17 @@ export class DovetailServer<U extends User = User> {
     if (room) this.#idle(name, room)
   }
 
-  async #write(session: Session<U>, message: WriteMessage) {
+  async #write(
+    session: Session<U>,
+    message: WriteMessage,
+    feedTrace: TraceContext,
+  ): Promise<WriteOutcome> {
     const { id, room, op } = message
     await this.#writable(session, room)
-    if (isUserRoom(room)) return this.#notificationWrite(session, message)
+    if (isUserRoom(room)) return this.#notificationWrite(session, message, feedTrace)
     if (op.op === 'upsert' && hasNotification(op.document)) {
-      return session.send({
-        type: 'reject',
-        ref: id,
-        status: 403,
-        errors: [{ status: '403', title: 'A notification goes only to a per-user room.' }],
-      })
+      const title = 'A notification goes only to a per-user room.'
+      return this.#reject(session, id, 403, [{ status: '403', title }])
     }
     const result = (await this.#options.handleWrite?.({
       user: session.user,
@@ -741,29 +755,33 @@ export class DovetailServer<U extends User = User> {
       room,
       op,
     })) ?? { ok: true }
-    if (!result.ok) {
-      return session.send({ type: 'reject', ref: id, status: result.status, errors: result.errors })
-    }
+    if (!result.ok) return this.#reject(session, id, result.status, result.errors)
     const fed: StoreOp = result.document ? { op: 'upsert', document: result.document } : op
-    const cursor = this.#feed(room, [fed], session)
+    const cursor = this.#feed(room, [fed], session, false, feedTrace)
     session.send({
       type: 'ack',
       ref: id,
       cursor,
       ...(result.document ? { document: result.document } : {}),
     })
+    return { outcome: 'ack' }
+  }
+
+  #reject(session: Session<U>, ref: string, status: number, errors: JsonApiError[]): WriteOutcome {
+    session.send({ type: 'reject', ref, status, errors })
+    return { outcome: 'reject', status }
   }
 
   /** A write to the own per-user room changes the read, seen and archived times only. */
-  async #notificationWrite(session: Session<U>, { id, room, op }: WriteMessage) {
+  async #notificationWrite(
+    session: Session<U>,
+    { id, room, op }: WriteMessage,
+    feedTrace: TraceContext,
+  ): Promise<WriteOutcome> {
     const data = op.op === 'upsert' ? op.document.data : null
     if (!data || Array.isArray(data) || data.type !== NOTIFICATION_TYPE || !session.user) {
-      return session.send({
-        type: 'reject',
-        ref: id,
-        status: 422,
-        errors: [{ status: '422', title: 'A per-user room takes only notification upserts.' }],
-      })
+      const title = 'A per-user room takes only notification upserts.'
+      return this.#reject(session, id, 422, [{ status: '422', title }])
     }
     // A time goes from null to a value only once. So a queued write with old values does not
     // undo a newer change (for example, a mark read with `archivedAt: null` after an archive).
@@ -774,17 +792,11 @@ export class DovetailServer<U extends User = User> {
       if (typeof value === 'string' && !stored?.attributes[key]) changes[key] = value
     }
     const changed = stored && (await this.notifications.update(session.user.id, data.id, changes))
-    if (!changed) {
-      return session.send({
-        type: 'reject',
-        ref: id,
-        status: 404,
-        errors: [{ status: '404', title: 'Not found' }],
-      })
-    }
+    if (!changed) return this.#reject(session, id, 404, [{ status: '404', title: 'Not found' }])
     const document = { data: changed }
-    const cursor = this.#feed(room, [{ op: 'upsert', document }], session)
+    const cursor = this.#feed(room, [{ op: 'upsert', document }], session, false, feedTrace)
     session.send({ type: 'ack', ref: id, cursor, document })
+    return { outcome: 'ack' }
   }
 
   async #storeUpdate(session: Session<U>, room: string, doc: string, update: string) {

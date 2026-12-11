@@ -134,6 +134,43 @@ The optimistic ledger sends each local change as a `write` with one op. The serv
 { "type": "reject", "ref": "w7", "status": 422, "errors": [{ "status": "422", "title": "Invalid", "source": { "pointer": "/data/attributes/title" } }] }
 ```
 
+## Trace context
+
+`hello`, `join`, `leave`, `write` and `feed` can have a W3C trace context (ADR 0029): the
+optional fields `traceparent` and `tracestate`. They are the two headers of
+[W3C Trace Context](https://www.w3.org/TR/trace-context/), as strings. The protocol only carries
+and checks them. It does not read them.
+
+| Field         | Value                                                  |
+| ------------- | ------------------------------------------------------ |
+| `traceparent` | Visible ASCII (U+0020 to U+007E), 1 to 256 characters. |
+| `tracestate`  | Visible ASCII (U+0020 to U+007E), 1 to 512 characters. |
+
+`parseMessage` refuses a field that is not a string, is empty or has another character with
+`invalid-message`, and a field that is too long with `too-large`. A host cannot change these two
+limits. A sender must not send `tracestate` without `traceparent`, and a receiver ignores a
+`tracestate` that comes alone.
+
+A client sends the context that is active when it sends the message. A server puts a trace
+context on the `feed` of a `write` that has one, for the other members of the room:
+
+- A server with no tracer copies the two fields of the `write` as they are.
+- A server with a tracer sends the context of its own span. That span is a child of the context
+  of the `write`, so the trace id is the same.
+
+Only the `feed` that the write causes has the context. The `ack` and the `reject` do not have
+it, and the replay of a later `join` does not have it.
+
+```json
+{ "type": "write", "id": "w7", "room": "note:1", "op": { "op": "delete", "ref": { "type": "note", "id": "2" } }, "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", "tracestate": "vendor=opaque" }
+{ "type": "feed", "room": "note:1", "cursor": "c46", "ops": [{ "op": "delete", "ref": { "type": "note", "id": "2" } }], "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", "tracestate": "vendor=opaque" }
+```
+
+The trace context is an addition to version 1. `parseMessage` accepts a message with more
+fields, so a receiver that does not know the two fields ignores them. `ping`, `doc-update`,
+`doc-sync` and `awareness` are frequent, and do not carry a trace context: a receiver ignores the
+two fields there.
+
 ## Documents (CRDT)
 
 A room can have CRDT documents, each with a name (`doc`). The bytes are the bytes of the engine

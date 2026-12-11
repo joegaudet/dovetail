@@ -206,6 +206,20 @@ the keys `__proto__`, `constructor` or `prototype`.
 `linkAwareness(connection, room, awareness)` is the part that connects the `awareness`
 messages of a room to a `DocAwareness`. `DocSession` and `PresenceRoom` use it.
 
+## Telemetry
+
+The client uses `@opentelemetry/api` (a peer dependency), and no SDK (ADR 0029). With no SDK in
+the page, each call is a no-op and the messages do not change. With an SDK:
+
+- `hello`, `join`, `leave` and `write` carry the active trace context, as `traceparent` and
+  `tracestate`.
+- Each `connection.write` makes one span, `send dovetail.write`, from the send to the answer.
+  The server continues its trace.
+
+`TRACER_NAME` is the name of the tracer (`@dovetail-ts/core`). The span has the write id, the
+kind of the op and the outcome. It has no room name, no record and no token. A write that the
+offline queue sends later starts a new trace.
+
 ## Other exports
 
 - `browserNetwork()` and `ALWAYS_ONLINE`: network signals.

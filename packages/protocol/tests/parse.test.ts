@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_LIMITS, encodeMessage, parseMessage } from '../src/index.ts'
+import {
+  DEFAULT_LIMITS,
+  MAX_TRACEPARENT_LENGTH,
+  MAX_TRACESTATE_LENGTH,
+  encodeMessage,
+  parseMessage,
+  traceContextOf,
+} from '../src/index.ts'
 import type { ClientMessage, Message, ParseResult, ServerMessage } from '../src/index.ts'
 
 const doc = {
@@ -250,6 +257,79 @@ describe('the limits of parseMessage', () => {
     const state: Record<string, unknown> = {}
     state['self'] = state
     expect(failure(parseMessage({ type: 'awareness', room: 'a', state })).code).toBe('too-large')
+  })
+})
+
+const TRACEPARENT = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
+
+describe('the trace context (ADR 0029)', () => {
+  const carriers: Message[] = [
+    { type: 'hello', versions: [1] },
+    { type: 'join', id: 'r1', room: 'note:1' },
+    { type: 'leave', id: 'r3', room: 'note:1' },
+    { type: 'write', id: 'r4', room: 'note:1', op: { op: 'upsert', document: doc } },
+    { type: 'feed', room: 'note:1', cursor: 'c11', ops: [] },
+  ]
+
+  it.each(carriers.map(m => [m.type, m]))('accepts it on a %s message', (_type, base) => {
+    const message = { ...base, traceparent: TRACEPARENT, tracestate: 'vendor=opaque' }
+    expect(parseMessage(message)).toEqual({ ok: true, message })
+    expect(parseMessage(encodeMessage(message))).toEqual({ ok: true, message })
+  })
+
+  it.each(carriers.map(m => [m.type, m]))('checks it on a %s message', (_type, base) => {
+    expect(failure(parseMessage({ ...base, traceparent: 7 }))).toMatchObject({
+      code: 'invalid-message',
+      path: 'traceparent',
+    })
+    expect(failure(parseMessage({ ...base, tracestate: 'a'.repeat(513) }))).toMatchObject({
+      code: 'too-large',
+      path: 'tracestate',
+    })
+  })
+
+  it('has fixed limits that a host cannot make larger', () => {
+    expect(MAX_TRACEPARENT_LENGTH).toBe(256)
+    expect(MAX_TRACESTATE_LENGTH).toBe(512)
+    const message = { type: 'join', id: 'r1', room: 'n', traceparent: 'a'.repeat(257) }
+    const result = parseMessage(message, { limits: { maxNameLength: 1000 } })
+    expect(failure(result)).toMatchObject({ code: 'too-large', path: 'traceparent' })
+  })
+
+  it('accepts only visible ASCII', () => {
+    for (const bad of ['', 'a\tb', 'a\nb', 'caf\u00e9', '\u007f']) {
+      const result = parseMessage({ type: 'leave', id: 'r1', room: 'n', traceparent: bad })
+      expect(failure(result)).toMatchObject({ code: 'invalid-message', path: 'traceparent' })
+    }
+    const message = { type: 'leave', id: 'r1', room: 'n', traceparent: 'a b~!' }
+    expect(parseMessage(message).ok).toBe(true)
+  })
+
+  it('gives a sender only the fields that parseMessage accepts (traceContextOf)', () => {
+    const tracestate = 'vendor=opaque'
+    expect(traceContextOf({})).toEqual({})
+    expect(traceContextOf({ traceparent: TRACEPARENT })).toEqual({ traceparent: TRACEPARENT })
+    // A propagator can write more headers to its carrier. Only the two fields go on a message.
+    const carrier = { traceparent: TRACEPARENT, tracestate, baggage: 'a=b' }
+    expect(traceContextOf(carrier)).toEqual({
+      traceparent: TRACEPARENT,
+      tracestate,
+    })
+    expect(traceContextOf({ traceparent: TRACEPARENT, tracestate: 'a'.repeat(513) })).toEqual({
+      traceparent: TRACEPARENT,
+    })
+    for (const traceparent of [7, '', 'a\nb', 'a'.repeat(257)])
+      expect(traceContextOf({ traceparent, tracestate })).toEqual({})
+    expect(traceContextOf({ tracestate })).toEqual({})
+  })
+
+  // An old receiver has no check for these fields. The types that do not carry a trace context
+  // show how it reads them: it ignores a field that it does not know.
+  it('is an unknown field for a message type that does not carry it', () => {
+    const message = { type: 'ping', id: 'p1', traceparent: 7, tracestate: null }
+    expect(parseMessage(message, { from: 'client' })).toEqual({ ok: true, message })
+    const ack = { type: 'ack', ref: 'r1', traceparent: '' }
+    expect(parseMessage(ack, { from: 'server' })).toEqual({ ok: true, message: ack })
   })
 })
 

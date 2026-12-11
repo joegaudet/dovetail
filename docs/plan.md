@@ -299,6 +299,21 @@ they do not change a decision above. Each addition has an ADR:
 | 0027 | The `bus` option of the Node server: more than one server process for the rooms of an app.     |
 | 0028 | The Postgres stores and bus (`@dovetail-ts/server/postgres`), SSE on the bus, `nodeServer`.    |
 
+## Telemetry (2026-12-11)
+
+Dovetail follows the telemetry contract of the Workbench modules (ADR 0001 of Benchdog): spans
+and the trace context go only through the OpenTelemetry API, with no SDK. The first step is the
+trace context on the wire:
+
+| ADR  | Addition                                                                                            |
+| ---- | --------------------------------------------------------------------------------------------------- |
+| 0029 | `traceparent` and `tracestate` on `hello`, `join`, `leave`, `write` and `feed`; one span per write. |
+
+This is one more protocol addition that keeps version 1. `@opentelemetry/api` is a peer
+dependency of `@dovetail-ts/core` and `@dovetail-ts/server`. `@dovetail-ts/protocol` keeps zero
+runtime dependencies. The offline queue, the messages between tabs, the server bus, the SSE
+headers, the spans of the Ruby server and the other spans are later steps.
+
 ## Open risks
 
 - The Loro and Automerge ProseMirror bindings can be less complete than `y-prosemirror`. The

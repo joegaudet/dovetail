@@ -176,5 +176,269 @@
       }
     },
     "ok": true
+  },
+  {
+    "name": "a write with a trace context",
+    "from": "client",
+    "message": {
+      "type": "write",
+      "id": "w1",
+      "room": "note:1",
+      "op": {
+        "op": "upsert",
+        "document": {
+          "data": {
+            "type": "note",
+            "id": "1",
+            "attributes": {
+              "title": "Plan"
+            }
+          }
+        }
+      },
+      "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+      "tracestate": "vendor=opaque,other=1"
+    },
+    "ok": true
+  },
+  {
+    "name": "a hello with a trace context",
+    "from": "client",
+    "message": {
+      "type": "hello",
+      "versions": [1],
+      "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+    },
+    "ok": true
+  },
+  {
+    "name": "a join with a trace context",
+    "from": "client",
+    "message": {
+      "type": "join",
+      "id": "j1",
+      "room": "note:1",
+      "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+    },
+    "ok": true
+  },
+  {
+    "name": "a leave with a trace context",
+    "from": "client",
+    "message": {
+      "type": "leave",
+      "id": "l1",
+      "room": "note:1",
+      "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+    },
+    "ok": true
+  },
+  {
+    "name": "a feed with a trace context",
+    "from": "server",
+    "message": {
+      "type": "feed",
+      "room": "note:1",
+      "cursor": "c1",
+      "ops": [
+        {
+          "op": "upsert",
+          "document": {
+            "data": {
+              "type": "note",
+              "id": "1",
+              "attributes": {
+                "title": "Plan"
+              }
+            }
+          }
+        }
+      ],
+      "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+      "tracestate": "vendor=opaque"
+    },
+    "ok": true
+  },
+  {
+    "name": "a traceparent that is not a string",
+    "from": "client",
+    "message": {
+      "type": "write",
+      "id": "w1",
+      "room": "note:1",
+      "op": {
+        "op": "upsert",
+        "document": {
+          "data": {
+            "type": "note",
+            "id": "1",
+            "attributes": {
+              "title": "Plan"
+            }
+          }
+        }
+      },
+      "traceparent": 7
+    },
+    "code": "invalid-message",
+    "path": "traceparent"
+  },
+  {
+    "name": "an empty traceparent",
+    "from": "client",
+    "message": {
+      "type": "join",
+      "id": "j1",
+      "room": "note:1",
+      "traceparent": ""
+    },
+    "code": "invalid-message",
+    "path": "traceparent"
+  },
+  {
+    "name": "a traceparent of 256 characters",
+    "from": "client",
+    "message": {
+      "type": "write",
+      "id": "w1",
+      "room": "note:1",
+      "op": {
+        "op": "upsert",
+        "document": {
+          "data": {
+            "type": "note",
+            "id": "1",
+            "attributes": {
+              "title": "Plan"
+            }
+          }
+        }
+      },
+      "traceparent": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "ok": true
+  },
+  {
+    "name": "a traceparent of 257 characters",
+    "from": "client",
+    "message": {
+      "type": "write",
+      "id": "w1",
+      "room": "note:1",
+      "op": {
+        "op": "upsert",
+        "document": {
+          "data": {
+            "type": "note",
+            "id": "1",
+            "attributes": {
+              "title": "Plan"
+            }
+          }
+        }
+      },
+      "traceparent": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "code": "too-large",
+    "path": "traceparent"
+  },
+  {
+    "name": "a traceparent with a line break",
+    "from": "client",
+    "message": {
+      "type": "hello",
+      "versions": [1],
+      "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01\r\nx: y"
+    },
+    "code": "invalid-message",
+    "path": "traceparent"
+  },
+  {
+    "name": "a tracestate of 512 characters",
+    "from": "client",
+    "message": {
+      "type": "write",
+      "id": "w1",
+      "room": "note:1",
+      "op": {
+        "op": "upsert",
+        "document": {
+          "data": {
+            "type": "note",
+            "id": "1",
+            "attributes": {
+              "title": "Plan"
+            }
+          }
+        }
+      },
+      "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+      "tracestate": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "ok": true
+  },
+  {
+    "name": "a tracestate of 513 characters",
+    "from": "client",
+    "message": {
+      "type": "write",
+      "id": "w1",
+      "room": "note:1",
+      "op": {
+        "op": "upsert",
+        "document": {
+          "data": {
+            "type": "note",
+            "id": "1",
+            "attributes": {
+              "title": "Plan"
+            }
+          }
+        }
+      },
+      "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+      "tracestate": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "code": "too-large",
+    "path": "tracestate"
+  },
+  {
+    "name": "a tracestate that is not ASCII",
+    "from": "server",
+    "message": {
+      "type": "feed",
+      "room": "note:1",
+      "cursor": "c1",
+      "ops": [],
+      "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
+      "tracestate": "vendor=é"
+    },
+    "code": "invalid-message",
+    "path": "tracestate"
+  },
+  {
+    "name": "a tracestate that is null",
+    "from": "client",
+    "message": {
+      "type": "leave",
+      "id": "l1",
+      "room": "note:1",
+      "tracestate": null
+    },
+    "code": "invalid-message",
+    "path": "tracestate"
+  },
+  {
+    "name": "a field that the receiver does not know",
+    "from": "client",
+    "message": {
+      "type": "ping",
+      "id": "p1",
+      "traceparent": 7,
+      "later": {
+        "a": [1]
+      }
+    },
+    "ok": true
   }
 ]

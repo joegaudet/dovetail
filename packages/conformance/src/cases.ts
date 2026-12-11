@@ -50,6 +50,9 @@ const note = (title: string) => ({
   document: { data: { type: 'note', id: '1', attributes: { title } } },
 })
 
+/** A W3C `traceparent` (ADR 0029). The server under test has no OpenTelemetry SDK. */
+const TRACEPARENT = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
+
 /** A comment that the fixture `handleWrite` turns into a notification for `notify`. */
 const comment = (id: string, notify: string) => ({
   op: 'upsert' as const,
@@ -324,6 +327,71 @@ export function conformanceCases(): ConformanceCase[] {
             ops: [{ op: 'delete', ref: { type: 'note', id: '2' } }],
           },
         },
+      ],
+    },
+    {
+      id: 'trace-context',
+      title: 'The server takes a trace context on hello, join, write and leave, and feeds it',
+      steps: [
+        { send: { type: 'hello', versions: [1], token: 'guest', traceparent: TRACEPARENT } },
+        { expect: { type: 'welcome', version: 1 } },
+        { send: { type: 'join', id: 'j1', room: room('trace-context'), traceparent: TRACEPARENT } },
+        { expect: { type: 'ack', ref: 'j1' } },
+        ...joined('b', room('trace-context')),
+        {
+          send: {
+            type: 'write',
+            id: 'w1',
+            room: room('trace-context'),
+            op: { op: 'delete', ref: { type: 'note', id: '2' } },
+            traceparent: TRACEPARENT,
+            tracestate: 'vendor=opaque',
+          },
+        },
+        { expect: { type: 'ack', ref: 'w1' } },
+        {
+          client: 'b',
+          expect: {
+            type: 'feed',
+            room: room('trace-context'),
+            ops: [{ op: 'delete', ref: { type: 'note', id: '2' } }],
+            traceparent: TRACEPARENT,
+            tracestate: 'vendor=opaque',
+          },
+        },
+        {
+          send: { type: 'leave', id: 'l1', room: room('trace-context'), traceparent: TRACEPARENT },
+        },
+        { expect: { type: 'ack', ref: 'l1' } },
+      ],
+    },
+    {
+      id: 'parse-trace-context',
+      title: 'The server refuses a trace context that is not valid or too long',
+      steps: [
+        ...joined('a', room('parse-trace-context')),
+        {
+          sendRaw: JSON.stringify({
+            type: 'write',
+            id: 'w1',
+            room: room('parse-trace-context'),
+            op: { op: 'delete', ref: { type: 'note', id: '2' } },
+            traceparent: `${TRACEPARENT}\r\nx-header: 1`,
+          }),
+        },
+        { expect: { type: 'error', code: 'invalid-message' } },
+        {
+          sendRaw: JSON.stringify({
+            type: 'leave',
+            id: 'l1',
+            room: room('parse-trace-context'),
+            traceparent: TRACEPARENT,
+            tracestate: 'a'.repeat(513),
+          }),
+        },
+        { expect: { type: 'error', code: 'too-large' } },
+        { send: { type: 'ping', id: 'p1' } },
+        { expect: { type: 'pong', ref: 'p1' } },
       ],
     },
     {

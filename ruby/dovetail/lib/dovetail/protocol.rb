@@ -22,6 +22,11 @@ module Dovetail
     # most 7 levels below the root (feed, ops, op, document, included, resource, relationships).
     WRAPPER_DEPTH = 8
     USER_ROOM_PREFIX = "user:"
+    # The limits of the trace context (ADR 0029). They are fixed: a host cannot change them.
+    MAX_TRACEPARENT_LENGTH = 256
+    MAX_TRACESTATE_LENGTH = 512
+    # Visible ASCII: the characters of an HTTP header value, with no control character.
+    VISIBLE_ASCII = /\A[\x20-\x7e]+\z/
 
     # The result of `parse`: a message, or an error with `code`, `path` and `message`.
     Result = Struct.new(:message, :error) do
@@ -134,6 +139,22 @@ module Dovetail
 
       def optional_name(record, key, path)
         name(record[key], join(path, key)) if record.key?(key)
+      end
+
+      # A header of the trace context: non-empty visible ASCII, within `max`. The length is in
+      # UTF-16 units, as the length of a JavaScript string.
+      def header(record, key, max)
+        return unless record.key?(key)
+
+        text = string(record[key], key)
+        fail(key, "is longer than #{max}", "too-large") if text.encode(Encoding::UTF_16LE).bytesize / 2 > max
+        fail(key, "must be visible ASCII and not empty") unless VISIBLE_ASCII.match?(text)
+      end
+
+      # The optional trace context of a message (ADR 0029).
+      def trace_context(message)
+        header(message, "traceparent", MAX_TRACEPARENT_LENGTH)
+        header(message, "tracestate", MAX_TRACESTATE_LENGTH)
       end
 
       def base64(value, path)
@@ -268,28 +289,32 @@ module Dovetail
       def check_hello(m)
         array(m["versions"], "versions").each_with_index { |v, i| integer(v, join("versions", i)) }
         string(m["token"], "token") if m.key?("token")
-        return unless m.key?("client")
-
-        client = object(m["client"], "client")
-        name(client["name"], "client.name")
-        name(client["version"], "client.version")
+        if m.key?("client")
+          client = object(m["client"], "client")
+          name(client["name"], "client.name")
+          name(client["version"], "client.version")
+        end
+        trace_context(m)
       end
 
       def check_join(m)
         name(m["id"], "id")
         name(m["room"], "room")
         optional_name(m, "since", "")
+        trace_context(m)
       end
 
       def check_leave(m)
         name(m["id"], "id")
         name(m["room"], "room")
+        trace_context(m)
       end
 
       def check_write(m)
         name(m["id"], "id")
         @partial = Protocol.user_room?(name(m["room"], "room"))
         store_op(m["op"], "op")
+        trace_context(m)
       end
 
       def check_ping(m) = name(m["id"], "id")
@@ -349,6 +374,7 @@ module Dovetail
         ops = array(m["ops"], "ops")
         fail("ops", "has more than #{@limits[:max_ops]} ops", "too-large") if ops.length > @limits[:max_ops]
         ops.each_with_index { |op, i| store_op(op, join("ops", i)) }
+        trace_context(m)
       end
 
       def check_pong(m) = name(m["ref"], "ref")

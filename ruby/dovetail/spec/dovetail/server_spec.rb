@@ -107,6 +107,32 @@ RSpec.describe Dovetail::Server do
       expect(wa.frames).to be_empty
     end
 
+    it "copies the trace context of a write to the feed, and not to the ack (ADR 0029)" do
+      trace = { "traceparent" => "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", "tracestate" => "vendor=opaque" }
+      a, wa, = client(nil, "note:1")
+      _, wb, = client(nil, "note:1")
+      send(a, { "type" => "write", "id" => "w1", "room" => "note:1", "op" => note.call("Plan") }.merge(trace))
+      expect(wa.next).to eq("type" => "ack", "ref" => "w1", "cursor" => "c1")
+      expect(wb.next).to eq({ "type" => "feed", "room" => "note:1", "cursor" => "c1", "ops" => [note.call("Plan")] }.merge(trace))
+      send(a, { "type" => "write", "id" => "w2", "room" => "note:1", "op" => note.call("Plan"), "tracestate" => "vendor=opaque" })
+      wa.next
+      expect(wb.next.keys).to eq(%w[type room cursor ops])
+    end
+
+    it "takes a trace context on hello, join and leave, and refuses one that is not valid (ADR 0029)" do
+      trace = { "traceparent" => "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01" }
+      wire = Wire.new
+      session = server.connect(wire)
+      send(session, { "type" => "hello", "versions" => [1], "token" => "guest" }.merge(trace))
+      expect(wire.next).to include("type" => "welcome")
+      send(session, { "type" => "join", "id" => "j1", "room" => "note:1" }.merge(trace))
+      expect(wire.next).to include("type" => "ack", "ref" => "j1")
+      send(session, { "type" => "leave", "id" => "l1", "room" => "note:1", "traceparent" => "a\nb" })
+      expect(wire.next).to include("type" => "error", "code" => "invalid-message")
+      send(session, { "type" => "leave", "id" => "l2", "room" => "note:1" }.merge(trace))
+      expect(wire.next).to eq("type" => "ack", "ref" => "l2")
+    end
+
     it "refuses a write to a room that is not joined, and a forbidden join" do
       s = described_class.new(authorize: ->(_user, room, _action) { room != "secret" })
       wire = Wire.new

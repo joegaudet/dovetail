@@ -34,3 +34,4 @@ export type {
   PresenceStatus,
   PresenceUser,
 } from './presence-room'
+export { TRACER_NAME } from './telemetry'

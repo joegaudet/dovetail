@@ -89,6 +89,27 @@ connection with the code 1007.
 `rate-limited` and `internal`. A `write`, `doc-update`, `doc-sync` or `awareness` message for a room
 that the client did not join gets `not-joined`.
 
+## Trace context
+
+`hello`, `join`, `leave`, `write` and `feed` can have the optional fields `traceparent` and
+`tracestate`: the two headers of W3C Trace Context, as strings of visible ASCII. `traceparent`
+has at most 256 characters, and `tracestate` at most 512. The protocol only carries and checks
+them.
+
+The client sends the context that is active in the OpenTelemetry API of the page. The server
+puts a trace context on the `feed` of a `write` that has one. A server with no tracer (as the
+Ruby gem) copies the two fields as they are. With no OpenTelemetry SDK, the client sends no trace
+context, and nothing changes.
+
+```json
+{
+  "type": "join",
+  "id": "r1",
+  "room": "note:1",
+  "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+}
+```
+
 ## Documents
 
 A room can have CRDT documents, each with a name (`doc`). The server relays the bytes and does not

@@ -1,4 +1,5 @@
 // The messages of the Dovetail wire protocol, version 1. docs/protocol.md is the spec.
+import type { TraceContext } from './trace'
 
 /** A value that JSON can carry. */
 export type JsonValue =
@@ -69,7 +70,7 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
 // Client to server.
 
 /** The first message of a connection. It names the protocol versions that the client knows. */
-export interface HelloMessage {
+export interface HelloMessage extends TraceContext {
   type: 'hello'
   versions: number[]
   /** The token from the host `getToken()` hook (ADR 0007). */
@@ -78,7 +79,7 @@ export interface HelloMessage {
 }
 
 /** Joins a room. `since` is the last feed cursor that the client has, to get the changes after it. */
-export interface JoinMessage {
+export interface JoinMessage extends TraceContext {
   type: 'join'
   id: string
   room: string
@@ -86,14 +87,14 @@ export interface JoinMessage {
 }
 
 /** Leaves a room. */
-export interface LeaveMessage {
+export interface LeaveMessage extends TraceContext {
   type: 'leave'
   id: string
   room: string
 }
 
 /** A store write from the optimistic ledger. The server answers `ack` or `reject`. */
-export interface WriteMessage {
+export interface WriteMessage extends TraceContext {
   type: 'write'
   id: string
   room: string
@@ -177,7 +178,7 @@ export interface ErrorMessage {
 }
 
 /** Store changes for a room, in server order. `cursor` marks the position after them. */
-export interface FeedMessage {
+export interface FeedMessage extends TraceContext {
   type: 'feed'
   room: string
   cursor: string

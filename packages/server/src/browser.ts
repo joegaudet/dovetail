@@ -21,3 +21,4 @@ export type {
 } from './stores'
 export { inPageServer } from './in-page'
 export type { InPageNetwork, InPageServer } from './in-page'
+export { TRACER_NAME } from './telemetry'

@@ -3,6 +3,7 @@
 import { CLIENT_TYPES, ERROR_CODES, SERVER_TYPES } from './messages'
 import type { ClientMessage, Message, ServerMessage } from './messages'
 import { checkNotification, isUserRoom, NOTIFICATION_TYPE } from './notifications'
+import { MAX_TRACEPARENT_LENGTH, MAX_TRACESTATE_LENGTH, headerProblem } from './trace'
 
 /** The limits that parseMessage applies. */
 export interface Limits {
@@ -92,6 +93,19 @@ class Checker {
 
   optionalName(record: Record<string, unknown>, key: string, path: string): void {
     if (record[key] !== undefined) this.name(record[key], join(path, key))
+  }
+
+  /** A header of the trace context: non-empty visible ASCII, within `max`. */
+  header(record: Record<string, unknown>, key: string, max: number): void {
+    if (record[key] === undefined) return
+    const problem = headerProblem(record[key], max)
+    if (problem) this.fail(key, problem.message, problem.code)
+  }
+
+  /** The optional trace context of a message (ADR 0029). Its limits are fixed. */
+  traceContext(message: Record<string, unknown>): void {
+    this.header(message, 'traceparent', MAX_TRACEPARENT_LENGTH)
+    this.header(message, 'tracestate', MAX_TRACESTATE_LENGTH)
   }
 
   base64(value: unknown, path: string): void {
@@ -208,20 +222,24 @@ const BODIES: Record<string, (c: Checker, m: Record<string, unknown>) => void> =
       c.name(client['name'], 'client.name')
       c.name(client['version'], 'client.version')
     }
+    c.traceContext(m)
   },
   join(c, m) {
     c.name(m['id'], 'id')
     c.name(m['room'], 'room')
     c.optionalName(m, 'since', '')
+    c.traceContext(m)
   },
   leave(c, m) {
     c.name(m['id'], 'id')
     c.name(m['room'], 'room')
+    c.traceContext(m)
   },
   write(c, m) {
     c.name(m['id'], 'id')
     c.partialNotifications = isUserRoom(c.name(m['room'], 'room'))
     c.storeOp(m['op'], 'op')
+    c.traceContext(m)
   },
   ping(c, m) {
     c.name(m['id'], 'id')
@@ -275,6 +293,7 @@ const BODIES: Record<string, (c: Checker, m: Record<string, unknown>) => void> =
     if (ops.length > c.limits.maxOps)
       c.fail('ops', `has more than ${c.limits.maxOps} ops`, 'too-large')
     ops.forEach((op, i) => c.storeOp(op, join('ops', i)))
+    c.traceContext(m)
   },
   pong(c, m) {
     c.name(m['ref'], 'ref')

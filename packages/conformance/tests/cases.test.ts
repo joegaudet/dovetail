@@ -43,6 +43,12 @@ describe('conformanceCases', () => {
     }
   })
 
+  it('covers the trace context of ADR 0029', () => {
+    const ids = cases.map(c => c.id)
+    expect(ids).toContain('trace-context')
+    expect(ids).toContain('parse-trace-context')
+  })
+
   it('gives each case its own rooms, so the cases do not share state on one server', () => {
     const owners = new Map<string, string>()
     for (const c of cases) {
