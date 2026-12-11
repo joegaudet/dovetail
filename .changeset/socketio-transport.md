@@ -13,3 +13,6 @@ runs each case against the Node server over Socket.IO, on WebSocket and on HTTP 
 The conformance suite also runs each case against the Rails gem over WebSocket and over SSE: the
 `dovetail-rails` gem has `Dovetail::Rails.app`, with the `/ws`, `/sse` and `/notifications` routes
 of the Node server.
+
+The conformance suite has a run against the Python packages (`sh python/check.sh`): the server of
+`dovetail-sync` and a Django project with `dovetail-django`, over WebSocket, SSE and Socket.IO.

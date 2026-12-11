@@ -48,8 +48,15 @@ bundle add dovetail-rails
 bin/rails generate dovetail:install
 ```
 
-Read [Node server](../servers/node-server.md) and [Rails](../servers/rails.md) for the next
-steps. Read [Security](../servers/security.md) before you go to production.
+For Django, install the package and add `dovetail_django` to `INSTALLED_APPS`:
+
+```bash
+pip install dovetail-django
+python manage.py migrate
+```
+
+Read [Node server](../servers/node-server.md), [Rails](../servers/rails.md) and
+[Django](../servers/django.md) for the next steps. Read [Security](../servers/security.md) before you go to production.
 
 ## Use the Joinery styles
 
