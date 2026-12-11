@@ -12,10 +12,7 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
-
-from asgiref.sync import async_to_sync
 
 from . import state
 from .broadcast import broadcasts, notifies
@@ -52,21 +49,8 @@ def _user_id(user: Any) -> str:
 
 
 def _sync(name: str, *args: Any, **kwargs: Any) -> Any:
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        pass
-    else:
-        raise RuntimeError(
-            f"dovetail_django.{name} is for sync code. Use dovetail_django.a{name} in async code."
-        )
-    method = getattr(state.server(), name)
-    loop = state.loop()
-    # The connections of this process are in one event loop, and their queues are not safe for
-    # another thread. Thus the work goes to that loop.
-    if loop is not None and loop.is_running():
-        return asyncio.run_coroutine_threadsafe(method(*args, **kwargs), loop).result()
-    return async_to_sync(method)(*args, **kwargs)
+    refusal = f"dovetail_django.{name} is for sync code. Use dovetail_django.a{name} in async code."
+    return state.wait(refusal, getattr(state.server(), name), *args, **kwargs)
 
 
 def publish(room: str, document: dict[str, Any]) -> str:

@@ -7,6 +7,7 @@ export type {
   RoomAction,
   ServerClock,
   ServerLimits,
+  SnapshotProvider,
   User,
   WriteContext,
   WriteResult,
@@ -21,3 +22,15 @@ export type {
 } from './stores'
 export { inPageServer } from './in-page'
 export type { InPageNetwork, InPageServer } from './in-page'
+export { MemoryJobStore, trackJobs } from './jobs'
+export type {
+  JobHandle,
+  JobInit,
+  JobServer,
+  JobStore,
+  JobTracker,
+  JobTrackerOptions,
+  OtelApi,
+  OtelSpan,
+  StoredJob,
+} from './jobs'
