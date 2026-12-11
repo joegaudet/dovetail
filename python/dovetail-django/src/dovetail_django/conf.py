@@ -42,6 +42,7 @@ OTHER = (
     "COMMENTS",
     "AI",
     "WEBHOOKS",
+    "TILES",
 )
 
 #: A channel layer drops a message for a channel that is full. One channel of the process gets
