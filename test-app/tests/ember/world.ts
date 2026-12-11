@@ -6,7 +6,7 @@ import { MemoryDocStorage } from '@dovetail-ts/crdt'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
 import type { NetworkSignal, PresenceUser, StoreSink } from '@dovetail-ts/core'
 import { LiveDoc } from '@dovetail-ts/ember'
-import type { DovetailService, PresenceTimings } from '@dovetail-ts/ember'
+import type { DovetailConfig, DovetailService, PresenceTimings } from '@dovetail-ts/ember'
 import type { StoreOp } from '@dovetail-ts/protocol'
 import { FakeHub, NetworkSwitch } from '@dovetail-ts/test-support'
 import { configure } from '@harnessed-ts/core'
@@ -59,6 +59,7 @@ export function world(options: WorldOptions = {}) {
       user: PresenceUser = ana,
       presence: PresenceTimings = {},
       storeSink: StoreSink = sink,
+      more: Partial<DovetailConfig> = {},
     ): Promise<DovetailService> {
       const dovetail = owner.lookup('service:dovetail') as DovetailService
       await dovetail.configure({
@@ -69,6 +70,7 @@ export function world(options: WorldOptions = {}) {
         connection: { network: clientNetwork },
         sync: { locks: LOCAL_LOCKS, channel: undefined },
         presence,
+        ...more,
       })
       return dovetail
     },
