@@ -12,6 +12,7 @@
     "audit",
     "locks",
     "comments",
+    "ai",
     "transports",
     "hosted-adapters",
     "auth-hooks"
