@@ -13,6 +13,7 @@
     "locks",
     "comments",
     "ai",
+    "webhooks",
     "transports",
     "hosted-adapters",
     "auth-hooks"
