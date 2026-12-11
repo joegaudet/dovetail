@@ -315,7 +315,7 @@ The maintainer changed decision 3 and decision 4 on 2026-12-11 (ADR 0029):
 | Step | Work                                                                 | State |
 | ---- | -------------------------------------------------------------------- | ----- |
 | 1    | Socket.IO on the Node server, and `@dovetail-ts/transport-socketio`. | Done  |
-| 2    | WebSocket and SSE on the Rails gem.                                  | Open  |
+| 2    | WebSocket and SSE on the Rails gem.                                  | Done  |
 | 3    | The Django server, with WebSocket, SSE and Socket.IO.                | Open  |
 | 4    | Socket.IO on the Rails gem.                                          | Open  |
 
