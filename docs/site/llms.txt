@@ -6,7 +6,8 @@
 > Automerge), with presence components and notifications (toasts, an inbox, activity feeds).
 
 Install `@dovetail-ts/core`, `@dovetail-ts/ember`, `@dovetail-ts/warp-drive` and a transport
-(`@dovetail-ts/transport-ws`, `@dovetail-ts/transport-sse` or `@dovetail-ts/transport-cable`),
+(`@dovetail-ts/transport-ws`, `@dovetail-ts/transport-sse`, `@dovetail-ts/transport-socketio` or
+`@dovetail-ts/transport-cable`),
 and `@ember-joinery/ember` for the tokens. Add `@dovetail-ts/notifications` for toasts and the
 inbox, and `@dovetail-ts/tiptap` with an engine (`@dovetail-ts/crdt-yjs`,
 `@dovetail-ts/crdt-loro` or `@dovetail-ts/crdt-automerge`) to co-edit. The servers are

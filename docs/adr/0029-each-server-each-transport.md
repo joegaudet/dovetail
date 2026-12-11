@@ -1,0 +1,80 @@
+# 0029: Each server speaks each transport, with Socket.IO and a Django server
+
+Status: accepted (2026-12-11)
+
+## Context
+
+Decision 3 of the plan gives three transports: WebSocket, SSE and ActionCable. But each server
+speaks only some of them. The Node server speaks WebSocket and SSE. The Rails gem speaks
+ActionCable only. So the transport of an app decides its server, and the server decides its
+transport.
+
+A new Ember Workbench tool (Mortise, a file drop with a QR code and a PIN) needs Dovetail on
+Rails, Django and Node. Dovetail has no Django server.
+
+The maintainer decided on 2026-12-11:
+
+- Each Dovetail server speaks each transport.
+- Socket.IO is a new transport.
+- Dovetail gets a Django server.
+
+## Decision
+
+**The matrix.** Each server speaks WebSocket, SSE and Socket.IO. ActionCable is a protocol of
+Rails, so only the Rails gem speaks it.
+
+| Transport   | Node | Rails | Django |
+| ----------- | ---- | ----- | ------ |
+| WebSocket   | yes  | yes   | yes    |
+| SSE         | yes  | yes   | yes    |
+| Socket.IO   | yes  | yes   | yes    |
+| ActionCable | no   | yes   | no     |
+
+**One protocol.** The wire protocol does not change, and its version stays 1. A transport moves
+text frames and does not change them (ADR 0001). The conformance suite runs each case against
+each cell of the matrix.
+
+**The WebSocket and SSE wires are the wires of the Node server.** The Rails gem and the Django
+server use the same routes and the same rules (ADR 0012, ADR 0024): `GET /ws`, `GET /sse` and
+`POST /sse` with the `Dovetail-Connection` header. So `@dovetail-ts/transport-ws` and
+`@dovetail-ts/transport-sse` work against each server, and they do not change.
+
+**The Socket.IO wire.**
+
+- The endpoint is `socket.io` under the path of the routes, on the default namespace.
+- Each frame is the string argument of a `frame` event, both ways. This is the same shape as
+  the `frame` field of ActionCable.
+- Socket.IO has no close codes. The side that closes sends a `close` event with
+  `{ code, reason }`, and then it disconnects. A disconnect with no `close` event has the code 1006.
+- A frame that is not a string gets an `invalid-message` error, as a binary WebSocket frame.
+- The server sets the largest packet of Engine.IO to `maxMessageBytes`. Engine.IO closes a
+  connection that sends a larger packet.
+- A new connection over `maxConnections` gets a connect error.
+- The server does not serve the Socket.IO client file.
+- The client sets `reconnection: false`, because the Connection of `@dovetail-ts/core` makes a
+  new transport for each attempt.
+
+**The Node server.** `attachSocketIo(http, server, options)` adds the endpoint to a Node HTTP
+server. `listen` and `nodeServer` call it. Their `socketIo` option takes `false` (no endpoint) or
+Socket.IO server options, as `cors`. `socket.io` is a dependency of `@dovetail-ts/server`.
+
+**The client.** `@dovetail-ts/transport-socketio` has `SocketIoTransport`. `socket.io-client` is
+its dependency, so an app that does not install the package does not load Socket.IO.
+
+**The order of the work.**
+
+1. Socket.IO on the Node server, and the client transport.
+2. WebSocket and SSE on the Rails gem.
+3. The Django server, with WebSocket, SSE and Socket.IO.
+4. Socket.IO on the Rails gem. Ruby has no maintained Socket.IO server, so this part needs its
+   own decision: a server in the gem, or a Node process that connects Socket.IO to Rails.
+
+## Consequences
+
+- Decision 3 and decision 4 of the plan change. The plan records the change.
+- A HTTP long-polling session of Socket.IO must go to one server process. An app with more than
+  one process needs sticky sessions for long-polling, or `transports: ['websocket']`. The bus of
+  ADR 0027 carries the rooms between the processes, as for WebSocket.
+- The lockfile gets `socket.io` and `socket.io-client`. The root `tsconfig.json` gets the new
+  package. These are shared files (CLAUDE.md); the maintainer asked for this work.
+- The gate gets a step for the Django server when that server arrives.

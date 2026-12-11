@@ -80,12 +80,13 @@ Rules:
 
 ## Pick a transport
 
-| Package                        | Class                  | Server                                 |
-| ------------------------------ | ---------------------- | -------------------------------------- |
-| `@dovetail-ts/transport-ws`    | `WebSocketTransport`   | The `/ws` route of the Node server.    |
-| `@dovetail-ts/transport-sse`   | `SseTransport`         | The `/sse` routes of the Node server.  |
-| `@dovetail-ts/transport-cable` | `CableTransport`       | `Dovetail::Channel` of the Rails gem.  |
-| `@dovetail-ts/partykit`        | `PartySocketTransport` | A PartyKit party that runs the server. |
+| Package                           | Class                  | Server                                     |
+| --------------------------------- | ---------------------- | ------------------------------------------ |
+| `@dovetail-ts/transport-ws`       | `WebSocketTransport`   | The `/ws` route of the Node server.        |
+| `@dovetail-ts/transport-sse`      | `SseTransport`         | The `/sse` routes of the Node server.      |
+| `@dovetail-ts/transport-socketio` | `SocketIoTransport`    | The `/socket.io` route of the Node server. |
+| `@dovetail-ts/transport-cable`    | `CableTransport`       | `Dovetail::Channel` of the Rails gem.      |
+| `@dovetail-ts/partykit`           | `PartySocketTransport` | A PartyKit party that runs the server.     |
 
 ```ts
 import { SseTransport } from '@dovetail-ts/transport-sse'
