@@ -79,6 +79,22 @@ its dependency, so an app that does not install the package does not load Socket
 - The endpoints have four limits: `max_connections`, `max_buffered_bytes`, `ping_ms` and
   `hello_timeout_ms`. The Ruby server core has no frame rate limit, so these endpoints have none.
 
+**The Django server.** Two Python packages, in `python/`:
+
+- `dovetail-sync` is a port of the server core, on asyncio, with no dependency on a framework.
+  `DovetailASGI` is one ASGI app with the routes of the Node server: `/ws`, `/sse`, `/socket.io`
+  and `/notifications`. The Socket.IO endpoint is on `python-socketio` (the `socketio` extra).
+- `dovetail-django` reads the hooks from `settings.DOVETAIL` and wraps the ASGI app of a
+  project. A sync hook runs in a thread, so it can use the ORM. The package has
+  `ModelNotificationStore` (the ORM), `CacheFeedLog` (the cache), the `broadcasts` and
+  `notifies` model decorators, and `publish`, `remove` and `notify` for sync code.
+- With more than one process, a session is a member of a room through the channel layer of
+  Django Channels (`ChannelLayerFanout`). Each process listens to one channel. The same layer
+  carries each `POST /sse` to the process of its stream. Django Channels is an optional
+  dependency (the `channels` extra).
+- The names on PyPI are `dovetail-sync` and `dovetail-django`, because `dovetail` is taken.
+- An ASGI server (as Uvicorn) pings each WebSocket. So `ping_ms` is only the Socket.IO ping.
+
 **The order of the work.**
 
 1. Socket.IO on the Node server, and the client transport.
@@ -95,4 +111,9 @@ its dependency, so an app that does not install the package does not load Socket
   ADR 0027 carries the rooms between the processes, as for WebSocket.
 - The lockfile gets `socket.io` and `socket.io-client`. The root `tsconfig.json` gets the new
   package. These are shared files (CLAUDE.md); the maintainer asked for this work.
-- The gate gets a step for the Django server when that server arrives.
+- `sh python/check.sh` runs the checks of the Python packages: Ruff, pytest, and the conformance
+  suite against the Python server and a Django project. It needs `uv`. The gate does not run it
+  yet: a `python` step needs changes to the shared files `scripts/gate.mjs`, `package.json` and
+  `.github/workflows/ci.yml`, and the maintainer makes that decision.
+- A channel layer drops the messages above the capacity of a channel. `dovetail-django` warns at
+  the start when the capacity is below 1000.
