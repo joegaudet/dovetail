@@ -52,3 +52,5 @@ export type {
   OtelSpan,
   StoredJob,
 } from './jobs'
+export { MemoryLockStore, recordLocks } from './locks'
+export type { LockResult, LockServer, LockStore, RecordLocks, RecordLocksOptions } from './locks'
