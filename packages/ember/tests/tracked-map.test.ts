@@ -60,4 +60,19 @@ describe('TrackedSharedMap', () => {
     shared.set('a', 'Two')
     expect(getValue(title)).toBeUndefined()
   })
+  it('is a shared map too, so a Lattice map source reads it and its reads are tracked', () => {
+    const { map: shared, remote } = fakeMap()
+    // A `TrackedSharedMap` fits the `SharedMap` type, as `mapSource` of the Lattice entry needs.
+    const map: SharedMap = new TrackedSharedMap(shared)
+    const changes: string[][] = []
+    const stop = map.onChange(keys => changes.push(keys))
+    const titles = createCache(() => map.entries().map(([, title]) => title))
+    expect(getValue(titles)).toEqual([])
+    remote('a', 'Plan')
+    expect(getValue(titles)).toEqual(['Plan'])
+    expect(changes).toEqual([['a']])
+    stop()
+    remote('b', 'Next')
+    expect(changes).toEqual([['a']])
+  })
 })

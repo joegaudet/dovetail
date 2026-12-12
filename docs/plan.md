@@ -300,6 +300,7 @@ they do not change a decision above. Each addition has an ADR:
 | 0028 | The Postgres stores and bus (`@dovetail-ts/server/postgres`), SSE on the bus, `nodeServer`.       |
 | 0029 | `DocPersistence.compact`: merge the updates of a document into one, on memory and Postgres.       |
 | 0030 | `changeDoc` and `writeDoc` on the server, `DocCache` and `IndexedDBDocCache`, `TrackedSharedMap`. |
+| 0031 | `mapSource` and `boardMove` of the Lattice entry: Lattice rows on a shared map, with write back.  |
 
 ## Open risks
 

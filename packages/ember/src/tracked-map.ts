@@ -50,6 +50,11 @@ export class TrackedSharedMap {
     this.map.delete(key, origin)
   }
 
+  /** Calls `listener` at each change of the map, so this wrapper is a `SharedMap` too. */
+  onChange(listener: (keys: string[], origin: unknown) => void): () => void {
+    return this.map.onChange(listener)
+  }
+
   /** Stops the tracking. The map and its document stay. */
   destroy(): void {
     this.#stop()

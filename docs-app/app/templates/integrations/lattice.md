@@ -1,7 +1,7 @@
 # Lattice
 
-`@dovetail-ts/integrations/lattice` connects Dovetail to the Lattice grid: live rows, presence on
-cells, and a transport bridge for the Lattice collab layer.
+`@dovetail-ts/integrations/lattice` connects Dovetail to Lattice: live rows, rows on a shared map
+of a document, presence on cells, and a transport bridge for the Lattice collab layer.
 
 Lattice (`@ember-lattice/*`) is not on npm yet. The entry types against local interfaces, and the
 Lattice classes fit them.
@@ -30,6 +30,60 @@ const source = liveRows(warpDriveDataSource({ store, buildRequest }), {
 - The rows go to the grid in a microtask, after the other feed listeners, so `rowOf` reads the
   current record.
 - Also call `sync.subscribe(room)`, so the rows that the grid loads again are new.
+
+## Rows on a shared map
+
+`mapSource(map, { rowOf, valueOf, compare, origin })` gives the entries of a shared map of a
+document to a Lattice grid, list, board or timeline. The key of an entry is the row id. Each edit
+goes back into the map, so it syncs to each peer as an update of the document.
+
+```ts
+import { TrackedSharedMap } from '@dovetail-ts/ember'
+import { boardMove, mapSource } from '@dovetail-ts/integrations/lattice'
+
+const issues = new TrackedSharedMap(live.handle.map('issues'))
+const source = mapSource(issues, {
+  rowOf: (id, value) => parseIssue(id, value), // undefined for a value that is not an issue
+  valueOf: ({ id, ...issue }) => issue,
+  compare: (a, b) => a.rank - b.rank,
+  origin: undoScope,
+})
+const move = boardMove(source, { lane: 'status', rank: 'rank' })
+// In the component: `get issues() { return source.rows() }`
+```
+
+```hbs
+<LatticeBoard
+  @items={{this.issues}}
+  @label='Issues by status'
+  @laneOf={{this.statusOf}}
+  @onMove={{this.move}}
+  as |b|
+>
+  <b.Lane @key='todo' @label='To do' />
+  <b.Lane @key='done' @label='Done' />
+  <b.Card as |issue|>{{issue.title}}</b.Card>
+</LatticeBoard>
+```
+
+- `rowOf(id, value)` makes the row of an entry. A value from a peer is not trusted: check each
+  field, and give `undefined` when the value is not a row. The source then skips the entry.
+- `rows()` gives the rows in order: `compare`, then the id. Give it as `@items` to a
+  `LatticeBoard`, a `LatticeList` or a `LatticeTimeline`. Over a `TrackedSharedMap`, a template
+  that reads `rows()` renders again at each change of the map.
+- The source is a Lattice `DataSource` for a grid too. `getRows` gives all the rows, or the rows of
+  an offset range. Use it with the client row model (`loadAllRows`), which sorts, filters and
+  groups the rows on the client. `subscribe` gives
+  each change of the map, here or from a peer, as a transaction.
+- `mutate(ops)` and `update(id, changes)` write into the map with `origin`. An update merges its
+  changes into the value of the map at the time of the write. An add of an id that exists is an
+  error.
+- `boardMove(source, { lane, rank })` is the `@onMove` of the board. It writes the new lane and a
+  number rank between the two cards at the drop place. When the write fails, the promise rejects,
+  and the board returns the card to its old place.
+- An edit of a timeline bar is a call to `update` with the new `start` and `end`.
+- Each entry is one value, and the last write wins. If two people change two fields of one row at
+  the same time, only one of the two changes stays.
 
 ## Presence on cells
 
