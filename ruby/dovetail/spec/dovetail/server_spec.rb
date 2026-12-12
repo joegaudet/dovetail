@@ -107,16 +107,13 @@ RSpec.describe Dovetail::Server do
       expect(wa.frames).to be_empty
     end
 
-    it "copies the trace context of a write to the feed, and not to the ack (ADR 0029)" do
+    it "puts no trace context of a write on the ack and on the feed (ADR 0029)" do
       trace = { "traceparent" => "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", "tracestate" => "vendor=opaque" }
       a, wa, = client(nil, "note:1")
       _, wb, = client(nil, "note:1")
       send(a, { "type" => "write", "id" => "w1", "room" => "note:1", "op" => note.call("Plan") }.merge(trace))
       expect(wa.next).to eq("type" => "ack", "ref" => "w1", "cursor" => "c1")
-      expect(wb.next).to eq({ "type" => "feed", "room" => "note:1", "cursor" => "c1", "ops" => [note.call("Plan")] }.merge(trace))
-      send(a, { "type" => "write", "id" => "w2", "room" => "note:1", "op" => note.call("Plan"), "tracestate" => "vendor=opaque" })
-      wa.next
-      expect(wb.next.keys).to eq(%w[type room cursor ops])
+      expect(wb.next).to eq("type" => "feed", "room" => "note:1", "cursor" => "c1", "ops" => [note.call("Plan")])
     end
 
     it "takes a trace context on hello, join and leave, and refuses one that is not valid (ADR 0029)" do
@@ -542,6 +539,12 @@ RSpec.describe Dovetail::Server do
       expect(ack["document"]["data"]["attributes"]).to include("verb" => "commented", "readAt" => "2026-12-03T10:00:00.000Z")
       expect(w2.next["ops"].first["document"]["data"]["id"]).to eq("n1")
       expect(server.notifications.list("u2", filter: "unread")[:data]).to eq([])
+      # The feed of a notification write has no trace context of the write (ADR 0029).
+      seen = n.merge("attributes" => { "seenAt" => "2026-12-03T10:00:00.000Z" })
+      send(tab1, { "type" => "write", "id" => "w3", "room" => "user:u2", "op" => { "op" => "upsert", "document" => { "data" => seen } },
+                   "traceparent" => "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01" })
+      expect(w1.next).to include("type" => "ack", "ref" => "w3")
+      expect(w2.next.keys).to eq(%w[type room cursor ops])
       send(tab1, { "type" => "write", "id" => "w2", "room" => "user:u2", "op" => { "op" => "upsert", "document" => { "data" => changed.merge("id" => "nope") } } })
       expect(w1.next).to include("type" => "reject", "status" => 404)
     end

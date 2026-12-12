@@ -2,7 +2,10 @@
 // The protocol only carries and checks the two strings. It does not read them, and it has no
 // OpenTelemetry dependency: `@dovetail-ts/core` and `@dovetail-ts/server` write and read them.
 
-/** `hello`, `join`, `leave`, `write` and `feed` can carry it. An old receiver ignores it. */
+/**
+ * `hello`, `join`, `leave` and `write` can carry it. An old receiver ignores it. No server
+ * message carries it: the trace id of a user must not go to the other members of a room.
+ */
 export interface TraceContext {
   /** The `traceparent` header: visible ASCII, at most `MAX_TRACEPARENT_LENGTH` characters. */
   traceparent?: string

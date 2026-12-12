@@ -24,7 +24,6 @@ import type {
   ServerMessage,
   ServerTransport,
   StoreOp,
-  TraceContext,
   WriteMessage,
 } from '@dovetail-ts/protocol'
 import type { BusMessage, ServerBus } from './bus'
@@ -546,16 +545,9 @@ export class DovetailServer<U extends User = User> {
 
   /**
    * Adds ops to the feed of a room and sends them to its members, but not to `except`. Ops of
-   * this server also go to the bus. `trace` is the trace context of the write that made the ops
-   * (ADR 0029): only this message carries it, not the bus and not a later replay.
+   * this server also go to the bus. A feed never has the trace context of a write (ADR 0029).
    */
-  #feed(
-    name: string,
-    ops: StoreOp[],
-    except?: Session<U>,
-    fromBus = false,
-    trace: TraceContext = {},
-  ): string {
+  #feed(name: string, ops: StoreOp[], except?: Session<U>, fromBus = false): string {
     this.#check(name, ops)
     const room = this.#room(name)
     if (room.seq === 0) {
@@ -583,7 +575,7 @@ export class DovetailServer<U extends User = User> {
       room.bytes -= dropped?.bytes ?? 0
     }
     this.#idle(name, room)
-    const message: ServerMessage = { type: 'feed', room: name, cursor: room.cursor, ops, ...trace }
+    const message: ServerMessage = { type: 'feed', room: name, cursor: room.cursor, ops }
     for (const member of room.members) if (member !== except) member.send(message)
     if (!fromBus) this.#toBus({ type: 'feed', server: this.id, room: name, ops })
     return room.cursor
@@ -648,7 +640,7 @@ export class DovetailServer<U extends User = User> {
       case 'write':
         return tracedWrite(
           message,
-          feedTrace => this.#write(session, message, feedTrace),
+          () => this.#write(session, message),
           error => (error instanceof Refusal ? error.code : 'internal'),
         )
       case 'doc-update':
@@ -736,14 +728,10 @@ export class DovetailServer<U extends User = User> {
     if (room) this.#idle(name, room)
   }
 
-  async #write(
-    session: Session<U>,
-    message: WriteMessage,
-    feedTrace: TraceContext,
-  ): Promise<WriteOutcome> {
+  async #write(session: Session<U>, message: WriteMessage): Promise<WriteOutcome> {
     const { id, room, op } = message
     await this.#writable(session, room)
-    if (isUserRoom(room)) return this.#notificationWrite(session, message, feedTrace)
+    if (isUserRoom(room)) return this.#notificationWrite(session, message)
     if (op.op === 'upsert' && hasNotification(op.document)) {
       const title = 'A notification goes only to a per-user room.'
       return this.#reject(session, id, 403, [{ status: '403', title }])
@@ -757,7 +745,7 @@ export class DovetailServer<U extends User = User> {
     })) ?? { ok: true }
     if (!result.ok) return this.#reject(session, id, result.status, result.errors)
     const fed: StoreOp = result.document ? { op: 'upsert', document: result.document } : op
-    const cursor = this.#feed(room, [fed], session, false, feedTrace)
+    const cursor = this.#feed(room, [fed], session)
     session.send({
       type: 'ack',
       ref: id,
@@ -776,7 +764,6 @@ export class DovetailServer<U extends User = User> {
   async #notificationWrite(
     session: Session<U>,
     { id, room, op }: WriteMessage,
-    feedTrace: TraceContext,
   ): Promise<WriteOutcome> {
     const data = op.op === 'upsert' ? op.document.data : null
     if (!data || Array.isArray(data) || data.type !== NOTIFICATION_TYPE || !session.user) {
@@ -794,7 +781,7 @@ export class DovetailServer<U extends User = User> {
     const changed = stored && (await this.notifications.update(session.user.id, data.id, changes))
     if (!changed) return this.#reject(session, id, 404, [{ status: '404', title: 'Not found' }])
     const document = { data: changed }
-    const cursor = this.#feed(room, [{ op: 'upsert', document }], session, false, feedTrace)
+    const cursor = this.#feed(room, [{ op: 'upsert', document }], session)
     session.send({ type: 'ack', ref: id, cursor, document })
     return { outcome: 'ack' }
   }

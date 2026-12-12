@@ -374,7 +374,6 @@ module Dovetail
         ops = array(m["ops"], "ops")
         fail("ops", "has more than #{@limits[:max_ops]} ops", "too-large") if ops.length > @limits[:max_ops]
         ops.each_with_index { |op, i| store_op(op, join("ops", i)) }
-        trace_context(m)
       end
 
       def check_pong(m) = name(m["ref"], "ref")

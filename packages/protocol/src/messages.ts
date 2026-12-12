@@ -178,7 +178,7 @@ export interface ErrorMessage {
 }
 
 /** Store changes for a room, in server order. `cursor` marks the position after them. */
-export interface FeedMessage extends TraceContext {
+export interface FeedMessage {
   type: 'feed'
   room: string
   cursor: string

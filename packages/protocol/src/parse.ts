@@ -293,7 +293,6 @@ const BODIES: Record<string, (c: Checker, m: Record<string, unknown>) => void> =
     if (ops.length > c.limits.maxOps)
       c.fail('ops', `has more than ${c.limits.maxOps} ops`, 'too-large')
     ops.forEach((op, i) => c.storeOp(op, join('ops', i)))
-    c.traceContext(m)
   },
   pong(c, m) {
     c.name(m['ref'], 'ref')

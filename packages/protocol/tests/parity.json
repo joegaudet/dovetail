@@ -234,7 +234,7 @@
     "ok": true
   },
   {
-    "name": "a feed with a trace context",
+    "name": "a feed with the fields of a trace context, which a feed does not carry",
     "from": "server",
     "message": {
       "type": "feed",
@@ -404,12 +404,11 @@
   },
   {
     "name": "a tracestate that is not ASCII",
-    "from": "server",
+    "from": "client",
     "message": {
-      "type": "feed",
+      "type": "join",
+      "id": "j1",
       "room": "note:1",
-      "cursor": "c1",
-      "ops": [],
       "traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
       "tracestate": "vendor=é"
     },
@@ -438,6 +437,19 @@
       "later": {
         "a": [1]
       }
+    },
+    "ok": true
+  },
+  {
+    "name": "a feed with fields that are not a valid trace context",
+    "from": "server",
+    "message": {
+      "type": "feed",
+      "room": "note:1",
+      "cursor": "c1",
+      "ops": [],
+      "traceparent": 7,
+      "tracestate": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     },
     "ok": true
   }

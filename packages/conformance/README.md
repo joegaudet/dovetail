@@ -24,7 +24,8 @@ for (const c of conformanceCases()) {
 | `matches(actual, expected)` | The match of an `expect` step: the expected fields, and arrays item by item. |
 
 Each step sends a message, sends text that is not valid, closes the connection, or expects the
-next message on its connection. Each case has its own rooms, so the cases can share one server.
+next message on its connection. An expect step can have `absent`: the fields that the message
+must not have. Each case has its own rooms, so the cases can share one server.
 
 ## The fixture contract
 

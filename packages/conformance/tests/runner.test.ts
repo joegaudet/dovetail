@@ -72,4 +72,19 @@ describe('runCase', () => {
     )
     expect(wires.map(w => w.closed)).toEqual([true, true])
   })
+
+  it('fails when the message has a field of `absent`', async () => {
+    const c: ConformanceCase = {
+      id: 'absent',
+      title: 'absent',
+      steps: [
+        { send: { type: 'ping', id: 'p1' } },
+        { expect: { type: 'pong', ref: 'p1' }, absent: ['traceparent'] },
+      ],
+    }
+    await runCase(c, async () => echoWire(() => [{ type: 'pong', ref: 'p1' }]))
+    await expect(
+      runCase(c, async () => echoWire(() => [{ type: 'pong', ref: 'p1', traceparent: 'x' }])),
+    ).rejects.toThrow(/absent: step 2 \(client a\): expected no traceparent/)
+  })
 })

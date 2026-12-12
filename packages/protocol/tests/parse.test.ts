@@ -268,7 +268,6 @@ describe('the trace context (ADR 0029)', () => {
     { type: 'join', id: 'r1', room: 'note:1' },
     { type: 'leave', id: 'r3', room: 'note:1' },
     { type: 'write', id: 'r4', room: 'note:1', op: { op: 'upsert', document: doc } },
-    { type: 'feed', room: 'note:1', cursor: 'c11', ops: [] },
   ]
 
   it.each(carriers.map(m => [m.type, m]))('accepts it on a %s message', (_type, base) => {
@@ -330,6 +329,9 @@ describe('the trace context (ADR 0029)', () => {
     expect(parseMessage(message, { from: 'client' })).toEqual({ ok: true, message })
     const ack = { type: 'ack', ref: 'r1', traceparent: '' }
     expect(parseMessage(ack, { from: 'server' })).toEqual({ ok: true, message: ack })
+    // A feed does not carry the trace context of a writer (ADR 0029).
+    const feed = { type: 'feed', room: 'note:1', cursor: 'c1', ops: [], traceparent: 7 }
+    expect(parseMessage(feed, { from: 'server' })).toEqual({ ok: true, message: feed })
   })
 })
 

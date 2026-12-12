@@ -69,6 +69,10 @@ export async function runCase(
             `${where}: expected ${JSON.stringify(step.expect)}, got ${JSON.stringify(actual)}`,
           )
         }
+        for (const key of step.absent ?? []) {
+          if (typeof actual === 'object' && actual !== null && key in actual)
+            throw new Error(`${where}: expected no ${key}, got ${JSON.stringify(actual)}`)
+        }
       }
     }
   } finally {

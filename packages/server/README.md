@@ -112,13 +112,13 @@ A user can join only the own per-user room (`user:<id>`), whatever `authorize` a
 The server uses `@opentelemetry/api` (a peer dependency), and no SDK (ADR 0029). With an SDK in
 the process, each write makes one span, `process dovetail.write`. It is a child of the trace
 context of the `write` message (`traceparent`, `tracestate`). The `authorize` and `handleWrite`
-hooks run in the span, so a span of the host is its child. The `feed` of the write carries the
-context of the span to the other members of the room.
+hooks run in the span, so a span of the host is its child.
 
-With no SDK, the server makes no span, and copies the trace context of the write to its `feed`
-as it is. `TRACER_NAME` is the name of the tracer (`@dovetail-ts/server`). The span has the write
-id, the kind of the op and the outcome. It has no room name, no user and no record. The bus and
-the replay of a join do not carry the trace context.
+The trace context stops at the server. The `feed` of a write has no trace context, with or
+without an SDK, so the trace id of a user does not go to the other members of the room. With no
+SDK, the server makes no span. `TRACER_NAME` is the name of the tracer (`@dovetail-ts/server`).
+The span has the write id, the kind of the op and the outcome. It has no room name, no user and
+no record.
 
 ## More than one server
 

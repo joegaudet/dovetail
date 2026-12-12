@@ -267,20 +267,13 @@ module Dovetail
       raise ArgumentError, "dovetail: #{result.error[:message]}" unless result.ok?
     end
 
-    # `trace` is the trace context of the write that made the ops (ADR 0029). Only this message
-    # carries it, not a later replay.
-    def feed(room, ops, except: nil, trace: {})
+    # A feed never has the trace context of a write (ADR 0029): the trace id of a user must not
+    # go to the other members of the room.
+    def feed(room, ops, except: nil)
       check(room, ops)
       cursor = @feed_log.append(room, ops)
-      message = { "type" => "feed", "room" => room, "cursor" => cursor, "ops" => ops }.merge(trace)
-      @fanout.deliver(room, message, except: except)
+      @fanout.deliver(room, { "type" => "feed", "room" => room, "cursor" => cursor, "ops" => ops }, except: except)
       cursor
-    end
-
-    # The trace context of a write, for its feed. This server has no tracer: it copies the
-    # fields as they are, so the trace of the client goes to the other members of the room.
-    def trace_of(message)
-      message.key?("traceparent") ? message.slice("traceparent", "tracestate") : {}
     end
 
     def allowed?(user, room, action)
@@ -400,8 +393,7 @@ module Dovetail
 
       document = result[:document]
       op = document ? { "op" => "upsert", "document" => document } : message["op"]
-      cursor = feed(room, [op], except: session.id, trace: trace_of(message))
-      ack = { "type" => "ack", "ref" => message["id"], "cursor" => cursor }
+      ack = { "type" => "ack", "ref" => message["id"], "cursor" => feed(room, [op], except: session.id) }
       ack["document"] = document if document
       session.send_message(ack)
     end
@@ -425,8 +417,7 @@ module Dovetail
       return reject(session, message, 404, "Not found") unless changed
 
       document = { "data" => changed }
-      ops = [{ "op" => "upsert", "document" => document }]
-      cursor = feed(message["room"], ops, except: session.id, trace: trace_of(message))
+      cursor = feed(message["room"], [{ "op" => "upsert", "document" => document }], except: session.id)
       session.send_message("type" => "ack", "ref" => message["id"], "cursor" => cursor, "document" => document)
     end
 

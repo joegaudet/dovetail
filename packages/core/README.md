@@ -214,7 +214,8 @@ the page, each call is a no-op and the messages do not change. With an SDK:
 - `hello`, `join`, `leave` and `write` carry the active trace context, as `traceparent` and
   `tracestate`.
 - Each `connection.write` makes one span, `send dovetail.write`, from the send to the answer.
-  The server continues its trace.
+  The Node server continues the trace in its handling of the write. The feed that the other
+  members of the room get has no trace context.
 
 `TRACER_NAME` is the name of the tracer (`@dovetail-ts/core`). The span has the write id, the
 kind of the op and the outcome. It has no room name, no record and no token. A write that the

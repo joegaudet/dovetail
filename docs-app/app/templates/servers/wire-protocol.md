@@ -91,15 +91,15 @@ that the client did not join gets `not-joined`.
 
 ## Trace context
 
-`hello`, `join`, `leave`, `write` and `feed` can have the optional fields `traceparent` and
+`hello`, `join`, `leave` and `write` can have the optional fields `traceparent` and
 `tracestate`: the two headers of W3C Trace Context, as strings of visible ASCII. `traceparent`
 has at most 256 characters, and `tracestate` at most 512. The protocol only carries and checks
 them.
 
-The client sends the context that is active in the OpenTelemetry API of the page. The server
-puts a trace context on the `feed` of a `write` that has one. A server with no tracer (as the
-Ruby gem) copies the two fields as they are. With no OpenTelemetry SDK, the client sends no trace
-context, and nothing changes.
+The client sends the context that is active in the OpenTelemetry API of the page. The Node
+server makes the handling of a write a child of that context. The trace context stops at the
+server: no server puts it on a `feed`, so the trace id of a user does not go to the other members
+of the room. With no OpenTelemetry SDK, the client sends no trace context, and nothing changes.
 
 ```json
 {

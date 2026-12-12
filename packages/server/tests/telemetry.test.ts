@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { SpanKind, SpanStatusCode, context, trace } from '@opentelemetry/api'
 import type { ClientTransport, ServerMessage } from '@dovetail-ts/protocol'
-import { installOtel, traceparentOf, uninstallOtel } from '../../core/tests/otel.ts'
+import { installOtel, uninstallOtel } from '../../core/tests/otel.ts'
 import { FakeHub } from '../../test-support/src/index.ts'
 import { TRACER_NAME, createDovetailServer } from '../src/index.ts'
 import type { DovetailServer, DovetailServerOptions } from '../src/index.ts'
@@ -102,8 +102,8 @@ describe('the trace context of the server (ADR 0029)', () => {
     expect(trace.getSpan(context.active())).toBeUndefined()
   })
 
-  it('puts the context of the span, and the tracestate of the write, on the feed', async () => {
-    const recorder = installOtel()
+  it('puts no trace context on the feed of a write', async () => {
+    installOtel()
     const { a, b } = await setup()
     a.send({
       type: 'write',
@@ -113,14 +113,12 @@ describe('the trace context of the server (ADR 0029)', () => {
       traceparent: TRACEPARENT,
       tracestate: 'vendor=opaque',
     })
-    await a.next()
+    expect(await a.next()).toEqual({ type: 'ack', ref: 'w1', cursor: expect.any(String) })
     expect(await b.next()).toEqual({
       type: 'feed',
       room: 'note:1',
       cursor: expect.any(String),
       ops: [note],
-      traceparent: traceparentOf(recorder.span('process dovetail.write')),
-      tracestate: 'vendor=opaque',
     })
   })
 
@@ -129,9 +127,8 @@ describe('the trace context of the server (ADR 0029)', () => {
     const { a, b } = await setup()
     a.send({ type: 'write', id: 'w1', room: 'note:1', op: note })
     await a.next()
-    const span = recorder.span('process dovetail.write')
-    expect(span.parentSpanId).toBeUndefined()
-    expect(await b.next()).toMatchObject({ type: 'feed', traceparent: traceparentOf(span) })
+    expect(recorder.span('process dovetail.write').parentSpanId).toBeUndefined()
+    expect(await b.next()).not.toHaveProperty('traceparent')
   })
 
   it('records a reject as the outcome, and sends no feed', async () => {
@@ -192,7 +189,7 @@ describe('the trace context of the server (ADR 0029)', () => {
   })
 
   describe('with no OpenTelemetry SDK', () => {
-    it('copies the trace context of the write to the feed, and not to the ack', async () => {
+    it('handles the write as before, and puts no trace context on the ack and the feed', async () => {
       const { a, b } = await setup()
       a.send({
         type: 'write',
@@ -208,44 +205,11 @@ describe('the trace context of the server (ADR 0029)', () => {
         room: 'note:1',
         cursor: expect.any(String),
         ops: [note],
-        traceparent: TRACEPARENT,
-        tracestate: 'vendor=opaque',
-      })
-    })
-
-    it('sends the same feed as before for a write with no trace context', async () => {
-      const { a, b } = await setup()
-      a.send({ type: 'write', id: 'w1', room: 'note:1', op: note })
-      await a.next()
-      expect(await b.next()).toEqual({
-        type: 'feed',
-        room: 'note:1',
-        cursor: expect.any(String),
-        ops: [note],
-      })
-    })
-
-    it('does not replay the trace context to a later join', async () => {
-      // The time 0, so the cursors of the room start at c1.
-      const { a, b } = await setup({ clock: { now: () => 0, setTimeout, clearTimeout } })
-      const s = server as DovetailServer
-      a.send({ type: 'write', id: 'w1', room: 'note:1', op: note, traceparent: TRACEPARENT })
-      await a.next()
-      await b.next()
-      const publishedAt = s.publish('note:1', note.document)
-      await b.next()
-      b.send({ type: 'join', id: 'j2', room: 'note:1', since: 'c0' })
-      expect(await b.next()).toEqual({ type: 'ack', ref: 'j2', cursor: publishedAt })
-      expect(await b.next()).toEqual({
-        type: 'feed',
-        room: 'note:1',
-        cursor: publishedAt,
-        ops: [note, note],
       })
     })
   })
 
-  it('copies the trace context of a notification write to the feed of the per-user room', async () => {
+  it('puts no trace context on the feed of a notification write', async () => {
     const { a, b } = await setup({}, 'user:u1')
     const s = server as DovetailServer
     const created = await s.notify('u1', {
@@ -272,6 +236,8 @@ describe('the trace context of the server (ADR 0029)', () => {
       traceparent: TRACEPARENT,
     })
     expect(await a.next()).toMatchObject({ type: 'ack', ref: 'w1' })
-    expect(await b.next()).toMatchObject({ type: 'feed', traceparent: TRACEPARENT })
+    const feed = await b.next()
+    expect(feed).toMatchObject({ type: 'feed', room: 'user:u1' })
+    expect(feed).not.toHaveProperty('traceparent')
   })
 })

@@ -15,9 +15,13 @@ export type Step =
   /**
    * Waits for the next message on the connection. It must have the fields of `expect`, and can
    * have more (a server chooses the session id, for example). Nested objects match the same
-   * way. Arrays must have the same length.
+   * way. Arrays must have the same length. The message must have no field of `absent`.
    */
-  | { client?: ClientName; expect: Partial<ServerMessage> & { type: ServerMessage['type'] } }
+  | {
+      client?: ClientName
+      expect: Partial<ServerMessage> & { type: ServerMessage['type'] }
+      absent?: string[]
+    }
   /** Closes the connection. */
   | { client?: ClientName; close: true }
 
@@ -331,7 +335,8 @@ export function conformanceCases(): ConformanceCase[] {
     },
     {
       id: 'trace-context',
-      title: 'The server takes a trace context on hello, join, write and leave, and feeds it',
+      title:
+        'The server takes a trace context on hello, join, write and leave, and does not feed it',
       steps: [
         { send: { type: 'hello', versions: [1], token: 'guest', traceparent: TRACEPARENT } },
         { expect: { type: 'welcome', version: 1 } },
@@ -355,9 +360,9 @@ export function conformanceCases(): ConformanceCase[] {
             type: 'feed',
             room: room('trace-context'),
             ops: [{ op: 'delete', ref: { type: 'note', id: '2' } }],
-            traceparent: TRACEPARENT,
-            tracestate: 'vendor=opaque',
           },
+          // The trace id of a user does not go to the other members of the room.
+          absent: ['traceparent', 'tracestate'],
         },
         {
           send: { type: 'leave', id: 'l1', room: room('trace-context'), traceparent: TRACEPARENT },

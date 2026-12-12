@@ -305,14 +305,16 @@ Dovetail follows the telemetry contract of the Workbench modules (ADR 0001 of Be
 and the trace context go only through the OpenTelemetry API, with no SDK. The first step is the
 trace context on the wire:
 
-| ADR  | Addition                                                                                            |
-| ---- | --------------------------------------------------------------------------------------------------- |
-| 0029 | `traceparent` and `tracestate` on `hello`, `join`, `leave`, `write` and `feed`; one span per write. |
+| ADR  | Addition                                                                                    |
+| ---- | ------------------------------------------------------------------------------------------- |
+| 0029 | `traceparent` and `tracestate` on `hello`, `join`, `leave` and `write`; one span per write. |
 
 This is one more protocol addition that keeps version 1. `@opentelemetry/api` is a peer
 dependency of `@dovetail-ts/core` and `@dovetail-ts/server`. `@dovetail-ts/protocol` keeps zero
-runtime dependencies. The offline queue, the messages between tabs, the server bus, the SSE
-headers, the spans of the Ruby server and the other spans are later steps.
+runtime dependencies. The trace context stops at the server: a `feed` does not carry it, so the
+trace id of a user does not go to the other members of a room (the maintainer decided this on
+2026-12-12). The offline queue, the messages between tabs, the SSE headers, the spans of the Ruby
+server and the other spans are later steps.
 
 ## Open risks
 
