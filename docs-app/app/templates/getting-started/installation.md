@@ -18,19 +18,20 @@ pnpm add yjs @tiptap/core @tiptap/pm @tiptap/starter-kit @tiptap/y-tiptap \
 
 Add more packages when you need them:
 
-| Package                        | Use                                                    |
-| ------------------------------ | ------------------------------------------------------ |
-| `@dovetail-ts/notifications`   | The inbox, toasts and activity feeds.                  |
-| `@dovetail-ts/tiptap`          | Co-edit in a Tiptap editor of your own.                |
-| `@dovetail-ts/crdt-loro`       | The Loro engine.                                       |
-| `@dovetail-ts/crdt-automerge`  | The Automerge engine (no Tiptap binding).              |
-| `@dovetail-ts/transport-sse`   | The SSE transport.                                     |
-| `@dovetail-ts/transport-cable` | The ActionCable transport, for the Rails gem.          |
-| `@dovetail-ts/hocuspocus`      | Doc sync and presence on a Hocuspocus server.          |
-| `@dovetail-ts/liveblocks`      | Doc sync, presence and the store feed on Liveblocks.   |
-| `@dovetail-ts/partykit`        | Doc sync, presence and the store feed on PartyKit.     |
-| `@dovetail-ts/supabase`        | The store feed and presence on Supabase Realtime.      |
-| `@dovetail-ts/test-support`    | Harnesses and fakes for your tests (a dev dependency). |
+| Package                           | Use                                                    |
+| --------------------------------- | ------------------------------------------------------ |
+| `@dovetail-ts/notifications`      | The inbox, toasts and activity feeds.                  |
+| `@dovetail-ts/tiptap`             | Co-edit in a Tiptap editor of your own.                |
+| `@dovetail-ts/crdt-loro`          | The Loro engine.                                       |
+| `@dovetail-ts/crdt-automerge`     | The Automerge engine (no Tiptap binding).              |
+| `@dovetail-ts/transport-sse`      | The SSE transport.                                     |
+| `@dovetail-ts/transport-socketio` | The Socket.IO transport.                               |
+| `@dovetail-ts/transport-cable`    | The ActionCable transport, for the Rails gem.          |
+| `@dovetail-ts/hocuspocus`         | Doc sync and presence on a Hocuspocus server.          |
+| `@dovetail-ts/liveblocks`         | Doc sync, presence and the store feed on Liveblocks.   |
+| `@dovetail-ts/partykit`           | Doc sync, presence and the store feed on PartyKit.     |
+| `@dovetail-ts/supabase`           | The store feed and presence on Supabase Realtime.      |
+| `@dovetail-ts/test-support`       | Harnesses and fakes for your tests (a dev dependency). |
 
 ## Install a server
 
@@ -47,8 +48,15 @@ bundle add dovetail-rails
 bin/rails generate dovetail:install
 ```
 
-Read [Node server](../servers/node-server.md) and [Rails](../servers/rails.md) for the next
-steps. Read [Security](../servers/security.md) before you go to production.
+For Django, install the package and add `dovetail_django` to `INSTALLED_APPS`:
+
+```bash
+pip install dovetail-django
+python manage.py migrate
+```
+
+Read [Node server](../servers/node-server.md), [Rails](../servers/rails.md) and
+[Django](../servers/django.md) for the next steps. Read [Security](../servers/security.md) before you go to production.
 
 ## Use the Joinery styles
 
