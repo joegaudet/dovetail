@@ -8,7 +8,9 @@ import { waitForPromise } from '@ember/test-waiters'
 import {
   Connection,
   DocSession,
+  IndexedDBDocCache,
   IndexedDBDocStorage,
+  openDocCacheDB,
   PresenceRoom,
   SyncClient,
   WriteQueue,
@@ -17,6 +19,7 @@ import {
 import type {
   ConnectionOptions,
   DeadLetter,
+  DocCacheDB,
   DovetailDB,
   LedgerError,
   PresenceRoomOptions,
@@ -24,7 +27,7 @@ import type {
   StoreSink,
   SyncClientOptions,
 } from '@dovetail-ts/core'
-import type { DocEngine, DocStorage } from '@dovetail-ts/crdt'
+import type { DocCache, DocEngine, DocStorage } from '@dovetail-ts/crdt'
 import type { StoreOp } from '@dovetail-ts/protocol'
 import { connectionStatus } from '../status.ts'
 import type { ConnectionStatus } from '../status.ts'
@@ -53,6 +56,12 @@ export interface DovetailConfig {
   queue?: WriteQueue
   /** Where the local doc updates wait. The default is IndexedDB, in the database `dbName`. */
   docStorage?: DocStorage
+  /**
+   * The last snapshot of each document, which shows before the sync. `true` keeps it in
+   * IndexedDB, in the database `<dbName>-cache`. The default is no cache: the content of a document
+   * stays on the device only when the host asks for it.
+   */
+  docCache?: DocCache | true
   /** The name of the IndexedDB database. The default is `dovetail`. */
   dbName?: string
   /** The other options of the connection: `network`, `clock`, `heartbeatInterval` and more. */
@@ -113,6 +122,7 @@ export default class DovetailService extends Service {
   sync: SyncClient | undefined
   #config: DovetailConfig | undefined
   #db: Promise<DovetailDB> | undefined
+  #cacheDb: Promise<DocCacheDB> | undefined
   #stops: (() => void)[] = []
   #presences = new Map<string, Shared<LivePresence>>()
   #docs = new Map<string, Shared<LiveDoc>>()
@@ -226,7 +236,16 @@ export default class DovetailService extends Service {
         // The session listens to the document at once, so an edit before the database opens
         // waits in the storage and is not lost.
         const storage = config.docStorage ?? new IndexedDBDocStorage(this.#database())
-        const session = new DocSession({ connection, room, doc: name, handle, storage })
+        const cache =
+          config.docCache === true ? new IndexedDBDocCache(this.#cacheDatabase()) : config.docCache
+        const session = new DocSession({
+          connection,
+          room,
+          doc: name,
+          handle,
+          storage,
+          ...(cache ? { cache } : {}),
+        })
         return new LiveDoc(room, handle, () => Promise.resolve(session))
       },
       live => {
@@ -243,6 +262,7 @@ export default class DovetailService extends Service {
     const sync = this.sync
     const connection = this.connection
     const db = this.#db
+    const cacheDb = this.#cacheDb
     // `stop()` waits for the queue reads, and the documents for their storage writes, so the
     // database can close after them.
     void waitForPromise(
@@ -252,6 +272,7 @@ export default class DovetailService extends Service {
         await Promise.allSettled([...this.#closing])
         connection?.close()
         ;(await db)?.close()
+        ;(await cacheDb)?.close()
       })(),
     )
   }
@@ -274,6 +295,12 @@ export default class DovetailService extends Service {
   #database(): Promise<DovetailDB> {
     this.#db ??= openDovetailDB(this.#config?.dbName)
     return this.#db
+  }
+
+  /** The cache database is apart from the queue, so a delete at a logout keeps the queued writes. */
+  #cacheDatabase(): Promise<DocCacheDB> {
+    this.#cacheDb ??= openDocCacheDB(`${this.#config?.dbName ?? 'dovetail'}-cache`)
+    return this.#cacheDb
   }
 }
 

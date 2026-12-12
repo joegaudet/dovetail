@@ -137,12 +137,14 @@ The optimistic ledger sends each local change as a `write` with one op. The serv
 ## Documents (CRDT)
 
 A room can have CRDT documents, each with a name (`doc`). The bytes are the bytes of the engine
-of the `DocEngine` (ADR 0002). The server relays them and does not read them.
+of the `DocEngine` (ADR 0002). The server relays them and does not read them, except in `changeDoc` (ADR 0030).
 
 - `doc-sync` step 1 sends the `stateVector` of the sender.
 - `doc-sync` step 2 answers with the `update` that the other side does not have.
 - `doc-update` sends one update. The server relays it to the other members of the room, with
   `origin` set to the session of the sender.
+- An update that the server made (`changeDoc`, ADR 0030) goes to each member of the room, with
+  `origin` set to `server`.
 
 ```json
 { "type": "doc-sync", "room": "note:1", "doc": "body", "step": 1, "stateVector": "AQLBAQ==" }

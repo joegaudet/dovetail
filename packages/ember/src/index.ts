@@ -1,6 +1,7 @@
 export { default as DovetailService } from './services/dovetail.ts'
 export type { DocOptions, DovetailConfig, PresenceTimings } from './services/dovetail.ts'
 export { LiveDoc, LivePresence } from './live.ts'
+export { TrackedSharedMap } from './tracked-map.ts'
 export type { PresenceSource } from './live.ts'
 export { connectionLabel, connectionStatus } from './status.ts'
 export type { ConnectionStatus } from './status.ts'

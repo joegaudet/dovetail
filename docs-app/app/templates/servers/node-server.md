@@ -173,6 +173,30 @@ await server.notify('u2', {
 
 Call `publish` when a record changes outside Dovetail, for example in a job or in another API.
 
+## Change a document from your code
+
+A job or a webhook can change a CRDT document with a server origin. The server stores the update
+and sends it to each member of the room and to the other servers. The `origin` of the
+`doc-update` message is `server` (`SERVER_ORIGIN`).
+
+| Method                                 | What it does                                                                                          |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `changeDoc(room, doc, engine, change)` | Loads the stored updates, runs `change` on the document, and stores the update. False when no change. |
+| `writeDoc(room, doc, update)`          | Stores an update that you made, and relays it.                                                        |
+
+```ts
+import { yjsEngine } from '@dovetail-ts/crdt-yjs'
+
+await server.changeDoc('team:web', 'body', yjsEngine(), doc => {
+  doc.map('issues').set('KLN-12', { title: 'Fix the sync', status: 'done' })
+})
+```
+
+The server does not call `validateUpdate` for these updates, because your code made them. A
+client update that comes during the change merges with it, as each CRDT update does. On a
+second server, call `changeDoc` again: each update is a full CRDT change, so two servers do not
+conflict.
+
 ## Persistence
 
 The default stores keep their data in memory, and it goes when the process stops. For a real

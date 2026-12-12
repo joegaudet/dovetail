@@ -8,6 +8,7 @@ import type { StoreOp } from '@dovetail-ts/protocol'
 import { AvatarStack, LivePresence, Presence } from '@dovetail-ts/ember'
 import { AvatarStackHarness, RecordedHarness } from '@dovetail-ts/test-support'
 import { yjsEngine } from '@dovetail-ts/crdt-yjs'
+import { IndexedDBDocCache, openDocCacheDB } from '@dovetail-ts/core'
 import { ana, ben, setupRetries, world } from './world.ts'
 
 const note = (title: string) => ({ data: { type: 'note', id: '1', attributes: { title } } })
@@ -77,20 +78,44 @@ module('Ember | the dovetail service', function (hooks) {
     w.destroy()
   })
 
-  test('closes its IndexedDB database when it is destroyed', async function () {
+  test('shows the cached snapshot of a document before the sync, with docCache', async function () {
     const w = world()
-    const dovetail = await w.configure(this.owner, ana)
+    const earlier = yjsEngine().create()
+    earlier.map('fields').set('title', 'Cached')
+    const db = await openDocCacheDB(`${w.dbName}-cache`)
+    await new IndexedDBDocCache(db).save('note:1', 'body', earlier.snapshot())
+    db.close()
+    w.network.set('offline')
+    const dovetail = await w.configure(this.owner, ana, {}, undefined, { docCache: true })
+    const doc = dovetail.doc({}, 'note:1', yjsEngine())
+    await doc.ready
+    await RecordedHarness.of(ember(), () => doc.handle.map('fields').get('title'))
+      .value()
+      .should.equal('Cached')
+    await RecordedHarness.of(ember(), () => doc.synced)
+      .value()
+      .should.equal(false)
+    w.destroy()
+  })
+
+  test('closes its IndexedDB databases when it is destroyed', async function () {
+    const w = world()
+    const dovetail = await w.configure(this.owner, ana, {}, undefined, { docCache: true })
+    const doc = dovetail.doc({}, 'note:1', yjsEngine())
+    await doc.ready
     destroy(dovetail)
     await settled()
     // An open connection blocks the delete of its database.
-    const result = await new Promise<string>(resolve => {
-      const request = indexedDB.deleteDatabase(w.dbName)
-      request.onblocked = () => resolve('blocked')
-      request.onsuccess = () => resolve('deleted')
-    })
-    await RecordedHarness.of(ember(), () => result)
+    const remove = (name: string) =>
+      new Promise<string>(resolve => {
+        const request = indexedDB.deleteDatabase(name)
+        request.onblocked = () => resolve('blocked')
+        request.onsuccess = () => resolve('deleted')
+      })
+    const results = [await remove(w.dbName), await remove(`${w.dbName}-cache`)]
+    await RecordedHarness.of(ember(), () => results.join(' '))
       .value()
-      .should.equal('deleted')
+      .should.equal('deleted deleted')
     w.destroy()
   })
 })

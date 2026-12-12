@@ -1,11 +1,12 @@
 // The browser entry: the server core, the memory stores and the in-page server. It has no Node
 // HTTP code and no `ws`, so a page (a demo, a story) can run a full server.
-export { DovetailServer, createDovetailServer } from './server'
+export { DovetailServer, SERVER_ORIGIN, createDovetailServer } from './server'
 export type {
   DovetailServerOptions,
   NotifyPayload,
   RoomAction,
   ServerClock,
+  ServerDocHandle,
   ServerLimits,
   User,
   WriteContext,

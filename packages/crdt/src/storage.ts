@@ -46,3 +46,28 @@ export class MemoryDocStorage implements DocStorage {
     return [...this.#updates.values()].map(entry => ({ ...entry.key }))
   }
 }
+
+/**
+ * The last snapshot of each document (`DocHandle.snapshot()`). A doc session applies it before
+ * the sync, so the content shows at once, also offline. It is a cache: a lost snapshot only
+ * makes the first sync longer.
+ */
+export interface DocCache {
+  /** The snapshot of the document, or undefined when the cache has none. */
+  load(room: string, doc: string): Promise<Uint8Array | undefined>
+  /** Replaces the snapshot of the document. */
+  save(room: string, doc: string, snapshot: Uint8Array): Promise<void>
+}
+
+/** A DocCache in memory, for tests and for hosts with no IndexedDB. */
+export class MemoryDocCache implements DocCache {
+  #snapshots = new Map<string, Uint8Array>()
+
+  async load(room: string, doc: string): Promise<Uint8Array | undefined> {
+    return this.#snapshots.get(JSON.stringify([room, doc]))?.slice()
+  }
+
+  async save(room: string, doc: string, snapshot: Uint8Array): Promise<void> {
+    this.#snapshots.set(JSON.stringify([room, doc]), snapshot.slice())
+  }
+}

@@ -160,6 +160,19 @@ describe('the doc updates and the awareness on two servers', () => {
     expect(await onA.quiet()).toBe(true)
   })
 
+  it('relays a server write to the members on the other server, with the server origin', async () => {
+    const { a, b } = pair()
+    const onB = await joined(b.hub, 'note:1')
+    await a.server.writeDoc('note:1', 'body', new Uint8Array([0, 1, 2]))
+    expect(await onB.next()).toEqual({
+      type: 'doc-update',
+      room: 'note:1',
+      doc: 'body',
+      update: 'AAEC',
+      origin: 'server',
+    })
+  })
+
   it('relays an awareness state and its removal at a leave', async () => {
     const { a, b } = pair()
     const onA = await joined(a.hub, 'note:1')
