@@ -25,7 +25,8 @@ const copy = engine.load(handle.snapshot())
 
 - `DocEngine`: `name`, `capabilities`, `create()` and `load(bytes)`.
 - `DocHandle`: the updates (`applyUpdate`, `encodeUpdate`, `onUpdate`), the state vector,
-  `snapshot()`, `map(name)` (a map of JSON values), `awareness`, and the optional `versions`,
+  `snapshot()`, `map(name)` (a map of JSON values), `list(name)` (an ordered list of JSON
+  values), `text(name)` (a shared text), `awareness`, and the optional `versions`,
   `undoScope`, `relativePosition` and `absolutePosition`.
 - `syncStep1(handle)` and `applySyncStep(handle, step, origin)`: the two steps of the
   `doc-sync` message.
@@ -79,12 +80,14 @@ have the same features.
 | Per-user undo   | Yes (`UndoManager` origin) | Yes (Loro `UndoManager`: local changes, not by origin) | No: Automerge has no undo manager                                            |
 | Version history | Yes (snapshots)            | Yes (native: frontiers, `forkAt`, diff)                | Yes (native: heads, `view`), engine API only                                 |
 | Comment anchors | Yes (relative positions)   | Yes (Loro cursors)                                     | Yes (Automerge cursors), engine API only                                     |
+| Shared list     | Yes (`Y.Array`)            | No: `list` throws a `CapabilityError`                  | No: `list` throws a `CapabilityError`                                        |
+| Shared text     | Yes (`Y.Text`)             | No: `text` throws a `CapabilityError`                  | No: `text` throws a `CapabilityError`                                        |
 
 The Yjs binding uses the Tiptap extensions on `@tiptap/y-tiptap`, a fork of `y-prosemirror`
 (ADR 0013).
 
-`engine.capabilities` has five fields: `tiptap`, `cursors`, `undo`, `history` and
-`commentAnchors`. Check a field before you show a feature. `requireCapability(engine, name)`
+`engine.capabilities` has seven fields: `tiptap`, `cursors`, `undo`, `history`,
+`commentAnchors`, `sheet` (the shared list) and `code` (the shared text). Check a field before you show a feature. `requireCapability(engine, name)`
 throws a `CapabilityError` when the engine does not have the feature.
 
 ## Yjs

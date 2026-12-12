@@ -1,4 +1,7 @@
 import { module, test } from 'qunit'
+import { role } from '@harnessed-ts/core'
+import { ember } from '@harnessed-ts/ember'
+import { HeadingAnchorHarness } from '@dovetail-ts/test-support'
 import { linkHeadings } from 'docs-app/heading-anchors'
 
 function prose(): HTMLElement {
@@ -8,40 +11,44 @@ function prose(): HTMLElement {
   return element
 }
 
+/** The link of the heading `name`. Its accessible name comes from its aria-label. */
+const anchor = (element: HTMLElement, name: string) =>
+  HeadingAnchorHarness.at(ember({ root: element }), role('link', { name: `Link to “${name}”` }))
+
 module('Unit | linkHeadings', function () {
-  test('gives every h2 and h3 with an id a link to itself', function (assert) {
+  test('gives every h2 and h3 with an id a link to itself', async function () {
     const element = prose()
     linkHeadings(element, '')
-    assert.dom('#setup a.heading-anchor', element).hasAttribute('href', '#setup')
-    assert.dom('#more a.heading-anchor', element).hasAttribute('href', '#more')
-    assert.dom('h1 a', element).doesNotExist()
-    assert.strictEqual(element.querySelectorAll('a.heading-anchor').length, 2)
-    assert.dom('#setup a.heading-anchor', element).hasAttribute('aria-label', 'Link to “Setup”')
+    await anchor(element, 'Setup').href.should.equal('#setup')
+    await anchor(element, 'More').href.should.equal('#more')
+    const env = ember({ root: element })
+    await new HeadingAnchorHarness(env, [role('heading', { level: 1 })]).should.be.absent()
+    await new HeadingAnchorHarness(env).count.should.equal(2)
   })
 
-  test("leaves an example's own headings alone", function (assert) {
+  test("leaves an example's own headings alone", async function () {
     const element = prose()
     element.insertAdjacentHTML(
       'beforeend',
       '<figure class="example"><div><h2 id="typography">Typography</h2></div></figure>',
     )
     linkHeadings(element, '')
-    assert.dom('#typography a', element).doesNotExist()
-    assert.strictEqual(element.querySelectorAll('a.heading-anchor').length, 2)
+    await anchor(element, 'Typography').should.be.absent()
+    await new HeadingAnchorHarness(ember({ root: element })).count.should.equal(2)
   })
 
   test('scrolls to the heading the hash names', function (assert) {
     const element = prose()
     const scrolled: string[] = []
-    element.querySelector('#more')!.scrollIntoView = () => scrolled.push('more')
+    element.children.namedItem('more')!.scrollIntoView = () => scrolled.push('more')
     assert.true(linkHeadings(element, '#more'), 'it found the target')
     assert.deepEqual(scrolled, ['more'])
   })
 
-  test('ignores a hash that names nothing, and running twice adds one link', function (assert) {
+  test('ignores a hash that names nothing, and running twice adds one link', async function (assert) {
     const element = prose()
     assert.false(linkHeadings(element, '#nothing'), 'not there (yet)')
     linkHeadings(element, '')
-    assert.strictEqual(element.querySelectorAll('a.heading-anchor').length, 2)
+    await new HeadingAnchorHarness(ember({ root: element })).count.should.equal(2)
   })
 })

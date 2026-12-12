@@ -1,6 +1,6 @@
 name: pages
 
-# Publishes docs/site to GitHub Pages at joegaudet.com/dovetail/.
+# Publishes docs/site to GitHub Pages at ember-workbench.dev/dovetail/.
 #
 # docs/site/index.html is the landing page, with the Joinery tokens in docs/site/joinery
 # (`pnpm site:css`). The guide build writes docs/site/guide and docs/site/404.html, so the deep

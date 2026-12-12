@@ -14,6 +14,7 @@ not load Tiptap and Yjs.
 import Component from '@glimmer/component'
 import { on } from '@ember/modifier'
 import { fn } from '@ember/helper'
+import { Button, Input, Label } from '@ember-joinery/ember'
 import { Editor } from '@dovetail-ts/ember/editor'
 import type { Dovetail } from '@dovetail-ts/tiptap'
 
@@ -35,14 +36,16 @@ export default class NoteBody extends Component<NoteBodySignature> {
 
   <template>
     <Editor @room={{this.room}} @label='Body' as |editor|>
-      <button type='button' {{on 'click' editor.features.undo}}>Undo</button>
-      <button type='button' {{on 'click' editor.features.redo}}>Redo</button>
-      <button type='button' {{on 'click' (fn editor.features.versions.create 'Draft')}}>
-        Keep a version
-      </button>
+      <Button @variant='outline' type='button' {{on 'click' editor.features.undo}}>Undo</Button>
+      <Button @variant='outline' type='button' {{on 'click' editor.features.redo}}>Redo</Button>
+      <Button
+        @variant='outline'
+        type='button'
+        {{on 'click' (fn editor.features.versions.create 'Draft')}}
+      >Keep a version</Button>
       <form {{on 'submit' (fn this.comment editor.features)}}>
-        <label>Comment on the selection <input name='comment' /></label>
-        <button type='submit'>Comment</button>
+        <Label>Comment on the selection <Input name='comment' /></Label>
+        <Button type='submit'>Comment</Button>
       </form>
     </Editor>
   </template>

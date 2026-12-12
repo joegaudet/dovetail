@@ -24,11 +24,23 @@ describe('yjsEngine', () => {
       undo: true,
       history: true,
       commentAnchors: true,
+      sheet: true,
+      code: true,
     },
     insert: (handle, index, text, origin) =>
       handle.doc.transact(() => handle.doc.getText('body').insert(index, text), origin),
     delete: (handle, index, length) => handle.doc.getText('body').delete(index, length),
     text: handle => handle.doc.getText('body').toString(),
+  })
+})
+
+describe('text', () => {
+  it('is the Y.Text of the same name, for the Yjs bindings (y-codemirror.next)', () => {
+    const handle = make()
+    handle.text('code').insert(0, 'let x = 1')
+    expect(handle.doc.getText('code').toString()).toBe('let x = 1')
+    handle.doc.getText('code').insert(9, '0')
+    expect(handle.text('code').toString()).toBe('let x = 10')
   })
 })
 

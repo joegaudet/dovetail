@@ -5,6 +5,7 @@ import type DovetailService from '../../services/dovetail.ts'
 import { connectionLabel } from '../../status.ts'
 import type { ConnectionStatus } from '../../status.ts'
 import StatusDot from '../../-private/status-dot.gts'
+import { translate } from '../../i18n.ts'
 
 export interface ConnectionBadgeSignature {
   Args: {
@@ -32,7 +33,9 @@ export default class ConnectionBadge extends Component<ConnectionBadgeSignature>
   }
 
   get label(): string {
-    return connectionLabel(this.state, this.queued)
+    return connectionLabel(this.state, this.queued, (message, values) =>
+      translate(this, message, values),
+    )
   }
 
   get variant() {

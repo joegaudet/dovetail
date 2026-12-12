@@ -286,6 +286,7 @@ export function createDovetail(options: DovetailOptions): Dovetail {
                         Decoration.inline(from, to, {
                           class: 'dovetail-comment',
                           'data-thread-id': id,
+                          'data-test-dovetail-comment': '',
                         }),
                       ]
                     : [],

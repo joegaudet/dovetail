@@ -2,6 +2,7 @@ import Component from '@glimmer/component'
 import type { PresenceSource } from '../../live.ts'
 import { typingNames } from '../../people.ts'
 import { typingText } from '../../status.ts'
+import { translate } from '../../i18n.ts'
 
 export interface TypingSignature {
   Args: {
@@ -17,7 +18,9 @@ export interface TypingSignature {
  */
 export default class Typing extends Component<TypingSignature> {
   get text(): string {
-    return typingText(typingNames(this.args.presence.state))
+    return typingText(typingNames(this.args.presence.state), (message, values) =>
+      translate(this, message, values),
+    )
   }
 
   <template>

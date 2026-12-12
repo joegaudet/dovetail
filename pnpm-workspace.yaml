@@ -25,6 +25,11 @@ overrides:
   '@switchyard-ts/core': 0.8.0
   '@switchyard-ts/ember': 0.8.0
   '@switchyard-ts/graph': 0.8.0
+  # Scribe test-support 1.0.0 asks for Harnessed ^0.10.0. The docs-app uses 0.11.0. One copy of
+  # 0.11.0 gives the Scribe harnesses the `.should` matchers of the docs-app.
+  '@scribe-ts/test-support>@harnessed-ts/core': ^0.11.0
+  '@scribe-ts/test-support>@harnessed-ts/dom': ^0.11.0
+  '@scribe-ts/test-support>@harnessed-ts/should': ^0.11.0
 
 # ember-repl (a Kolay dependency, used by docs-app) is a v2 addon with no addon-main file,
 # which the classic-compat build requires. The patch adds the standard shim.

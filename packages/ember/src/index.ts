@@ -31,4 +31,6 @@ export {
 } from './people.ts'
 export type { Person } from './people.ts'
 export { syncStatus, typingText } from './status.ts'
+export { messages } from './messages.ts'
+export type { Translate } from './i18n.ts'
 export type { SyncStatusState } from './status.ts'

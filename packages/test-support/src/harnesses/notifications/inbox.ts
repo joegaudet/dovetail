@@ -1,4 +1,4 @@
-import { ByRole, ByTestId, Harness, testId } from '@harnessed-ts/core'
+import { ByTestId, Harness, testId } from '@harnessed-ts/core'
 import type { Query } from '@harnessed-ts/core'
 import { DovetailHarness } from '../../dovetail-harness'
 
@@ -34,8 +34,8 @@ export class NotificationRowHarness extends DovetailHarness {
  */
 @Harness({ host: testId('dovetail-inbox') })
 export class InboxHarness extends DovetailHarness {
-  @ByRole('tab', { name: /^Unread/ }) private accessor unreadTab!: Query
-  @ByRole('tab', { name: /^All/ }) private accessor allTab!: Query
+  @ByTestId('dovetail-inbox-tab-unread') private accessor unreadTab!: Query
+  @ByTestId('dovetail-inbox-tab-all') private accessor allTab!: Query
   @ByTestId('dovetail-mark-all-read') private accessor markAllButton!: Query
   @ByTestId('dovetail-load-more') private accessor loadMoreButton!: Query
   @ByTestId('dovetail-inbox-empty') private accessor emptyState!: Query
