@@ -1,5 +1,30 @@
 # @dovetail-ts/liveblocks
 
+## 2.0.1
+
+### Patch Changes
+
+- @dovetail-ts/crdt@2.0.1
+  - @dovetail-ts/protocol@2.0.1
+
+## 2.0.0
+
+### Patch Changes
+
+- Updated dependencies [08954be]
+- Updated dependencies [08954be]
+  - @dovetail-ts/crdt@2.0.0
+  - @dovetail-ts/protocol@2.0.0
+
+## 1.1.2
+
+### Patch Changes
+
+- cd78b04: The homepage and the docs links are now on https://ember-workbench.dev/.
+- Updated dependencies [cd78b04]
+  - @dovetail-ts/crdt@1.1.2
+  - @dovetail-ts/protocol@1.1.2
+
 ## 1.1.1
 
 ### Patch Changes

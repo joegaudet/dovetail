@@ -10,8 +10,8 @@ The server trusts only its own hooks. Each frame of a client is untrusted data, 
 checks it before use. Your hooks decide who the user is, what the user can do, and which data
 is valid.
 
-Full guide: https://joegaudet.com/dovetail/guide/servers/node-server.md and
-https://joegaudet.com/dovetail/guide/servers/rails.md
+Full guide: https://ember-workbench.dev/dovetail/guide/servers/node-server.md and
+https://ember-workbench.dev/dovetail/guide/servers/rails.md
 
 ## Node: start a server
 
@@ -256,7 +256,7 @@ Dovetail::Rails.notify(user, verb: "mentioned", actor: author, target: note)
 ## Security checklist
 
 Do each step before production. Read
-https://joegaudet.com/dovetail/guide/servers/security.md.
+https://ember-workbench.dev/dovetail/guide/servers/security.md.
 
 1. Give `authenticate`. Keep token digests, and compare them in constant time
    (`timingSafeEqual`, Ruby `secure_compare`). Never give a missing or blank token to a

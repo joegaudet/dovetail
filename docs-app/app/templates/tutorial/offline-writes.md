@@ -14,6 +14,7 @@ id of the write when the write is in the queue, not when the server acks it.
 import Component from '@glimmer/component'
 import { service } from '@ember/service'
 import { on } from '@ember/modifier'
+import { Button, Input, Label } from '@ember-joinery/ember'
 import type { DovetailService } from '@dovetail-ts/ember'
 
 export default class NewNote extends Component {
@@ -32,8 +33,8 @@ export default class NewNote extends Component {
 
   <template>
     <form {{on 'submit' this.save}}>
-      <label>Title <input name='title' /></label>
-      <button type='submit'>Add note</button>
+      <Label>Title <Input name='title' /></Label>
+      <Button type='submit'>Add note</Button>
     </form>
   </template>
 }

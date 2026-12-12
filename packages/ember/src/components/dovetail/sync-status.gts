@@ -4,6 +4,7 @@ import type DovetailService from '../../services/dovetail.ts'
 import { syncStatus } from '../../status.ts'
 import type { ConnectionStatus } from '../../status.ts'
 import StatusDot from '../../-private/status-dot.gts'
+import { translate } from '../../i18n.ts'
 
 export interface SyncStatusSignature {
   Args: {
@@ -26,6 +27,7 @@ export default class SyncStatus extends Component<SyncStatusSignature> {
     return syncStatus(
       this.args.status ?? this.dovetail.status,
       this.args.queued ?? this.dovetail.queued,
+      (message, values) => translate(this, message, values),
     )
   }
 

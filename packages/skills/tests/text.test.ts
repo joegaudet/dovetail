@@ -95,7 +95,9 @@ describe('the shipped text', () => {
   })
 
   it('links only to guide pages that exist', () => {
-    const links = [...all.matchAll(/https:\/\/joegaudet\.com\/dovetail\/guide\/([\w/-]+\.md)/g)]
+    const links = [
+      ...all.matchAll(/https:\/\/ember-workbench\.dev\/dovetail\/guide\/([\w/-]+\.md)/g),
+    ]
     expect(links.length).toBeGreaterThan(3)
     for (const [url, page] of links) {
       expect(existsSync(join(root, 'docs-app/app/templates', page!)), url).toBe(true)

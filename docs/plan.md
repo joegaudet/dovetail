@@ -47,7 +47,7 @@ criterion, not a note.
    (`await h.badge.should.equal('Offline')`). Tests do not use `assert.*`, `expect(...)` or
    raw DOM queries.
 3. Each guide sample, README sample and demo test uses the same harnesses and matchers.
-4. The component has Jig stories. The stories are live at `joegaudet.com/dovetail/stories/`,
+4. The component has Jig stories. The stories are live at `ember-workbench.dev/dovetail/stories/`,
    and the Jig homepage links to them.
 5. The component uses Joinery components and tokens. Demos and stories use Joinery too.
 
@@ -225,13 +225,13 @@ item below follows the quality bar above.
 
 ### M9: Site, marketing page, guide and tutorial
 
-- The marketing page at `joegaudet.com/dovetail/`. Above the fold is a live two-pane demo:
+- The marketing page at `ember-workbench.dev/dovetail/`. Above the fold is a live two-pane demo:
   two editors, cursors, presence and an offline toggle that queues and replays writes.
 - The demo also shows a toast and an unread badge in the other pane when one pane comments.
 - The guide: a tutorial (a shared notes app with an inbox and a document feed), one page for
   each feature (notifications included), the Node server and
   Rails guides, the auth hooks and a testing guide on the fake transport and the fake clock.
-- Jig stories at `joegaudet.com/dovetail/stories/`, with a link from the Jig homepage.
+- Jig stories at `ember-workbench.dev/dovetail/stories/`, with a link from the Jig homepage.
 - A bench card on the Workbench page in `joegaudet.github.io`, with a gem in the gem motif.
 
 ### M10: Release tooling (the `workbench` CLI)
