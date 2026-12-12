@@ -19,8 +19,9 @@ Then it installs the npm packages that the copies import, for example `@dovetail
 - From `@dovetail-ts/notifications`: `activity-feed`, `inbox`, `inbox-button` and
   `toast-bridge`.
 - From `@dovetail-ts/inspector`: `dovetail-inspector`.
-- The transports: `transport-ws` (`@dovetail-ts/transport-ws`) and `transport-sse`
-  (`@dovetail-ts/transport-sse`).
+- The transports: `transport-ws` (`@dovetail-ts/transport-ws`), `transport-sse`
+  (`@dovetail-ts/transport-sse`) and `transport-cable` (`@dovetail-ts/transport-cable`). The
+  `transport-cable` copy also gets `actioncable.d.ts`, the types of `@rails/actioncable`.
 
 The core client, the protocol, the CRDT engines and the store feed stay npm packages. A copy
 imports them. A transport copy keeps `parseMessage` of `@dovetail-ts/protocol`, so each frame

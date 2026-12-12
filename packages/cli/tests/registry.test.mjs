@@ -1,5 +1,5 @@
 // The registry of this repo: copy.config.json gives the components of the three Ember add-ons
-// and the WebSocket and SSE transports, and a copy of each one has every file that it imports.
+// and the WebSocket, SSE and ActionCable transports, and a copy of each one has every file that it imports.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -29,9 +29,10 @@ const ITEMS = {
   '@dovetail-ts/inspector': ['dovetail-inspector'],
   '@dovetail-ts/transport-ws': ['transport-ws'],
   '@dovetail-ts/transport-sse': ['transport-sse'],
+  '@dovetail-ts/transport-cable': ['transport-cable'],
 }
 
-test('the registry has the components of the add-ons and two transports, and nothing more', () => {
+test('the registry has the components of the add-ons and three transports, and nothing more', () => {
   const expected = Object.values(ITEMS).flat().sort()
   assert.deepEqual(Object.keys(manifest.items).sort(), expected)
   for (const [name, item] of Object.entries(manifest.items)) {
@@ -119,4 +120,28 @@ test('add transport-ws copies the transport, and the app keeps the protocol from
   assert.deepEqual(manifest.items['transport-ws'].files, ['transport-ws/index.ts'])
   assert.ok(existsSync(join(cwd, 'app/dovetail/transport-ws/index.ts')))
   assert.deepEqual(installs[0].specs, [`@dovetail-ts/protocol@^${version}`])
+})
+
+test('add transport-cable copies the transport with the types of @rails/actioncable', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'dovetail-app-'))
+  writeFileSync(join(cwd, 'package.json'), JSON.stringify({ name: 'my-app' }))
+  const installs = []
+  const code = await run(['add', 'transport-cable'], {
+    cwd,
+    registryDir: outDir,
+    isTTY: false,
+    stdout: () => {},
+    stderr: () => {},
+    install: (pm, specs) => installs.push({ pm, specs }),
+  })
+  assert.equal(code, 0)
+  assert.deepEqual(manifest.items['transport-cable'].files.sort(), [
+    'transport-cable/actioncable.d.ts',
+    'transport-cable/index.ts',
+  ])
+  assert.ok(existsSync(join(cwd, 'app/dovetail/transport-cable/actioncable.d.ts')))
+  assert.deepEqual(installs[0].specs.sort(), [
+    `@dovetail-ts/protocol@^${version}`,
+    '@rails/actioncable@^8.1.401',
+  ])
 })

@@ -45,8 +45,8 @@ import ConnectionBadge from 'my-app/dovetail/ember/components/dovetail/connectio
 - From `@dovetail-ts/notifications`: `activity-feed`, `inbox`, `inbox-button` and
   `toast-bridge`.
 - From `@dovetail-ts/inspector`: `dovetail-inspector`.
-- The transports: `transport-ws` and `transport-sse`. Copy a transport to make a transport of
-  your own. The copy keeps `parseMessage` of `@dovetail-ts/protocol`, so each frame still goes
+- The transports: `transport-ws`, `transport-sse` and `transport-cable`. Copy a transport to
+  make a transport of your own. The copy keeps `parseMessage` of `@dovetail-ts/protocol`, so each frame still goes
   through the same check. Read [Transports](../features/transports.md).
 
 The copies are TypeScript (`.gts` and `.ts`), as the source of Dovetail is. Your app needs
@@ -151,7 +151,5 @@ They are the options of the `add` command of shadcn/ui, with the same names.
 
 - **The client packages.** The core, the protocol, the CRDT engines, the Tiptap binding, the store
   feed and the hosted adapters stay npm packages.
-- **The ActionCable transport.** Its types for `@rails/actioncable` are in a declaration file,
-  and the CLI does not copy declaration files. Install `@dovetail-ts/transport-cable`.
 - **The servers and the test tools.** The Node server, the conformance suite, the test support and
   the agent skills do not go in the code of an Ember app.
