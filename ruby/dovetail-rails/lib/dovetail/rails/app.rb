@@ -9,6 +9,12 @@ module Dovetail
     # - `GET /sse` and `POST /sse`: the SSE endpoint. Each POST names its stream in the
     #   `Dovetail-Connection` header, and has the `Authorization` header of the stream.
     # - `GET /notifications` and `POST /notifications/read-all`: the notification endpoints.
+    # - `POST /locks`: the record locks (`Dovetail::LocksApp`).
+    # - `POST /comments`: the comments (`Dovetail::CommentsApp`).
+    # - `POST /ai`: the cancel of a streamed AI response (`Dovetail::AiApp`).
+    # - `POST /webhooks/<source>` and `POST /webhooks`: the webhook inbox and the retry of a
+    #   delivery (`Dovetail::WebhooksApp`).
+    # - `POST /support`: the support chat (`Dovetail::SupportApp`).
     #
     # The Rack server must give the socket of a request (`rack.hijack`), as Puma does.
     class App
@@ -17,9 +23,15 @@ module Dovetail
                       "x-accel-buffering" => "no" }.freeze
 
       # `hub` is a proc that gives the Endpoints::Hub.
-      def initialize(hub, notifications)
+      def initialize(hub, notifications, locks = nil, comments = nil, ai = nil, webhooks = nil,
+                     support = nil)
         @hub = hub
         @notifications = notifications
+        @locks = locks
+        @comments = comments
+        @ai = ai
+        @webhooks = webhooks
+        @support = support
       end
 
       def call(env)
@@ -28,12 +40,23 @@ module Dovetail
         in ["GET", "/ws"] then web_socket(env)
         in ["GET", "/sse"] then stream(env)
         in ["POST", "/sse"] then post(env)
+        in [_, "/locks"] if @locks then @locks.call(env)
+        in [_, "/comments"] if @comments then @comments.call(env)
+        in [_, "/ai"] if @ai then @ai.call(env)
+        in [_, "/support"] if @support then @support.call(env)
         else
-          return error(404, "Not found") unless path == "/notifications" || path.start_with?("/notifications/")
-
-          @notifications.call(env.merge("PATH_INFO" => path.delete_prefix("/notifications"),
-                                        "SCRIPT_NAME" => "#{env['SCRIPT_NAME']}/notifications"))
+          nested(env, path)
         end
+      end
+
+      # The apps that have paths below their own path.
+      def nested(env, path)
+        name, app = { "/webhooks" => @webhooks, "/notifications" => @notifications }.find do |prefix, _app|
+          path == prefix || path.start_with?("#{prefix}/")
+        end
+        return error(404, "Not found") unless app
+
+        app.call(env.merge("PATH_INFO" => path.delete_prefix(name), "SCRIPT_NAME" => "#{env['SCRIPT_NAME']}#{name}"))
       end
 
       private
