@@ -21,6 +21,15 @@ RSpec.describe Dovetail::Rails::RecordNotificationStore do
     expect(store.list("u1", limit: 2, before: second[:next])).to include(next: nil)
   end
 
+  it "gives the next page also when the cursor notification left the filter" do
+    store = described_class.new
+    (1..4).each { |i| store.add("u1", make("n#{i}", "2026-12-03T10:00:0#{i}Z")) }
+    expect(store.list("u1", filter: "unread", limit: 2)[:next]).to eq("n3")
+    store.update("u1", "n3", "readAt" => "2026-12-03T11:00:00Z")
+    page = store.list("u1", filter: "unread", limit: 2, before: "n3")
+    expect(page[:data].map { |n| n["id"] }).to eq(%w[n2 n1])
+  end
+
   it "changes the read and archived times, filters and counts" do
     store = described_class.new
     store.add("u1", make("n1", "2026-12-03T10:00:01Z"))

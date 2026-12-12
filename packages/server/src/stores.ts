@@ -1,5 +1,6 @@
 // The persistence interfaces of the server, and their memory defaults. A host gives its own
 // implementation (a database) to keep the state after a restart.
+import { fromBase64, toBase64 } from '@dovetail-ts/protocol'
 import type { NotificationResource } from '@dovetail-ts/protocol'
 
 /** The stored CRDT updates of each document. The bytes are base64, and the server does not read them. */
@@ -8,6 +9,17 @@ export interface DocPersistence {
   append(room: string, doc: string, update: string): Promise<void> | void
   /** The updates of the document, in the order of `append`. */
   load(room: string, doc: string): Promise<string[]> | string[]
+  /**
+   * Optional (ADR 0029). Replaces the stored updates of the document with the one update of
+   * `merge` (for Yjs, `Y.mergeUpdates`), and frees their size. An update that comes during the
+   * compaction stays. False when the document has one update or less, or when another compaction
+   * changed the updates first. When `merge` throws, the updates stay.
+   */
+  compact?(
+    room: string,
+    doc: string,
+    merge: (updates: Uint8Array[]) => Uint8Array,
+  ): Promise<boolean> | boolean
 }
 
 /** A store refuses a change over its size limit. The server answers it with `too-large`. */
@@ -38,6 +50,15 @@ export class MemoryDocPersistence implements DocPersistence {
 
   load(room: string, doc: string): string[] {
     return [...(this.#updates.get(JSON.stringify([room, doc]))?.list ?? [])]
+  }
+
+  compact(room: string, doc: string, merge: (updates: Uint8Array[]) => Uint8Array): boolean {
+    const entry = this.#updates.get(JSON.stringify([room, doc]))
+    if (!entry || entry.list.length < 2) return false
+    const merged = toBase64(merge(entry.list.map(fromBase64)))
+    entry.list = [merged]
+    entry.bytes = merged.length
+    return true
   }
 }
 
@@ -115,12 +136,15 @@ export class MemoryNotificationStore implements NotificationStore {
   }
 
   async list(userId: string, query: NotificationQuery): Promise<NotificationPage> {
-    const limit = Math.min(Math.max(query.limit ?? 20, 1), 100)
-    let items = [...this.#of(userId)].reverse().filter(MATCH[query.filter ?? 'all'])
+    const asked = Math.trunc(query.limit ?? 20)
+    const limit = Number.isFinite(asked) ? Math.min(Math.max(asked, 1), 100) : 20
+    let items = [...this.#of(userId)].reverse()
     if (query.before !== undefined) {
+      // The cursor can be a notification that left the filter, as one that is now read.
       const at = items.findIndex(n => n.id === query.before)
       items = at === -1 ? [] : items.slice(at + 1)
     }
+    items = items.filter(MATCH[query.filter ?? 'all'])
     const data = items.slice(0, limit).map(copy)
     return { data, next: items.length > limit ? (data.at(-1)?.id ?? null) : null }
   }

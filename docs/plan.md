@@ -298,6 +298,7 @@ they do not change a decision above. Each addition has an ADR:
 | 0026 | `<Dovetail::Editor>`: `@extensions` after the fixed extensions, and the Tiptap `editor` yield. |
 | 0027 | The `bus` option of the Node server: more than one server process for the rooms of an app.     |
 | 0028 | The Postgres stores and bus (`@dovetail-ts/server/postgres`), SSE on the bus, `nodeServer`.    |
+| 0029 | `DocPersistence.compact`: merge the updates of a document into one, on memory and Postgres.    |
 
 ## Open risks
 

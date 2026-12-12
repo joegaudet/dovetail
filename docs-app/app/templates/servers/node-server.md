@@ -182,6 +182,12 @@ app, give your own stores:
   strings, in the order of `append`. The server does not read them.
 - `NotificationStore`: `add`, `get`, `list`, `update`, `markAllRead` and `unreadCount`, for each
   user.
+- `DocPersistence.compact(room, doc, merge)` (optional): replaces the stored updates of a
+  document with one merged update, and frees their size. Call it from a job of your app, for
+  example each day.
+
+For Postgres, use the stores of `@dovetail-ts/server/postgres`. Read
+[Postgres and Vercel](#postgres-and-vercel).
 
 The server answers a `doc-sync` step 1 with one step 2 for each stored update, in order. With
 `mergeUpdates`, it sends one merged update. When `mergeUpdates` throws, the error goes to
@@ -252,8 +258,9 @@ What changes with a bus:
   result in each order.
 - The bus must carry a doc update of `maxMessageBytes` and a feed message of `maxOps` ops.
   Postgres NOTIFY takes 8000 bytes or less: keep a large message in a table, and send its key.
-- The SSE routes keep each stream in the memory of its server. A `POST /sse` must go to the
-  server of its stream. Behind a load balancer with no sticky sessions, use WebSocket.
+- The SSE routes keep each stream in the memory of its server. Each `POST /sse` sends its frame
+  on the bus, and the server of the stream gives it to the session. Thus a POST can go to any
+  server, also with no sticky sessions.
 
 For tests, `MemoryServerBus` connects two servers in one process:
 
@@ -264,6 +271,65 @@ const bus = new MemoryServerBus()
 const a = createDovetailServer({ bus, docs, notifications })
 const b = createDovetailServer({ bus, docs, notifications })
 ```
+
+## Postgres and Vercel
+
+`@dovetail-ts/server/postgres` has the stores and the bus on Postgres: `PostgresDocPersistence`,
+`PostgresNotificationStore` and `PostgresServerBus`. They pass the same tests as the memory
+stores. The entry has no runtime dependency. Give it a `pg.Pool`, a `Pool` of
+`@neondatabase/serverless`, or PGlite:
+
+```ts
+import pg from 'pg'
+import { createDovetailServer, nodeServer } from '@dovetail-ts/server'
+import {
+  PostgresDocPersistence,
+  PostgresNotificationStore,
+  PostgresServerBus,
+  migrate,
+  pgListener,
+} from '@dovetail-ts/server/postgres'
+
+const db = new pg.Pool({ connectionString: process.env.DATABASE_URL })
+await migrate(db)
+const listener = pgListener(async () => {
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL_UNPOOLED })
+  await client.connect()
+  return client
+})
+const server = createDovetailServer({
+  authenticate,
+  docs: new PostgresDocPersistence(db),
+  notifications: new PostgresNotificationStore(db),
+  bus: await PostgresServerBus.open({ db, listener }),
+})
+export default nodeServer(server, { path: '/dovetail' })
+```
+
+- `migrate(db)` makes the tables, and each instance can call it at its start. A host with its own
+  migrations can run the SQL of `POSTGRES_SCHEMA`.
+- Each query is one statement, so the stores work through a pooler in transaction mode, as the
+  pooled URL of Neon or the Supabase pooler on port 6543.
+- The LISTEN of the bus stays on its connection. Give `pgListener` the direct URL, not the pooled
+  URL.
+- A Vercel Function exports `nodeServer(server, { path })`. A WebSocket on Vercel closes at
+  `maxDuration`. The client connects again, and loads its rooms.
+
+The updates of a document stay until a compaction. Compact each document from a job, with the
+merge of your engine:
+
+```ts
+import * as Y from 'yjs'
+
+const docs = new PostgresDocPersistence(db)
+const { rows } = await db.query<{ room: string; doc: string }>(
+  'select room, doc from dovetail_docs',
+)
+for (const { room, doc } of rows) await docs.compact(room, doc, Y.mergeUpdates)
+```
+
+`compact` is one statement. An append that comes during the compaction stays. When two instances
+compact one document at the same time, only one changes it.
 
 ## The HTTP routes
 

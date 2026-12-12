@@ -180,7 +180,7 @@ await listen(server, { port: 3000, path: '/dovetail' })
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `migrate(db)`               | Makes the tables (`dovetail_docs`, `dovetail_doc_updates`, `dovetail_notifications`, `dovetail_bus`) when they are not there. Each instance can call it.     |
 | `POSTGRES_SCHEMA`           | The SQL of the tables, for a host with its own migrations.                                                                                                   |
-| `PostgresDocPersistence`    | The doc updates. `maxDocBytes` (default 16 MiB) limits each document, also over more than one instance.                                                      |
+| `PostgresDocPersistence`    | The doc updates. `maxDocBytes` (default 16 MiB) limits each document, also over more than one instance. `compact(room, doc, merge)` merges them into one.    |
 | `PostgresNotificationStore` | The notifications, one JSON row each.                                                                                                                        |
 | `PostgresServerBus.open()`  | A `ServerBus` on LISTEN/NOTIFY. Options: `db`, `listener`, `channel` (default `dovetail`), `maxPayload` (default 7000 bytes), `onError`. `close()` stops it. |
 | `pgListener(connect)`       | A LISTEN on a client of its own. After a drop, it connects again after `retryMs` (default 1000) and sends each LISTEN again. PGlite needs no adapter.        |
@@ -189,6 +189,10 @@ await listen(server, { port: 3000, path: '/dovetail' })
   insert deletes the rows that are older than one hour.
 - A NOTIFY with no listener is lost. While the LISTEN connection is down, the members of the
   server do not get the changes of the other servers.
+- Each query is one statement, so the stores work through a pooler in transaction mode.
+- The updates of a document stay until a compaction (ADR 0029). Run
+  `docs.compact(room, doc, Y.mergeUpdates)` from a job, for each row of `dovetail_docs`. An append
+  during the compaction stays, and of two compactions at one time, only one changes the document.
 
 ## On Vercel
 
