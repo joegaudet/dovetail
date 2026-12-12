@@ -1,5 +1,14 @@
 # @dovetail-ts/notifications
 
+## 2.1.0
+
+### Patch Changes
+
+- Updated dependencies [a00a8c5]
+  - @dovetail-ts/core@2.1.0
+  - @dovetail-ts/warp-drive@2.1.0
+  - @dovetail-ts/protocol@2.1.0
+
 ## 2.0.1
 
 ### Patch Changes

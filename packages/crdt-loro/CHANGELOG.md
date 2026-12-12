@@ -1,5 +1,12 @@
 # @dovetail-ts/crdt-loro
 
+## 2.1.0
+
+### Patch Changes
+
+- Updated dependencies [a00a8c5]
+  - @dovetail-ts/crdt@2.1.0
+
 ## 2.0.1
 
 ### Patch Changes

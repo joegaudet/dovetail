@@ -1,5 +1,34 @@
 # @dovetail-ts/server
 
+## 2.1.0
+
+### Minor Changes
+
+- a53518b: `DocPersistence` gets an optional `compact(room, doc, merge)` (ADR 0029). `MemoryDocPersistence`
+  and `PostgresDocPersistence` merge the updates of a document into one, and free their size. On
+  Postgres, an append during the compaction stays, and of two compactions at one time, only one
+  changes the document. `MemoryNotificationStore.list` now gives the next page when the `before`
+  notification left the filter, as the Postgres store does. For a `limit` that is not a finite
+  number, it now gives a page of 20, as the Postgres store does.
+
+  The Ruby `Dovetail::MemoryNotificationStore` gets the same cursor rule. The Rails record store
+  had it already, and has a spec for it now.
+
+- a00a8c5: Server writes, a local cache and a tracked map (Kiln Tracker WI-27).
+
+  - `@dovetail-ts/server`: `changeDoc(room, doc, engine, change)` and `writeDoc(room, doc, update)`
+    change a document with the `server` origin. The server stores the update and relays it to the
+    room and to the other servers.
+  - `@dovetail-ts/crdt`: the `DocCache` interface and `MemoryDocCache`.
+  - `@dovetail-ts/core`: `IndexedDBDocCache` and `openDocCacheDB`, in a database of its own
+    (`dovetail-cache`). The database `dovetail` does not change. A `DocSession` with a `cache`
+    applies the last snapshot before the sync.
+  - `@dovetail-ts/ember`: `TrackedSharedMap`, and the `docCache` option of the service.
+
+### Patch Changes
+
+- @dovetail-ts/protocol@2.1.0
+
 ## 2.0.1
 
 ### Patch Changes
