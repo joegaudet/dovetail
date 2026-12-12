@@ -1,5 +1,14 @@
 # @dovetail-ts/inspector
 
+## 2.1.0
+
+### Patch Changes
+
+- Updated dependencies [4e00c07]
+- Updated dependencies [a00a8c5]
+  - @dovetail-ts/integrations@2.1.0
+  - @dovetail-ts/core@2.1.0
+
 ## 2.0.1
 
 ### Patch Changes
