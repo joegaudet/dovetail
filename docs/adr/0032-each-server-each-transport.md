@@ -1,4 +1,4 @@
-# 0029: Each server speaks each transport, with Socket.IO and a Django server
+# 0032: Each server speaks each transport, with Socket.IO and a Django server
 
 Status: accepted (2026-12-11)
 

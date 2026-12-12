@@ -56,7 +56,7 @@ The client uses one of three transports:
 | SSE         | `@dovetail-ts/transport-sse`   | `/dovetail/sse`     |
 
 `@dovetail-ts/transport-cable` subscribes to `Dovetail::Channel`. The other two transports use
-`Dovetail::Rails.app`, which has the routes of the Node server (ADR 0029). The members of a room
+`Dovetail::Rails.app`, which has the routes of the Node server (ADR 0032). The members of a room
 get each broadcast, whatever their transport.
 
 ## The WebSocket and SSE endpoints

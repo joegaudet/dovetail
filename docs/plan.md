@@ -70,7 +70,7 @@ it pass.
 | `@dovetail-ts/transport-ws`       | The WebSocket transport.                                                          |
 | `@dovetail-ts/transport-sse`      | The SSE transport. It uses `parseSse` and `readText` from `@ember-marquetry/sse`. |
 | `@dovetail-ts/transport-cable`    | The ActionCable transport.                                                        |
-| `@dovetail-ts/transport-socketio` | The Socket.IO transport. Added 2026-12-11 (ADR 0029).                             |
+| `@dovetail-ts/transport-socketio` | The Socket.IO transport. Added 2026-12-11 (ADR 0032).                             |
 | `@dovetail-ts/hocuspocus`         | The Hocuspocus adapter (doc sync, presence).                                      |
 | `@dovetail-ts/liveblocks`         | The Liveblocks adapter (doc sync, presence, store feed).                          |
 | `@dovetail-ts/partykit`           | The PartyKit and PartyServer adapter (doc sync, presence, store feed).            |
@@ -305,7 +305,7 @@ they do not change a decision above. Each addition has an ADR:
 
 ## Each server speaks each transport (2026-12-11)
 
-The maintainer changed decision 3 and decision 4 on 2026-12-11 (ADR 0029):
+The maintainer changed decision 3 and decision 4 on 2026-12-11 (ADR 0032):
 
 - Decision 3, transports: WebSocket, SSE, Socket.IO, Rails ActionCable and hosted providers.
 - Decision 4, servers: a Node server package, a Rails gem and a Django server. Each server

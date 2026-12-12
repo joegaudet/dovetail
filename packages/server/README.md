@@ -261,7 +261,7 @@ Function.
 
 ### Socket.IO
 
-`listen` and `nodeServer` add the Socket.IO endpoint at `socket.io` under `path` (ADR 0029). It
+`listen` and `nodeServer` add the Socket.IO endpoint at `socket.io` under `path` (ADR 0032). It
 is not a route of `dovetailRoutes`, because Socket.IO attaches to the Node HTTP server. Use
 `@dovetail-ts/transport-socketio` on the client.
 

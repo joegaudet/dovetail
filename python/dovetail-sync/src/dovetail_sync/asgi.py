@@ -1,4 +1,4 @@
-"""The HTTP side of the server as one ASGI app, with the routes of the Node server (ADR 0029).
+"""The HTTP side of the server as one ASGI app, with the routes of the Node server (ADR 0032).
 
 - ``GET /ws``: the WebSocket endpoint.
 - ``GET /sse`` and ``POST /sse``: the SSE endpoint. Each POST names its stream in the

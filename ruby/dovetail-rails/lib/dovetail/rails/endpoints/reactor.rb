@@ -6,7 +6,7 @@ module Dovetail
   module Rails
     module Endpoints
       # One thread that reads and writes the sockets of the WebSocket and SSE endpoints
-      # (ADR 0029). A Rack server gives each socket through `rack.hijack`. The thread never
+      # (ADR 0032). A Rack server gives each socket through `rack.hijack`. The thread never
       # runs a hook of the host: the frames of a connection run on the worker pool.
       class Reactor
         # The seconds that one `select` waits. The timers run between two selects.

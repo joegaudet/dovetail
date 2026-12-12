@@ -4,7 +4,7 @@
 '@dovetail-ts/conformance': minor
 ---
 
-Socket.IO is a transport (ADR 0029). `@dovetail-ts/transport-socketio` is a new package with
+Socket.IO is a transport (ADR 0032). `@dovetail-ts/transport-socketio` is a new package with
 `SocketIoTransport`. `listen` and `nodeServer` of `@dovetail-ts/server` add the Socket.IO endpoint
 at `socket.io` under `path`; the `socketIo` option turns it off or gives Socket.IO server
 options. `attachSocketIo` adds the endpoint to your own Node HTTP server. The conformance suite

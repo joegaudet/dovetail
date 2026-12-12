@@ -9,7 +9,7 @@ require_relative "endpoints/sse_connection"
 
 module Dovetail
   module Rails
-    # The WebSocket and SSE endpoints of the Rails gem (ADR 0029). They speak the wires of the
+    # The WebSocket and SSE endpoints of the Rails gem (ADR 0032). They speak the wires of the
     # Node server, so `@dovetail-ts/transport-ws` and `@dovetail-ts/transport-sse` work with
     # Rails. `Dovetail::Rails.app` serves them.
     module Endpoints

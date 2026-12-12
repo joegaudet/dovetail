@@ -12,7 +12,7 @@ Each message is one JSON object, sent as one text frame. Each message has a `typ
 transport (WebSocket, SSE, Socket.IO, ActionCable or the fake transport of the tests) moves
 frames and does not change them.
 
-On Socket.IO (ADR 0029), each frame is the string argument of a `frame` event, both ways.
+On Socket.IO (ADR 0032), each frame is the string argument of a `frame` event, both ways.
 Socket.IO has no close codes: the side that closes sends a `close` event with
 `{ "code": 1008, "reason": "..." }`, and then it disconnects. A disconnect with no `close` event
 has the code 1006.

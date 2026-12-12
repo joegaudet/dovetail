@@ -7,7 +7,7 @@ module Dovetail
     # frames of its own session (`except`).
     #
     # A session of `Dovetail::Channel` streams through its channel. A session of the WebSocket
-    # or SSE endpoint (ADR 0029) has no channel, so the fanout subscribes it to the pubsub.
+    # or SSE endpoint (ADR 0032) has no channel, so the fanout subscribes it to the pubsub.
     class CableFanout
       # The seconds to wait for the pubsub adapter to confirm a subscription.
       SUBSCRIBE_TIMEOUT = 5

@@ -1,5 +1,5 @@
 // The conformance cases against the Python server (`dovetail-sync`) and against a Django project
-// (`dovetail-django`), over WebSocket, SSE and Socket.IO (ADR 0029). The global setup
+// (`dovetail-django`), over WebSocket, SSE and Socket.IO (ADR 0032). The global setup
 // (server.ts) starts the two servers.
 import { describe, inject, it } from 'vitest'
 import { SocketIoTransport } from '../../../transport-socketio/src/index.ts'

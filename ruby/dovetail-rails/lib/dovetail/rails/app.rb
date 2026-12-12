@@ -3,7 +3,7 @@
 module Dovetail
   module Rails
     # The HTTP routes of Dovetail as one Rack app, with the routes of the Node server
-    # (ADR 0029). Mount it in the routes: `mount Dovetail::Rails.app => "/dovetail"`.
+    # (ADR 0032). Mount it in the routes: `mount Dovetail::Rails.app => "/dovetail"`.
     #
     # - `GET /ws`: the WebSocket endpoint.
     # - `GET /sse` and `POST /sse`: the SSE endpoint. Each POST names its stream in the

@@ -1,4 +1,4 @@
-// The Socket.IO endpoint (ADR 0029). Each protocol frame is the string argument of a `frame`
+// The Socket.IO endpoint (ADR 0032). Each protocol frame is the string argument of a `frame`
 // event, both ways. Socket.IO has no close codes, so a `close` event carries the code and the
 // reason before a disconnect.
 import type { Server as HttpServer } from 'node:http'

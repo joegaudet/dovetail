@@ -2,7 +2,7 @@
 
 The protocol conformance suite. It runs against any Dovetail server. The Node server
 (`@dovetail-ts/server`), the Rails gem (`dovetail-rails`) and the Django package
-(`dovetail-django`) pass it (ADR 0001, ADR 0012, ADR 0029).
+(`dovetail-django`) pass it (ADR 0001, ADR 0012, ADR 0032).
 
 Part of [Dovetail](https://ember-workbench.dev/dovetail/). Not released yet.
 

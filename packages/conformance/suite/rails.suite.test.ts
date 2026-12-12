@@ -1,5 +1,5 @@
 // The conformance cases against the Rails gem: over a real ActionCable server, and over the
-// WebSocket and SSE endpoints of `Dovetail::Rails.app` (ADR 0029). The global setup
+// WebSocket and SSE endpoints of `Dovetail::Rails.app` (ADR 0032). The global setup
 // (rails-server.ts) starts the dummy app.
 import { describe, inject, it } from 'vitest'
 import { CableTransport } from '../../transport-cable/src/index.ts'

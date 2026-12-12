@@ -1,4 +1,4 @@
-// The Socket.IO transport (ADR 0029). Each protocol frame is the string argument of a `frame`
+// The Socket.IO transport (ADR 0032). Each protocol frame is the string argument of a `frame`
 // event, both ways. Socket.IO has no close codes, so a `close` event carries the code and the
 // reason before a disconnect. The transport does not reconnect: the Connection of
 // @dovetail-ts/core makes a new transport for that.
